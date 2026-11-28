@@ -79,6 +79,18 @@ export const SEARCH_LAYER_EMPTY = Object.freeze({
   detail: "Source: an export of Search Console's Performance report or of Bing Webmaster Tools' Search Performance report, imported into the project. None was imported for this report.",
 });
 
+/**
+ * The AI visibility layer of a run without an imported AI report. This version
+ * can fill it from an export, so it has no data in this run, not in this version.
+ */
+export const AI_LAYER_EMPTY = Object.freeze({
+  name: 'AI visibility',
+  measured: false,
+  status: NO_DATA_RUN,
+  text: 'Whether and how AI search and assistants mention or cite the brand.',
+  detail: "Source: an export of Search Console's Performance on Search Generative AI Features report or of Bing Webmaster Tools' AI Performance report, imported into the project. None was imported for this report.",
+});
+
 /** How imported search data is read and used, for the method section. */
 export const SEARCH_METHOD = Object.freeze({
   label: 'How search data is used',

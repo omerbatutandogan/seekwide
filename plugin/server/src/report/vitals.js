@@ -8,7 +8,7 @@
 
 import { clip } from '../util/strings.js';
 import { formatMetric, rateMetric } from '../vitals/thresholds.js';
-import { NO_DATA, NO_DATA_RUN, SEARCH_LAYER_EMPTY, STATIC_LAYERS, VITALS_LEGEND } from './copy.js';
+import { AI_LAYER_EMPTY, NO_DATA, NO_DATA_RUN, SEARCH_LAYER_EMPTY, STATIC_LAYERS, VITALS_LEGEND } from './copy.js';
 import { plural } from './facts.js';
 import { obj, str, text } from './values.js';
 
@@ -161,8 +161,9 @@ export function describeVitals(view) {
 /**
  * The five layers of reporting, with the experience layer filled in from this
  * run: measured when real-user data arrived, otherwise "no data in this run"
- * with the reason; and the search visibility layer from imported data when
- * there is some, otherwise "no data in this run" with where the data comes from.
+ * with the reason; and the search visibility and AI visibility layers from
+ * imported data when there is some, otherwise "no data in this run" with where
+ * the data comes from.
  * @param {VitalsView|null} view
  * @param {LayerView|null} [search]  The search visibility layer of imported data (report/search.js).
  * @param {LayerView|null} [aiVisibility]  The AI visibility layer of imported AI reports (report/ai-visibility.js).
@@ -171,7 +172,7 @@ export function describeVitals(view) {
 export function viewLayers(view, search = null, aiVisibility = null) {
   const fixed = STATIC_LAYERS.map((layer) => {
     if (layer.name === SEARCH_LAYER_EMPTY.name) return search ?? { ...SEARCH_LAYER_EMPTY };
-    if (layer.name === 'AI visibility' && aiVisibility !== null) return aiVisibility;
+    if (layer.name === AI_LAYER_EMPTY.name) return aiVisibility ?? { ...AI_LAYER_EMPTY };
     return {
       name: layer.name,
       measured: layer.measured,

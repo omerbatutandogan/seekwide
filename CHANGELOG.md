@@ -11,6 +11,7 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 ### Fixed
 
 - **What the plugin tells Claude about itself is brought up to 0.9.0.** The server's instructions, `references/principles.md`, `references/repo-mode.md` and the `basic`, `seo`, `links` and `all` commands still spoke of metadata fixes only, and the principles listed international targeting as not in this version. They now name the internal-link and image-markup fixes (0.3.0), the hreflang, LocalBusiness, template and article checks (0.6.0, 0.7.0), the entity and agent checks (0.5.0), and, in the server's instructions, all nine modules, `log_import` and the exports `search_data_import` reads. The description of `fix_plan` names the alt text fix. No check, finding or score changes.
+- **The report no longer says "No data in this version" for AI visibility.** Since 0.4.0 that layer is filled from an imported AI report of Search Console or Bing, so a report without one now says "No data in this run" and names the exports that fill it, as the Search visibility layer does. Business results stay "No data in this version". No check, finding or score changes.
 
 ## 0.9.0 (2026-11-24)
 
