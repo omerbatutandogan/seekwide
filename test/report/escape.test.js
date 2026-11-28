@@ -76,6 +76,83 @@ test('mdCode escapes pipes only for table cells', () => {
   assert.equal(mdCode('a|b', true), '`a\\|b`');
 });
 
+test('mdCode writes a pipe after an odd run of backslashes outside the span, as an entity, in a table cell', () => {
+  assert.equal(mdCode('a\\|b', true), '`a\\`&#124;`b`');
+  assert.equal(mdCode('\\|', true), '`\\`&#124;');
+  assert.equal(mdCode('a\\\\|b', true), '`a\\\\\\|b`', 'an even run just gets the usual escape');
+  assert.equal(mdCode('a|b\\|c|', true), '`a\\|b\\`&#124;`c\\|`');
+  assert.equal(mdCode('a\\|`b', true), '`a\\`&#124;`` `b ``');
+  assert.equal(mdCode('a&#124;b', true), '`a&#124;b`', 'entity text without a pipe stays as written');
+  assert.equal(mdCode('a\\|b'), '`a\\|b`', 'nothing is escaped outside a table');
+  assert.equal(mdUrl('ftp://x.test/a\\|b', true), '`ftp://x.test/a\\`&#124;`b`');
+});
+
+/**
+ * Reads a table cell written by mdCode the way a Markdown renderer shows it:
+ * code spans, separated by the entity for a pipe. A span starts with a run of n
+ * backticks and ends at the next run of exactly n; one space is removed from each
+ * side of its content when both sides have one and it is not only spaces; and
+ * `\|` is shown as `|`, as a table does. It takes any backslash before a pipe as
+ * its escape, as GitHub's renderer and markdown-it do, so it cannot see a row
+ * that a renderer which counts the backslashes would split: the test of the odd
+ * run covers that.
+ * @param {string} source
+ * @returns {string}
+ */
+function readCell(source) {
+  const entity = '&#124;';
+  const spans = [];
+  let rest = source;
+  for (;;) {
+    const fence = /^`+/.exec(rest)?.[0];
+    assert.ok(fence, `a code span must start at ${JSON.stringify(rest)} in ${JSON.stringify(source)}`);
+    const runs = /`+/g;
+    runs.lastIndex = fence.length;
+    let end = -1;
+    for (let run = runs.exec(rest); run !== null; run = runs.exec(rest)) {
+      if (run[0].length === fence.length) {
+        end = run.index;
+        break;
+      }
+    }
+    assert.ok(end >= 0, `a code span is not closed in ${JSON.stringify(source)}`);
+    let content = rest.slice(fence.length, end);
+    if (content.length >= 2 && content.startsWith(' ') && content.endsWith(' ') && content.trim() !== '') content = content.slice(1, -1);
+    spans.push(content.replace(/\\\|/g, '|'));
+    rest = rest.slice(end + fence.length);
+    if (rest === '') break;
+    assert.ok(rest.startsWith(entity), `a code span must be followed by the entity or the end at ${JSON.stringify(rest)} in ${JSON.stringify(source)}`);
+    rest = rest.slice(entity.length);
+    if (rest === '') {
+      spans.push('');
+      break;
+    }
+  }
+  return spans.join('|');
+}
+
+// B stands for one backslash.
+const PIPE_AND_BACKSLASH_VALUES = [
+  'a|b', 'aB|b', 'aBB|b', 'aBBB|b', 'aBBBB|b', 'C:BdirBfile', '|start', 'end|', 'B|', 'endB', 'a`|b', '`x|y`', 'a|bB|c|', 'xB', 'no pipe',
+  'aB||b', 'B|B|', 'aB|`b', '`B|x`', 'a B| b', 'B|x', 'xB|', 'aB|bBB|cBBB|d', '``B|``', '|B|', 'aB |b', 'aB| B|b',
+].map((value) => value.replaceAll('B', '\\'));
+
+test('mdCode in a table cell never leaves a pipe without an odd run of backslashes before it', () => {
+  for (const value of PIPE_AND_BACKSLASH_VALUES) {
+    const source = mdCode(value, true);
+    for (let at = source.indexOf('|'); at !== -1; at = source.indexOf('|', at + 1)) {
+      const slashes = /\\*$/.exec(source.slice(0, at))[0].length;
+      assert.equal(slashes % 2, 1, `the pipe at ${at} of ${JSON.stringify(source)} (for ${JSON.stringify(value)}) is not escaped`);
+    }
+  }
+});
+
+test('mdCode in a table cell shows the value character for character when read back', () => {
+  for (const value of PIPE_AND_BACKSLASH_VALUES) {
+    assert.equal(readCell(mdCode(value, true)), value, `the cell for ${JSON.stringify(value)} reads back differently`);
+  }
+});
+
 test('mdUrl gives an autolink for http(s) and a code span for everything else', () => {
   assert.equal(mdUrl('https://example.com/a'), '<https://example.com/a>');
   assert.equal(mdUrl('https://example.com/?a|b', true), '<https://example.com/?a%7Cb>');
