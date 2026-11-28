@@ -4,6 +4,11 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ## Unreleased
 
+### Added
+
+- **An AI crawler's own robots.txt group that leaves out the general group's rules (ai module).** `ai.robots.own_group_drops_general_rules` (information) compares the Disallow rules of the `User-agent: *` group with the group of each AI search crawler, training crawler and fetcher that acts for a user that has one of its own. A crawler obeys only the group that names it, and the general group is not combined with it (RFC 9309, section 2.2.1; Google's robots.txt page, "Order of precedence for user agents"; both read on 2026-11-28), so a site that adds `User-agent: GPTBot` with `Allow: /` to let AI in also lifts the Disallow rules that close its admin area, cart or internal search for GPTBot. Each of the first 200 Disallow rules of the general group is tried with two paths it matches, with the crawl's own matcher; the finding names the crawler and up to 20 of the rules its group does not keep, each matching at least one path that is open to it. For a fetcher whose vendor says robots.txt may not apply, it says that a rule alone does not keep it out. Nothing is reported when the general group closes the whole site. Rule set 0.2.5: weight 0, so no score or count changes; a crawl made before 0.2.5 skips it with that reason.
+- **robots.txt tokens a vendor's page does not list (ai module).** `ai.robots.unlisted_token` (information) reports a `User-agent` line for `anthropic-ai` or `Claude-Web`: Anthropic's crawler page, read on 2026-11-28, describes the three robots it uses (ClaudeBot, Claude-User and Claude-SearchBot) and does not name these tokens. The two tokens are a new `unlisted` list of `data/ai-bots.json` and `references/ai-bots.md`; the other rows were not re-read and keep the date 2026-11-14. Rule set 0.2.5: weight 0, so no score or count changes; a crawl made before 0.2.5 skips it with that reason.
+
 ### Changed
 
 - The description in `plugin.json`, `plugin/package.json` and the marketplace names what all nine modules cover, in the words of the README's first sentence; it had stopped at images and video. Nothing the plugin does has changed.

@@ -38,3 +38,12 @@ The robots.txt column keeps to the vendor's words: "follows robots.txt" only whe
 | `__usage_ai-training` | Shared (IETF draft) | Shared preference token | Vendor documents a robots.txt setting | A User-Agent group for this token states a training preference; a User-Agent: * group never applies to it. | — | https://datatracker.ietf.org/doc/html/draft-kelley-aipref-training-preference-signal-00 | 2026-11-14 |
 
 Not listed: ByteDance's Bytespider, for which ByteDance publishes no page. Matching follows RFC 9309: a token matches case-insensitively and exactly, groups of one token are merged, and `*` applies only when no group names the crawler (or its fallback, for Applebot). What a CDN or firewall does to the real crawler cannot be seen from robots.txt and is not tested; server logs show it.
+
+## Tokens a vendor's page does not list
+
+robots.txt files carry groups for these tokens. The vendor's own page, read on the date in the last column, does not list them; nothing more is claimed about them, and whether a crawler reads such a group is not documented. `ai.robots.unlisted_token` reports a file that names one, as information.
+
+| Token | Vendor | Tokens the vendor's page lists | What the vendor's page says | Source | Verified |
+|---|---|---|---|---|---|
+| `anthropic-ai` | Anthropic | ClaudeBot, Claude-User, Claude-SearchBot | Anthropic's page describes the three robots it uses, ClaudeBot, Claude-User and Claude-SearchBot, and does not name this token. | https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler | 2026-11-28 |
+| `Claude-Web` | Anthropic | ClaudeBot, Claude-User, Claude-SearchBot | Anthropic's page describes the three robots it uses, ClaudeBot, Claude-User and Claude-SearchBot, and does not name this token. | https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler | 2026-11-28 |

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { MAX_AI_PAGES, aiRobots } from '../../plugin/server/src/crawl/ai-robots.js';
-import { loadRobots } from '../../plugin/server/src/net/robots.js';
+import { GROUP_ROLES, MAX_AI_PAGES, MAX_DROPPED_LISTED, aiRobots, groupsRecorded } from '../../plugin/server/src/crawl/ai-robots.js';
+import { MAX_GENERAL_DISALLOWS, loadRobots } from '../../plugin/server/src/net/robots.js';
+import { AI_BOTS } from '../../plugin/server/src/util/ai-bots.js';
 import { SITE, makePage } from '../helpers/factories.js';
 import { fetchResult } from '../net/fake-fetch.js';
 
@@ -54,4 +55,96 @@ test('a robots.txt that refused this crawler (418, 403, 401) leaves AI access un
     const absent = await loadRobots(SITE, { fetch: async (url) => fetchResult(url, { status }) });
     assert.equal(aiRobots(absent, SITE, [makePage()])?.agents.GPTBot.allowed, true, `HTTP ${status}`);
   }
+});
+
+/** The general group of the example: a shop that closes its admin, its cart and its internal search. */
+const SHOP = 'User-agent: *\nDisallow: /admin/\nDisallow: /sepet/\nDisallow: /arama/\n\n';
+
+test('a group added to let GPTBot in leaves out the general group\'s rules; AI crawlers in one group that repeats them leave out none', async () => {
+  const opened = aiRobots(await robotsOf(`${SHOP}User-agent: GPTBot\nAllow: /\n`), SITE, [makePage()]);
+  assert.ok(opened);
+  assert.deepEqual([opened.general_disallows, opened.general_disallows_truncated, opened.general_blocks_site], [3, false, false]);
+  assert.deepEqual(opened.dropped_rules, { GPTBot: { total: 3, patterns: ['/admin/', '/sepet/', '/arama/'] } }, 'only crawlers with a group of their own have an entry');
+  assert.ok(groupsRecorded(opened));
+
+  const corrected = aiRobots(await robotsOf(`${SHOP}User-agent: GPTBot\nUser-agent: ClaudeBot\nUser-agent: PerplexityBot\nDisallow: /admin/\nDisallow: /sepet/\nDisallow: /arama/\n`), SITE, [makePage()]);
+  assert.deepEqual(corrected?.dropped_rules, {
+    GPTBot: { total: 0, patterns: [] }, ClaudeBot: { total: 0, patterns: [] }, PerplexityBot: { total: 0, patterns: [] },
+  });
+});
+
+test('only crawlers of role search, training or user are compared; a token named without a rule is', async () => {
+  const ai = aiRobots(await robotsOf(`${SHOP}User-agent: Bingbot\nUser-agent: Google-Extended\nUser-agent: Claude-User\nAllow: /\n\nUser-agent: CCBot\n`), SITE, [makePage()]);
+  assert.deepEqual(Object.keys(ai?.dropped_rules ?? {}).sort(), ['CCBot', 'Claude-User'], 'not Bingbot (mixed) or Google-Extended (control)');
+  assert.equal(ai?.dropped_rules?.CCBot.total, 3);
+});
+
+test('the patterns listed are clipped and capped, and the total counts them all', async () => {
+  const many = Array.from({ length: 30 }, (_, i) => `Disallow: /p${i}/`).join('\n');
+  const long = `/${'x'.repeat(400)}`;
+  const ai = aiRobots(await robotsOf(`User-agent: *\nDisallow: ${long}\n${many}\n\nUser-agent: GPTBot\nAllow: /\n`), SITE, [makePage()]);
+  const entry = ai?.dropped_rules?.GPTBot;
+  assert.equal(entry?.total, 31);
+  assert.equal(entry?.patterns.length, MAX_DROPPED_LISTED);
+  assert.equal(entry?.patterns[0].length, 200);
+  assert.ok(entry?.patterns[0].endsWith('…'));
+});
+
+test('the unlisted tokens a User-agent line names are recorded as the data file spells them, in its order', async () => {
+  const ai = aiRobots(await robotsOf('User-agent: claude-web\nDisallow: /\n\nUser-agent: ANTHROPIC-AI\nUser-agent: ClaudeBot\nDisallow: /\n'), SITE, [makePage()]);
+  assert.deepEqual(ai?.unlisted_tokens, ['anthropic-ai', 'Claude-Web']);
+  const listed = aiRobots(await robotsOf('User-agent: ClaudeBot\nUser-agent: Claude-User\nUser-agent: Claude-SearchBot\nDisallow: /\n'), SITE, [makePage()]);
+  assert.deepEqual(listed?.unlisted_tokens, []);
+  const absent = aiRobots(await loadRobots(SITE, { fetch: async (url) => fetchResult(url, { status: 404 }) }), SITE, [makePage()]);
+  assert.deepEqual([absent?.general_disallows, absent?.dropped_rules, absent?.unlisted_tokens], [0, {}, []], 'no file, nothing to compare');
+});
+
+test('groupsRecorded is false for a record made before rule set 0.2.5 or one whose new fields lack their form', async () => {
+  const ai = /** @type {import('../../plugin/server/src/types.js').AiRobots} */ (aiRobots(await robotsOf(`${SHOP}User-agent: GPTBot\nAllow: /\n`), SITE, [makePage()]));
+  const { general_disallows: _a, general_disallows_truncated: _b, general_blocks_site: _c, dropped_rules: _d, unlisted_tokens: _e, ...old } = ai;
+  assert.equal(groupsRecorded(old), false);
+  assert.equal(groupsRecorded({ ...ai, general_disallows: -1 }), false);
+  assert.equal(groupsRecorded({ ...ai, general_disallows: 1.5 }), false);
+  assert.equal(groupsRecorded({ ...ai, dropped_rules: /** @type {any} */ ({ GPTBot: { total: '3', patterns: [] } }) }), false);
+  assert.equal(groupsRecorded({ ...ai, unlisted_tokens: /** @type {any} */ ([1]) }), false);
+});
+
+test('groupsRecorded holds a record to the bounds aiRobots writes, and never throws', async () => {
+  const ai = /** @type {import('../../plugin/server/src/types.js').AiRobots} */ (aiRobots(await robotsOf(`${SHOP}User-agent: GPTBot\nAllow: /\n`), SITE, [makePage()]));
+  assert.equal(groupsRecorded(ai), true);
+  const entry = (/** @type {any} */ value) => ({ ...ai, dropped_rules: { GPTBot: value } });
+  /** @type {[string, any][]} */
+  const broken = [
+    ['more patterns examined than the cap', { ...ai, general_disallows: MAX_GENERAL_DISALLOWS + 1 }],
+    ['an entry that is null', entry(null)],
+    ['a negative total', entry({ total: -1, patterns: [] })],
+    ['a total above the patterns examined', entry({ total: 4, patterns: [] })],
+    ['more patterns than the total', entry({ total: 1, patterns: ['/a', '/b'] })],
+    ['more patterns than are listed', { ...ai, general_disallows: 30, dropped_rules: { GPTBot: { total: 30, patterns: Array.from({ length: MAX_DROPPED_LISTED + 1 }, (_, i) => `/p${i}`) } } }],
+    ['a pattern longer than a clipped one', entry({ total: 1, patterns: [`/${'x'.repeat(200)}`] })],
+    ['an entry for a token the data does not compare', { ...ai, dropped_rules: { Bingbot: { total: 0, patterns: [] } } }],
+    ['an entry for an unknown token', { ...ai, dropped_rules: { OldBot: { total: 0, patterns: [] } } }],
+    ['an unlisted token that is not in the data', { ...ai, unlisted_tokens: ['ClaudeBot'] }],
+    ['an unlisted token twice', { ...ai, unlisted_tokens: ['Claude-Web', 'Claude-Web'] }],
+  ];
+  for (const [what, record] of broken) assert.equal(groupsRecorded(record), false, what);
+});
+
+test('crawlers that share one group share the work: a large shared group costs about what one crawler\'s does', async () => {
+  // A 500 KiB-class file: 200 long Disallow patterns in *, and one group of 10,000 wildcard rules naming every compared crawler.
+  const tokens = AI_BOTS.filter((bot) => GROUP_ROLES.has(bot.role)).map((bot) => bot.token);
+  const star = Array.from({ length: 200 }, (_, i) => `Disallow: /${'a'.repeat(1000)}*b${i}`).join('\n');
+  const own = Array.from({ length: 10_000 }, (_, i) => `Disallow: /*a*a*a*z${i}`).join('\n');
+  const text = `User-agent: *\n${star}\n\n${tokens.map((token) => `User-agent: ${token}`).join('\n')}\n${own}\n`;
+  const robots = await robotsOf(text);
+  let started = performance.now();
+  robots.generalGroup().dropped([tokens[0]]);
+  const one = performance.now() - started;
+  started = performance.now();
+  const ai = aiRobots(robots, SITE, [makePage()]);
+  const all = performance.now() - started;
+  assert.equal(Object.keys(ai?.dropped_rules ?? {}).length, tokens.length);
+  assert.ok(tokens.length >= 15, 'the test names many crawlers');
+  // Worked out per crawler, the cost would be about tokens.length times one question.
+  assert.ok(all < Math.max(4 * one, 1000), `${Math.round(all)} ms for ${tokens.length} crawlers, ${Math.round(one)} ms for one`);
 });
