@@ -77,13 +77,13 @@ test('the run summary holds tokens, booleans and statuses only, and passes the s
   const collected = { llms: null, reason: LLMS_NOT_ASKED, policy: /** @type {const} */ ('allow_search'), policyNote: null };
   const summary = aiSummary(crawl, collected, true);
   assert.deepEqual(summary, {
-    bots_verified: '2026-11-14', policy: 'allow_search', robots: 'ok',
+    bots_verified: '2026-11-29', policy: 'allow_search', robots: 'ok',
     agents: [{ token: 'OAI-SearchBot', allowed: false }, { token: 'PerplexityBot', allowed: true }, { token: 'GPTBot', allowed: false }],
     training_preference: 'disallow', preference_lines: 2, llms_txt: null,
   });
   assert.deepEqual(searchCrawlerCount(summary), { passed: 1, of: 2 });
   assert.deepEqual(aiNotes(summary, collected), [
-    'AI search crawlers: robots.txt lets 1 of 2 read the start page (crawler data verified 2026-11-14). This is what robots.txt says; a CDN or firewall can treat the real crawlers differently, which is not tested.',
+    'AI search crawlers: robots.txt lets 1 of 2 read the start page (crawler data verified 2026-11-29). This is what robots.txt says; a CDN or firewall can treat the real crawlers differently, which is not tested.',
     LLMS_NOT_ASKED,
   ]);
   assert.equal(aiSummary(crawl, collected, false), null);

@@ -165,7 +165,7 @@ describe('the full tool flow on the fixture site', () => {
       'The pages show 1 distinct image; it was chosen to check, and 1 answered.',
       'This is a site on this machine, so only images on its own address were checked; images on other hosts were not requested.',
       APP_FILES_LOCAL,
-      'AI search crawlers: robots.txt lets 6 of 6 read the start page (crawler data verified 2026-11-14). This is what robots.txt says; a CDN or firewall can treat the real crawlers differently, which is not tested.',
+      'AI search crawlers: robots.txt lets 6 of 6 read the start page (crawler data verified 2026-11-29). This is what robots.txt says; a CDN or firewall can treat the real crawlers differently, which is not tested.',
     ]);
     // The fixture's one image does not exist: the media module requested it (HEAD, then one ranged GET) and found it broken.
     assert.deepEqual(saved.image_files, { images: 1, selected: 1, outcomes: { broken: 1 }, local: true });

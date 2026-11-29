@@ -61,7 +61,7 @@ test('ai.access.search_bot_partial: an indexable page a counted crawler may not 
   const pages = [makePage(), makePage({ url: `${SITE}/docs` })];
   const result = audit({ pages, ai: aiRobots({ blockedPages: { 'OAI-SearchBot': [`${SITE}/docs`], GPTBot: [`${SITE}/`] } }) });
   assert.deepEqual(stat(result, 'ai.access.search_bot_partial'), [2, 1]);
-  assert.deepEqual(findings(result, 'ai.access.search_bot_partial')[0].evidence.observed, { crawlers: ['OAI-SearchBot'], robots_txt: `${SITE}/robots.txt`, bot_data_verified: '2026-11-14' });
+  assert.deepEqual(findings(result, 'ai.access.search_bot_partial')[0].evidence.observed, { crawlers: ['OAI-SearchBot'], robots_txt: `${SITE}/robots.txt`, bot_data_verified: '2026-11-29' });
   assert.deepEqual(stat(audit({ pages, policy: 'block_all', ai: aiRobots({ blockedPages: { 'OAI-SearchBot': [`${SITE}/docs`] } }) }), 'ai.access.search_bot_partial'), [0, 0]);
 });
 
