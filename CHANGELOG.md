@@ -2,6 +2,12 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Changed
+
+- The sample reports in `docs/` and the README pictures were regenerated with 0.10.0 (rule set 0.2.5): the first run crawled 10 pages and found 66 findings with 133 of 155 checks run; 28 of the 29 fixes in the plan were written into a copy of the sample site, and the re-audit (8 pages, 44 findings) closed all 28.
+
 ## 0.10.0 (2026-11-29)
 
 What robots.txt tells AI crawlers, read more closely: the ai module now reports an AI crawler's own group that leaves out the general group's rules, and tokens a vendor's page does not list. Rule set 0.2.5: two new checks, both informational, so the audit has 155 checks, 107 of them scored. No score changes, and the `ai` count is of the same scored checks; the ai module's check total goes from 20 to 22, which its coverage shows. The AI crawler data and the pages behind the preview crawler check were read again on 2026-11-29, and what the plugin tells Claude about itself was brought up to date. No roadmap item moves with this release; the README's roadmap now says for each item whether it is built.
