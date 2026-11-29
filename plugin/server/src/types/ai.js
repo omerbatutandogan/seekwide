@@ -29,6 +29,17 @@ export {};
  * @property {AiPreferenceLine[]} content_usage   The first `Content-Usage` lines.
  * @property {AiPreferenceLine[]} content_signal  The first `Content-Signal` lines.
  * @property {number} preference_lines  `Content-Usage` and `Content-Signal` lines in the file.
+ * @property {number} [general_disallows]  Distinct Disallow patterns of the `User-agent: *` group that were tried (the first
+ *   200 that start with `/` or `*` and are not too long for a URL, one that closes nothing included; 0 without the group). This and the four fields below are absent on crawls made before rule set 0.2.5.
+ * @property {boolean} [general_disallows_truncated]  The `*` group has more Disallow patterns than were examined.
+ * @property {boolean} [general_blocks_site]  The `*` group disallows the whole site.
+ * @property {Record<string, {total: number, patterns: string[]}>} [dropped_rules]  By token, for each crawler of role search,
+ *   training or user that follows a group of its own token, or that the file names without a rule: the examined Disallow
+ *   patterns of the `*` group that this group leaves out: each closes at least one path (its own rule beats the `*` group's
+ *   Allow rules there) that this group allows (RFC 9309: the two groups are not combined). `total` counts them; `patterns` lists the first 20 in
+ *   file order, clipped (untrusted text). `total: 0` means it has its own group and leaves none out.
+ * @property {string[]} [unlisted_tokens]  The tokens of the data file's `unlisted` rows that a `User-agent` line names, spelled
+ *   as in the data file, in its order.
  */
 
 /**

@@ -79,6 +79,18 @@ export const SEARCH_LAYER_EMPTY = Object.freeze({
   detail: "Source: an export of Search Console's Performance report or of Bing Webmaster Tools' Search Performance report, imported into the project. None was imported for this report.",
 });
 
+/**
+ * The AI visibility layer of a run without an imported AI report. This version
+ * can fill it from an export, so it has no data in this run, not in this version.
+ */
+export const AI_LAYER_EMPTY = Object.freeze({
+  name: 'AI visibility',
+  measured: false,
+  status: NO_DATA_RUN,
+  text: 'Whether and how AI search and assistants mention or cite the brand.',
+  detail: "Source: an export of Search Console's Performance on Search Generative AI Features report or of Bing Webmaster Tools' AI Performance report, imported into the project. None was imported for this report.",
+});
+
 /** How imported search data is read and used, for the method section. */
 export const SEARCH_METHOD = Object.freeze({
   label: 'How search data is used',
@@ -125,7 +137,7 @@ export const MEDIA_METHOD = Object.freeze({
 /** What the smo module looks at, what it requests, and what it cannot see. */
 export const SMO_METHOD = Object.freeze({
   label: 'How sharing previews are checked',
-  text: "The social sharing checks read the Open Graph and Twitter card tags of the crawled pages, where they stand in the HTML and how many bytes come before the end of the <head>, against what Facebook, WhatsApp, LinkedIn and the Open Graph protocol document. Up to 20 sharing images (og:image) are then checked: the robots.txt of each image host is read first and obeyed, then one GET reads at most the first 64 KiB of the file, enough for its pixel size; no image is downloaded whole. robots.txt is asked whether Meta's preview crawler, the one that documents that it obeys robots.txt, may fetch the start page. No request is ever sent to a social platform, and the crawler never pretends to be one of their crawlers, so what a platform shows after its own caching and its own rules is not measured: check a page in the platform's own preview tool.",
+  text: "The social sharing checks read the Open Graph and Twitter card tags of the crawled pages, where they stand in the HTML and how many bytes come before the end of the <head>, against what Facebook, WhatsApp, LinkedIn and the Open Graph protocol document. Up to 20 sharing images (og:image) are then checked: the robots.txt of each image host is read first and obeyed, then one GET reads at most the first 64 KiB of the file, enough for its pixel size; no image is downloaded whole. robots.txt is asked whether Meta's preview crawler, facebookexternalhit, may fetch the start page; Meta's page says to block its crawlers with a disallow in robots.txt, and that this one might bypass robots.txt for security or integrity checks. No request is ever sent to a social platform, and the crawler never pretends to be one of their crawlers, so what a platform shows after its own caching and its own rules is not measured: check a page in the platform's own preview tool.",
 });
 
 /** What the aso module looks at, what it requests, and what it cannot see. */

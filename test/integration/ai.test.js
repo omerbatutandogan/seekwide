@@ -176,7 +176,7 @@ test('both reports show the readiness counts, the crawler table, Google\'s state
   assert.match(md, /There are no additional requirements to appear in AI Overviews or AI Mode/);
   assert.match(md, /Search generative AI/);
   assert.match(md, /`PerplexityBot` \(counted\) \| Perplexity \| AI search \| \*\*Blocked\*\*/);
-  assert.match(md, /Crawler data verified 2026-11-14\./);
+  assert.match(md, /Crawler data verified 2026-11-29\./);
   assert.match(md, /\| AI readiness \| \d+ of \d+ AI readiness checks passed/);
   assert.doesNotMatch(md, /AI readiness \| \d+ \/ 100/);
   const html = renderHtml(first.saved, {});

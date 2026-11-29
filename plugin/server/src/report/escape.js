@@ -93,20 +93,55 @@ export function mdText(value) {
 }
 
 /**
+ * One code span. The fence is longer than any backtick run inside the text, so
+ * the text cannot end the span.
+ * @param {string} text
+ * @returns {string}
+ */
+function codeSpan(text) {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  const padded = text.startsWith('`') || text.endsWith('`') ? ` ${text} ` : text;
+  return `${fence}${padded}${fence}`;
+}
+
+/**
  * Inline code. The fence is longer than any backtick run inside the value, so
- * the value cannot end the span. In a table cell, pipes are escaped.
+ * the value cannot end the span. In a table cell a pipe is escaped as `\|`.
+ * Renderers disagree on a pipe that follows backslashes: GitHub's renderer and
+ * markdown-it take the backslash before the pipe as its escape, marked and
+ * micromark's table extension (remark-gfm) count the backslashes and read
+ * `\\|` as an escaped backslash and a cell boundary. So a pipe after an odd run
+ * of backslashes is written outside the span as `&#124;` (a table row is split
+ * into cells before entities are read), with the span closed before it and
+ * reopened after it. Tried on 2026-11-29 with GitHub's renderer, marked
+ * 15.0.12, markdown-it 14.1.0 and micromark-extension-gfm-table 2.1.1.
  * @param {unknown} value
  * @param {boolean} [inCell]
  * @returns {string}
  */
 export function mdCode(value, inCell = false) {
-  let text = collapseWhitespace(String(value));
+  const text = collapseWhitespace(String(value));
   if (text === '') return '';
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = '`'.repeat(longest + 1);
-  if (text.startsWith('`') || text.endsWith('`')) text = ` ${text} `;
-  if (inCell) text = text.replace(/\|/g, '\\|');
-  return `${fence}${text}${fence}`;
+  if (!inCell) return codeSpan(text);
+  let out = '';
+  let span = '';
+  let slashes = 0;
+  for (const char of text) {
+    if (char !== '|') {
+      span += char;
+      slashes = char === '\\' ? slashes + 1 : 0;
+      continue;
+    }
+    if (slashes % 2 === 0) {
+      span += '\\|';
+    } else {
+      out += `${codeSpan(span)}&#124;`;
+      span = '';
+    }
+    slashes = 0;
+  }
+  return span === '' ? out : out + codeSpan(span);
 }
 
 /**

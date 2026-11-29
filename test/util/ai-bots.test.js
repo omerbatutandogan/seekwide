@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { AI_BOTS, AI_BOTS_VERIFIED, POLICY_TOKEN, agentChain, readAiBots, verifiedBots } from '../../plugin/server/src/util/ai-bots.js';
+import { AI_BOTS, AI_BOTS_VERIFIED, AI_UNLISTED, POLICY_TOKEN, agentChain, readAiBots, verifiedBots } from '../../plugin/server/src/util/ai-bots.js';
 
 const DATA = JSON.parse(readFileSync(new URL('../../plugin/server/data/ai-bots.json', import.meta.url), 'utf8'));
 const DAY = 24 * 60 * 60 * 1000;
@@ -78,4 +78,41 @@ test('references/ai-bots.md lists every row with its source and date', () => {
     assert.ok(row, `${bot.token} is on the page`);
     assert.ok(row.includes(bot.source) && row.includes(bot.verified ? bot.last_verified : 'not verified'), `${bot.token} has its source and date`);
   }
+  for (const entry of AI_UNLISTED) {
+    const row = page.split('\n').find((line) => line.startsWith(`| \`${entry.token}\``));
+    assert.ok(row, `${entry.token} is on the page`);
+    assert.ok(row.includes(entry.source) && row.includes(entry.last_verified) && entry.listed.every((token) => row.includes(token)), `${entry.token} has its source, date and the listed tokens`);
+  }
+});
+
+test('the unlisted tokens are anthropic-ai and Claude-Web, each naming the tokens Anthropic\'s page lists', () => {
+  assert.deepEqual(AI_UNLISTED.map((entry) => entry.token), ['anthropic-ai', 'Claude-Web']);
+  for (const entry of AI_UNLISTED) {
+    assert.deepEqual([entry.vendor, [...entry.listed], entry.last_verified], ['Anthropic', ['ClaudeBot', 'Claude-User', 'Claude-SearchBot'], '2026-11-29']);
+    assert.ok(!AI_BOTS.some((bot) => bot.token.toLowerCase() === entry.token.toLowerCase()), entry.token);
+  }
+});
+
+test('readAiBots refuses malformed unlisted rows and a token in both lists', () => {
+  const without = structuredClone(DATA);
+  delete without.unlisted;
+  assert.deepEqual(readAiBots(without).unlisted, [], 'the list is optional');
+  /** @param {(data: any) => void} change @param {RegExp} pattern */
+  const refuses = (change, pattern) => {
+    const data = structuredClone(DATA);
+    change(data);
+    assert.throws(() => readAiBots(data), pattern);
+  };
+  refuses((data) => { data.unlisted = {}; }, /unlisted must be a list/);
+  refuses((data) => { data.unlisted[0] = 'anthropic-ai'; }, /unlisted\[0\]: not an object/);
+  refuses((data) => { data.unlisted[0].token = 'anthropic ai'; }, /unlisted\[0\]: token/);
+  refuses((data) => { data.unlisted[1].token = 'ANTHROPIC-AI'; }, /unlisted\[1\]: token listed twice/);
+  refuses((data) => { data.unlisted[0].token = 'claudebot'; }, /unlisted\[0\]: token listed twice/);
+  refuses((data) => { data.unlisted[0].vendor = ' '; }, /unlisted\[0\]: vendor/);
+  refuses((data) => { delete data.unlisted[0].says; }, /unlisted\[0\]: says/);
+  refuses((data) => { data.unlisted[0].source = 'http://example.test'; }, /unlisted\[0\]: source/);
+  refuses((data) => { data.unlisted[0].listed = []; }, /unlisted\[0\]: listed/);
+  refuses((data) => { data.unlisted[0].listed = ['Claude-Web']; }, /unlisted\[0\]: listed/);
+  refuses((data) => { data.unlisted[0].listed = ['claudebot']; }, /unlisted\[0\]: listed/);
+  refuses((data) => { data.unlisted[0].last_verified = '28/11/2026'; }, /unlisted\[0\]: last_verified/);
 });

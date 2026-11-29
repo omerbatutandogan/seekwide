@@ -297,6 +297,18 @@ test('a run without a measurement has no Core Web Vitals section, and the experi
   }
 });
 
+test('a run without an imported AI report: the AI visibility layer has no data in this run and names the exports that fill it, and business results stay not in this version', () => {
+  const { layers } = buildReport(makeRun());
+  assert.deepEqual(layers[2], {
+    name: 'AI visibility', measured: false, status: 'No data in this run',
+    text: 'Whether and how AI search and assistants mention or cite the brand.',
+    detail: "Source: an export of Search Console's Performance on Search Generative AI Features report or of Bing Webmaster Tools' AI Performance report, imported into the project. None was imported for this report.",
+  });
+  assert.equal(layers[4].name, 'Business results');
+  assert.equal(layers[4].status, 'No data in this version');
+  assert.equal(layers[4].detail, 'Planned source: Analytics and CRM data.');
+});
+
 test('Core Web Vitals: the whole site first, then each tested page, with every value formatted and rated', () => {
   const report = buildReport(makeRun({ core_web_vitals: measured() }));
   const vitals = report.vitals;

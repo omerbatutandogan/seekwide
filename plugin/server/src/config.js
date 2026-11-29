@@ -10,7 +10,7 @@ const pkg = JSON.parse(readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf
 export const VERSION = /** @type {string} */ (pkg.version);
 
 /** Version of the rule set. Bump it whenever a check changes what it reports. */
-export const RULES_VERSION = '0.2.4';
+export const RULES_VERSION = '0.2.5';
 
 /** Version of the JSON written under `.seekwide/`. */
 export const SCHEMA_VERSION = 1;
@@ -21,10 +21,11 @@ export const PRODUCT_TOKEN = 'seekwide';
 export const HOMEPAGE = /** @type {string} */ (pkg.homepage);
 
 /**
- * Link-preview crawlers whose own documentation says they obey robots.txt, by their robots.txt token (smo module).
- * Meta's page on its crawlers (read 2026-11-13) asks sites to block FacebookExternalHit with a robots.txt rule and says it
- * bypasses robots.txt only for security and integrity checks. LinkedIn and X document nothing about robots.txt, and
- * Slack says it does not honor it, so they are not listed.
+ * Link-preview crawlers whose vendor says to block them with a disallow in robots.txt, by their robots.txt token (smo module).
+ * Meta's page on its crawlers (read 2026-11-13 and again 2026-11-29) says "In order to block these crawlers, add a disallow
+ * for the relevant crawler to robots.txt", and that FacebookExternalHit "might bypass robots.txt when performing security
+ * or integrity checks". LinkedIn's sharing page says nothing about robots.txt, X has taken down the card pages that said
+ * its crawler respects robots.txt, and Slack says it does not currently honor robots.txt, so their crawlers are not listed.
  */
 export const PREVIEW_CRAWLERS = Object.freeze(['facebookexternalhit']);
 
@@ -114,7 +115,7 @@ export const SEVERITIES = Object.freeze(['critical', 'high', 'medium', 'low', 'i
  * a crawl of a site that is not on this machine: the response headers of a local development server say nothing about the
  * deployed site.
  */
-export const CAPABILITIES = Object.freeze(['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'lab_audits']);
+export const CAPABILITIES = Object.freeze(['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'lab_audits']);
 
 /** An API key is sent in a request header, so it must be printable ASCII without spaces. */
 const API_KEY_PATTERN = /^[\x21-\x7E]{1,256}$/;
