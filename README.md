@@ -309,7 +309,7 @@ The `smo` module checks what social platforms and messaging apps need to show a 
 | The head ends after the first 300 KB | WhatsApp reads a preview only from a head within the first 300 KB; Facebook ignores tags after 1 MB | confirmed |
 | Sharing image URL is not absolute | A relative `og:image` (a protocol-relative `//` address passes) | confirmed |
 | og:url is not the clean canonical address | `utm_`, `gclid`, `fbclid` or a session id in `og:url`, or another address than the canonical | likely |
-| robots.txt keeps a preview crawler out | robots.txt disallows the start page for `facebookexternalhit`, the one preview crawler that documents that it obeys robots.txt | confirmed |
+| robots.txt keeps a preview crawler out | robots.txt disallows the start page for `facebookexternalhit`, Meta's preview crawler; Meta's page says to block its crawlers with a robots.txt disallow, and that this one might bypass robots.txt for security or integrity checks | confirmed |
 | Sharing image is broken | The file answers 404 or 410 | confirmed |
 | Sharing image is smaller than 200 × 200 pixels | Facebook's minimum; the size is read from the file, else from `og:image:width` and `og:image:height` | confirmed |
 | Sharing image is over 600 KB | WhatsApp's limit; LinkedIn's 5 MB and Facebook's 8 MB are named when exceeded | confirmed |
