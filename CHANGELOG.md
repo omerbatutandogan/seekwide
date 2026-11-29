@@ -2,7 +2,9 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.10.0 (2026-11-29)
+
+What robots.txt tells AI crawlers, read more closely: the ai module now reports an AI crawler's own group that leaves out the general group's rules, and tokens a vendor's page does not list. Rule set 0.2.5: two new checks, both informational, so the audit has 155 checks, 107 of them scored. No score changes, and the `ai` count is of the same scored checks; the ai module's check total goes from 20 to 22, which its coverage shows. The AI crawler data and the pages behind the preview crawler check were read again on 2026-11-29, and what the plugin tells Claude about itself was brought up to date. No roadmap item moves with this release; the README's roadmap now says for each item whether it is built.
 
 ### Added
 
@@ -11,8 +13,8 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ### Changed
 
-- The description in `plugin.json`, `plugin/package.json` and the marketplace names what all nine modules cover, in the words of the README's first sentence; it had stopped at images and video. Nothing the plugin does has changed.
-- **The AI crawler data was read again on 2026-11-29 (ai module).** The pages behind the rows of `data/ai-bots.json` were read again. Four IP lists that the first read left out are now linked: MistralAI-User and MistralAI-Index (Mistral's page gives none for MistralAI-Training), Googlebot and Google-Agent. The Google-Extended row cites Google's page about the token and uses its words, and the Amzn-SearchBot row states the condition Amazon gives. The row of the shared training preference cites revision 01 of the draft (16 November 2026), whose rules are those of revision 00. Anthropic's page still names only ClaudeBot, Claude-User and Claude-SearchBot. No check's result and no score changes; findings and the report show the new date of the data.
+- The description in `plugin.json`, `plugin/package.json` and the marketplace names what all nine modules cover, in the words of the README's first sentence; it had stopped at images and video. The README's roadmap says for each item whether it is built, the README no longer says there is no local SEO module (the `seo` module checks LocalBusiness markup), and the command table of the plugin's own README matches the main README. Nothing the plugin does has changed.
+- **The AI crawler data was read again on 2026-11-29 (ai module).** The pages behind the rows of `data/ai-bots.json` were read again. Four IP lists that the first read left out are now linked: MistralAI-User and MistralAI-Index (Mistral's page gives none for MistralAI-Training), Googlebot and Google-Agent. The Google-Extended row cites Google's page about the token and uses its words, and the Amzn-SearchBot row states the condition Amazon gives. The row of the shared training preference cites revision 01 of the draft (16 November 2026), whose rules are those of revision 00. Anthropic's page still names only ClaudeBot, Claude-User and Claude-SearchBot. `references/ai-bots.md` now names three advertising crawlers that the vendors' pages list and Seekwide does not model. No check's result and no score changes; findings and the report show the new date of the data.
 
 ### Fixed
 
