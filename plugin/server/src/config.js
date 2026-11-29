@@ -21,10 +21,11 @@ export const PRODUCT_TOKEN = 'seekwide';
 export const HOMEPAGE = /** @type {string} */ (pkg.homepage);
 
 /**
- * Link-preview crawlers whose own documentation says they obey robots.txt, by their robots.txt token (smo module).
- * Meta's page on its crawlers (read 2026-11-13) asks sites to block FacebookExternalHit with a robots.txt rule and says it
- * bypasses robots.txt only for security and integrity checks. LinkedIn and X document nothing about robots.txt, and
- * Slack says it does not honor it, so they are not listed.
+ * Link-preview crawlers whose vendor says to block them with a disallow in robots.txt, by their robots.txt token (smo module).
+ * Meta's page on its crawlers (read 2026-11-13 and again 2026-11-29) says "In order to block these crawlers, add a disallow
+ * for the relevant crawler to robots.txt", and that FacebookExternalHit "might bypass robots.txt when performing security
+ * or integrity checks". LinkedIn's sharing page says nothing about robots.txt, X has taken down the card pages that said
+ * its crawler respects robots.txt, and Slack says it does not currently honor robots.txt, so their crawlers are not listed.
  */
 export const PREVIEW_CRAWLERS = Object.freeze(['facebookexternalhit']);
 

@@ -84,9 +84,9 @@ export {};
  * @property {boolean} [time_limit_reached]  True when the crawl stopped at `LIMITS.crawlMaxMs` with URLs left to fetch; absent otherwise.
  * @property {CrawlBlock|null} blocked Set when the crawl had to stop.
  * @property {string} user_agent
- * @property {Record<string, boolean>} [preview_agents]  For each link-preview crawler that says it obeys robots.txt
- *   (`PREVIEW_CRAWLERS`), whether the site's robots.txt lets it fetch the start page. Absent when robots.txt could not be
- *   read, when no start page was recorded, and in crawls made before rule set 0.1.9.
+ * @property {Record<string, boolean>} [preview_agents]  For each link-preview crawler whose vendor says to block it with a
+ *   robots.txt disallow (`PREVIEW_CRAWLERS`), whether the site's robots.txt lets it fetch the start page. Absent when
+ *   robots.txt could not be read, when no start page was recorded, and in crawls made before rule set 0.1.9.
  * @property {AiRobots} [ai_robots]  What robots.txt tells the AI crawlers the ai module knows (`crawl/ai-robots.js`). Absent
  *   when no start page on the robots.txt's origin was recorded, when robots.txt answered what may be a refusal of this crawler,
  *   and in crawls made before rule set 0.2.0.

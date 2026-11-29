@@ -15,14 +15,17 @@ const SHARE_PATH = /^\/(?:sharer|share|intent|dialog|pin\/create|shareArticle|su
 const NOT_FEDIVERSE = ['medium.com', 'substack.com', 'vimeo.com'];
 /** Profile URLs listed in evidence. */
 const MAX_EXAMPLES = 5;
+/** The date Meta's crawler page, and the pages the description names, were read again for the preview crawler rule. */
+const PREVIEW_VERIFIED = '2026-11-29';
 
 /** @type {CheckDef} */
 const previewBotBlocked = {
   ...SMO,
+  last_verified: PREVIEW_VERIFIED,
   id: 'smo.robots.preview_bot_blocked',
   title: 'robots.txt keeps a preview crawler out',
   description:
-    'Asks robots.txt, as read during the crawl, whether each link-preview crawler that documents that it obeys robots.txt may fetch the start page. Today that is Meta\'s facebookexternalhit, which builds the previews of Facebook, Instagram and Messenger. LinkedIn\'s and X\'s crawlers document nothing about robots.txt, and Slack\'s does not honor it, so they are not units.',
+    'Asks robots.txt, as read during the crawl, whether each link-preview crawler whose vendor says to block it with a disallow in robots.txt may fetch the start page. Today that is Meta\'s facebookexternalhit, which gathers and displays information such as the title, description and thumbnail image of a link shared on one of Meta\'s apps, such as Facebook, Instagram or Messenger; Meta adds that it might bypass robots.txt when performing security or integrity checks. LinkedIn\'s sharing page says nothing about robots.txt, X has taken down the card pages that said its crawler respects robots.txt, and Slack says it does not currently honor robots.txt, so their crawlers are not units.',
   severity: 'high',
   weight: 4,
   impact: 3,
@@ -31,7 +34,7 @@ const previewBotBlocked = {
   scope: 'site',
   requires: ['robots'],
   doc_ref: DOCS.META_CRAWLERS,
-  recommendation: 'Allow the preview crawler in robots.txt (a "User-agent: facebookexternalhit" group with "Allow: /", or remove the rule that disallows it).',
+  recommendation: 'Allow the preview crawler in robots.txt (a "User-agent: facebookexternalhit" group with "Allow: /", or remove the rule that disallows it). Meta says its crawlers may cache robots.txt for up to 24 hours, so allow that long for the change to take effect.',
   run(ctx) {
     const agents = ctx.crawl.preview_agents;
     if (!agents) return [];
@@ -43,7 +46,7 @@ const previewBotBlocked = {
         evidence: {
           observed: { crawler, allowed: false, robots_txt: ctx.crawl.robots.url },
           expected: `robots.txt lets ${crawler} fetch the start page`,
-          detail: 'Meta says this crawler reads robots.txt to learn what it may fetch, and bypasses it only for security and integrity checks; a link to this site shared on Facebook, Instagram or Messenger then gets no preview.',
+          detail: 'Meta\'s page says to block its crawlers with a disallow in robots.txt, and that this one might bypass robots.txt for security or integrity checks. It gathers and displays information such as the title, description and thumbnail image of links shared on Meta\'s apps.',
         },
       }));
   },

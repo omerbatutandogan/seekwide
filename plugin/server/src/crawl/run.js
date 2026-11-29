@@ -126,7 +126,7 @@ export async function runCrawl(params, deps, onProgress) {
 
   /** @returns {CrawlOutcome} */
   const finish = () => {
-    // What robots.txt tells the link-preview crawlers that say they obey it (smo module): only about the start page.
+    // What robots.txt tells the link-preview crawlers whose vendors say to block them with a disallow (smo module): only about the start page.
     const startPage = records.pages[0]?.final_url;
     const previewAgents = startPage !== undefined && robots.summary.status !== 'unreachable' && originOf(startPage) === origin
       ? Object.fromEntries(PREVIEW_CRAWLERS.map((token) => [token, robots.allowsAgents(startPage, [token])]))
