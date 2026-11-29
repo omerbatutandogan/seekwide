@@ -70,7 +70,7 @@ test('a redirect off the site, to Google Play or a social platform, or past thre
   const { fetch, calls } = fakeFetch({ [AASA_URL]: { status: 302, headers: { location: 'https://cdn.other.test/aasa' } } });
   const offSite = await fetchAppFiles(A, { fetch, ...isolated() });
   assert.equal(offSite.aasa.reason, 'Redirects off the site, so not followed');
-  assert.ok(!calls.some((call) => call.url.startsWith('https://cdn.other.test')));
+  assert.ok(!calls.some((call) => new URL(call.url).hostname === 'cdn.other.test'), 'nothing is requested from the other host');
   const hops = Object.fromEntries([0, 1, 2, 3].map((i) => [`${A}/r${i}`, { status: 302, headers: { location: `${A}/r${i + 1}` } }]));
   const many = await fetchAppFiles(A, { fetch: fakeFetch({ ...hops, [AASA_URL]: { status: 302, headers: { location: `${A}/r0` } } }).fetch, ...isolated() });
   assert.deepEqual([many.aasa.outcome, many.aasa.reason], ['unverifiable', 'too_many_redirects']);
