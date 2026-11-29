@@ -88,7 +88,7 @@ test('references/ai-bots.md lists every row with its source and date', () => {
 test('the unlisted tokens are anthropic-ai and Claude-Web, each naming the tokens Anthropic\'s page lists', () => {
   assert.deepEqual(AI_UNLISTED.map((entry) => entry.token), ['anthropic-ai', 'Claude-Web']);
   for (const entry of AI_UNLISTED) {
-    assert.deepEqual([entry.vendor, [...entry.listed], entry.last_verified], ['Anthropic', ['ClaudeBot', 'Claude-User', 'Claude-SearchBot'], '2026-11-28']);
+    assert.deepEqual([entry.vendor, [...entry.listed], entry.last_verified], ['Anthropic', ['ClaudeBot', 'Claude-User', 'Claude-SearchBot'], '2026-11-29']);
     assert.ok(!AI_BOTS.some((bot) => bot.token.toLowerCase() === entry.token.toLowerCase()), entry.token);
   }
 });

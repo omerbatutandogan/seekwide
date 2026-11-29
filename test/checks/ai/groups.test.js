@@ -132,7 +132,7 @@ test(`${UNLISTED}: anthropic-ai and Claude-Web, in any letter case, are two info
   assert.ok(first);
   assert.deepEqual(first.evidence.observed, {
     token: 'anthropic-ai', vendor: 'Anthropic', listed: ['ClaudeBot', 'Claude-User', 'Claude-SearchBot'], robots_txt: `${SITE}/robots.txt`,
-    source: 'https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler', last_verified: '2026-11-28',
+    source: 'https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler', last_verified: '2026-11-29',
   });
   assert.match(String(first.evidence.detail), /describes the three robots it uses, ClaudeBot, Claude-User and Claude-SearchBot, and does not name this token/);
   assert.doesNotMatch(`${first.evidence.detail} ${first.recommendation}`, /retired|deprecated|no effect/i);

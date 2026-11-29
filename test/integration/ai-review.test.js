@@ -262,7 +262,7 @@ test('N2, N3: the crawler table says only what each vendor page states', async (
     assert.match(markdown, /`PerplexityBot` \(counted\) \| Perplexity \| AI search \| \*\*Allowed\*\* \| Vendor documents a robots\.txt setting \|/);
     assert.match(markdown, /`ClaudeBot` \| Anthropic \| Training \| \*\*Allowed\*\* \| Vendor says it follows robots\.txt \|/);
     const reference = await readFile(new URL('../../plugin/references/ai-bots.md', import.meta.url), 'utf8');
-    assert.match(reference, /`Amzn-SearchBot` .*follows the rules given to other search bots, which Seekwide does not model\./);
+    assert.match(reference, /`Amzn-SearchBot` .*does not name it but allows other search bots, Amazon says it follows the rules given to those, which Seekwide does not model\./);
   } finally {
     await run.close();
   }

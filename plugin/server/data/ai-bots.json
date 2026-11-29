@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "last_verified": "2026-11-14",
+  "last_verified": "2026-11-29",
   "about": "AI crawlers and robots.txt tokens, from each vendor's own page. Re-read every page at each release and at least once a month; a row whose page could not be read gets \"verified\": false, and no counted or scored check may rest on it. role: search = builds an index for AI answers; mixed = a search engine crawler whose index also feeds AI features; training = collects content for model training; control = a robots.txt token that only states a preference, no crawler uses it; user = fetches a page when a person asks; policy = a shared preference token. robots, only what the vendor's page states: obeys = the vendor says the crawler follows (respects, obeys) robots.txt; documented = the vendor documents a robots.txt setting for it (what a disallow does, or that robots.txt tags manage it) without saying it always follows robots.txt; may_ignore = the vendor says robots.txt may not apply; ignores = the vendor says it generally ignores robots.txt. counted = one of the AI search crawlers the ai module counts. unlisted: tokens that robots.txt files name for a vendor whose own page does not list them (listed = the tokens the page does list); nothing more is claimed about them.",
   "bots": [
     {
@@ -15,7 +15,7 @@
       "ip_list": "https://openai.com/searchbot.json",
       "source": "https://developers.openai.com/api/docs/bots",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Claude-SearchBot",
@@ -29,7 +29,7 @@
       "ip_list": "https://claude.com/crawling/bots.json",
       "source": "https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "PerplexityBot",
@@ -43,7 +43,7 @@
       "ip_list": "https://www.perplexity.ai/perplexitybot.json",
       "source": "https://docs.perplexity.ai/docs/resources/perplexity-crawlers",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Bingbot",
@@ -57,7 +57,7 @@
       "ip_list": null,
       "source": "https://www.bing.com/webmasters/help/which-crawlers-does-bing-use-8c184ec0",
       "verified": true,
-      "last_verified": "2026-11-14",
+      "last_verified": "2026-11-29",
       "training_control": "From 2027-02-01 Bing reads the shared __usage_ai-training group and, per page, <meta name=\"Bingbot\" content=\"ai-training:disallow\">."
     },
     {
@@ -74,7 +74,7 @@
       "ip_list": "https://search.developer.apple.com/applebot.json",
       "source": "https://support.apple.com/en-us/119829",
       "verified": true,
-      "last_verified": "2026-11-14",
+      "last_verified": "2026-11-29",
       "training_control": "Disallow Applebot-Extended to keep content out of Apple's model training; the page stays in Apple's search features."
     },
     {
@@ -89,7 +89,7 @@
       "ip_list": "https://duckduckgo.com/duckassistbot.json",
       "source": "https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Googlebot",
@@ -100,10 +100,10 @@
       "fallback": [],
       "robots": "obeys",
       "says": "Google says its common crawlers, Googlebot among them, always obey robots.txt rules when crawling automatically. The seo module checks it.",
-      "ip_list": null,
+      "ip_list": "https://developers.google.com/static/crawling/ipranges/common-crawlers.json",
       "source": "https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "meta-webindexer",
@@ -117,7 +117,7 @@
       "ip_list": null,
       "source": "https://developers.facebook.com/documentation/sharing/webmasters/web-crawlers",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "MistralAI-Index",
@@ -128,10 +128,10 @@
       "fallback": [],
       "robots": "documented",
       "says": "Mistral uses specific robots.txt tags for its crawlers; this one crawls only to index content for Mistral search and is not used for training.",
-      "ip_list": null,
+      "ip_list": "https://mistral.ai/mistralai-index-ips.json",
       "source": "https://docs.mistral.ai/robots",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Amzn-SearchBot",
@@ -141,11 +141,11 @@
       "counted": false,
       "fallback": [],
       "robots": "obeys",
-      "says": "Amazon says its automated crawling respects the Robots Exclusion Protocol; allowing it makes content eligible for Amazon's search. When robots.txt does not name it, Amazon says it follows the rules given to other search bots, which Seekwide does not model.",
+      "says": "Amazon says its automated crawling respects the Robots Exclusion Protocol; allowing it makes content eligible for Amazon's search. When robots.txt does not name it but allows other search bots, Amazon says it follows the rules given to those, which Seekwide does not model.",
       "ip_list": "https://developer.amazon.com/amazonbot/searchbot-ip-addresses/",
       "source": "https://developer.amazon.com/docs/amazonbot/amazonbot.html",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "GPTBot",
@@ -159,7 +159,7 @@
       "ip_list": "https://openai.com/gptbot.json",
       "source": "https://developers.openai.com/api/docs/bots",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "ClaudeBot",
@@ -173,7 +173,7 @@
       "ip_list": "https://claude.com/crawling/bots.json",
       "source": "https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "CCBot",
@@ -187,7 +187,7 @@
       "ip_list": "https://index.commoncrawl.org/ccbot.json",
       "source": "https://commoncrawl.org/ccbot",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "meta-externalagent",
@@ -201,7 +201,7 @@
       "ip_list": null,
       "source": "https://developers.facebook.com/documentation/sharing/webmasters/web-crawlers",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "MistralAI-Training",
@@ -215,7 +215,7 @@
       "ip_list": null,
       "source": "https://docs.mistral.ai/robots",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Amazonbot",
@@ -229,21 +229,21 @@
       "ip_list": "https://developer.amazon.com/amazonbot/ip-addresses/",
       "source": "https://developer.amazon.com/docs/amazonbot/amazonbot.html",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Google-Extended",
       "vendor": "Google",
-      "product": "Gemini training and grounding; no crawler of its own",
+      "product": "Training of Google's generative AI models and their grounding outside Search; no crawler of its own",
       "role": "control",
       "counted": false,
       "fallback": [],
       "robots": "documented",
-      "says": "A standalone product token, not a crawler, to manage whether content may be used for Gemini training and grounding; it does not affect inclusion in Google Search and is not a ranking signal.",
+      "says": "A standalone product token, not a crawler, to manage whether content Google crawls is used to train the foundation models behind Google's generative AI products and to ground them outside Search; it does not affect inclusion in Google Search and is not a ranking signal there.",
       "ip_list": null,
-      "source": "https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers",
+      "source": "https://developers.google.com/crawling/docs/google-extended",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Applebot-Extended",
@@ -257,7 +257,7 @@
       "ip_list": null,
       "source": "https://support.apple.com/en-us/119829",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "ChatGPT-User",
@@ -271,7 +271,7 @@
       "ip_list": "https://openai.com/chatgpt-user.json",
       "source": "https://developers.openai.com/api/docs/bots",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Claude-User",
@@ -285,7 +285,7 @@
       "ip_list": "https://claude.com/crawling/bots.json",
       "source": "https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Perplexity-User",
@@ -299,7 +299,7 @@
       "ip_list": "https://www.perplexity.ai/perplexity-user.json",
       "source": "https://docs.perplexity.ai/docs/resources/perplexity-crawlers",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "MistralAI-User",
@@ -310,10 +310,10 @@
       "fallback": [],
       "robots": "documented",
       "says": "Mistral says the MistralAI-User robots.txt token governs which sites these user requests can be made to.",
-      "ip_list": null,
+      "ip_list": "https://mistral.ai/mistralai-user-ips.json",
       "source": "https://docs.mistral.ai/robots",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Google-Agent",
@@ -324,10 +324,10 @@
       "fallback": [],
       "robots": "ignores",
       "says": "A user-triggered fetcher; Google says such fetchers generally ignore robots.txt rules.",
-      "ip_list": null,
+      "ip_list": "https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json",
       "source": "https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "meta-externalfetcher",
@@ -341,7 +341,7 @@
       "ip_list": null,
       "source": "https://developers.facebook.com/documentation/sharing/webmasters/web-crawlers",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Amzn-User",
@@ -355,7 +355,7 @@
       "ip_list": "https://developer.amazon.com/amazonbot/live-ip-addresses/",
       "source": "https://developer.amazon.com/docs/amazonbot/amazonbot.html",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "__usage_ai-training",
@@ -367,9 +367,9 @@
       "robots": "documented",
       "says": "A User-Agent group for this token states a training preference; a User-Agent: * group never applies to it.",
       "ip_list": null,
-      "source": "https://datatracker.ietf.org/doc/html/draft-kelley-aipref-training-preference-signal-00",
+      "source": "https://datatracker.ietf.org/doc/html/draft-kelley-aipref-training-preference-signal-01",
       "verified": true,
-      "last_verified": "2026-11-14"
+      "last_verified": "2026-11-29"
     }
   ],
   "unlisted": [
@@ -383,7 +383,7 @@
       ],
       "says": "Anthropic's page describes the three robots it uses, ClaudeBot, Claude-User and Claude-SearchBot, and does not name this token.",
       "source": "https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler",
-      "last_verified": "2026-11-28"
+      "last_verified": "2026-11-29"
     },
     {
       "token": "Claude-Web",
@@ -395,7 +395,7 @@
       ],
       "says": "Anthropic's page describes the three robots it uses, ClaudeBot, Claude-User and Claude-SearchBot, and does not name this token.",
       "source": "https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler",
-      "last_verified": "2026-11-28"
+      "last_verified": "2026-11-29"
     }
   ]
 }
