@@ -3,7 +3,7 @@
 import { LIMITS, SEVERITIES } from '../config.js';
 import { shortId } from '../util/hash.js';
 import { crawlIdentity } from '../util/site-identity.js';
-import { aiRobotsReason } from '../crawl/ai-robots.js';
+import { aiRobotsReason, groupsRecorded } from '../crawl/ai-robots.js';
 import { isRefusedSitemap } from './page-helpers.js';
 import { scoreModules } from './scoring.js';
 
@@ -34,6 +34,7 @@ const SKIP_REASONS = {
   app_files: 'Needs the app association files of the site to be read. They were not.',
   llms_txt: 'Needs the site\'s /llms.txt to be requested. It was not.',
   ai_robots: 'Needs what robots.txt tells AI crawlers. This crawl did not record it.',
+  ai_groups: 'Needs how the AI crawlers\' own robots.txt groups compare with the general group. This crawl was made before rule set 0.2.5 and did not record it. Crawl the site again.',
   lab_audits: 'Needs Lighthouse\'s accessibility and best-practices audits from PageSpeed Insights. They were not collected.',
   form_pages: 'Needs the reading of forms the cro checks use. This crawl was made before rule set 0.2.1 and did not record it. Crawl the site again.',
   local_pages: 'Needs what the pages\' LocalBusiness markup gives (address, telephone, coordinates, opening hours). This crawl was made before rule set 0.2.3 and did not record it. Crawl the site again.',
@@ -119,6 +120,8 @@ export function buildContext(crawl, extras = {}) {
   const aiReason = aiRobotsReason(crawl);
   if (aiReason === null) capabilities.add('ai_robots');
   else skipReasons.ai_robots = aiReason;
+  // Without ai_robots, its own reason says why the checks that need both are skipped.
+  if (!crawl.ai_robots || groupsRecorded(crawl.ai_robots)) capabilities.add('ai_groups');
   if (pages.length === 0 || pages.some((page) => page.ai !== undefined)) capabilities.add('ai_pages');
   if (pages.length === 0 || pages.some((page) => page.forms !== undefined)) capabilities.add('form_pages');
   if (entitiesRecorded(htmlPages)) capabilities.add('entity_pages');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { loadRobots } from '../../plugin/server/src/net/robots.js';
+import { MAX_GENERAL_DISALLOWS, loadRobots } from '../../plugin/server/src/net/robots.js';
 import { fakeFetch } from './fake-fetch.js';
 
 const IMAGE = ['Googlebot-Image', 'Googlebot'];
@@ -50,4 +50,119 @@ test('a missing robots.txt allows every agent, and one that cannot be read allow
   const down = await loadRobots(ORIGIN, { fetch: fakeFetch({ [`${ORIGIN}/robots.txt`]: { status: 503 } }).fetch });
   assert.equal(down.allowsAgents(`${ORIGIN}/a.jpg`, IMAGE), false);
   assert.equal(down.allowsAgents('https://other.test/a.jpg', IMAGE), true);
+});
+
+const GENERAL = 'User-agent: *\nDisallow: /admin/\nDisallow: /cart/\nDisallow: /search\n\n';
+
+/** @param {string} text @param {string[]} agents */
+async function dropped(text, agents) {
+  return (await robots(text)).generalGroup().dropped(agents);
+}
+
+test('generalGroup: a crawler\'s own group leaves open the general Disallow rules it does not keep closed (RFC 9309 2.2.1)', async () => {
+  assert.deepEqual(await dropped(`${GENERAL}User-agent: GPTBot\nAllow: /\n`, ['GPTBot']), ['/admin/', '/cart/', '/search'], 'only Allow: / drops them all');
+  assert.deepEqual(await dropped(`${GENERAL}User-agent: GPTBot\nDisallow: /admin/\nDisallow: /cart/\nDisallow: /search\n`, ['GPTBot']), [], 'repeating them drops none');
+  assert.deepEqual(await dropped(`${GENERAL}User-agent: GPTBot\nDisallow: /\n`, ['GPTBot']), [], 'Disallow: / drops none');
+  assert.deepEqual(await dropped(`${GENERAL}User-agent: GPTBot\nDisallow: /admin\nDisallow: /cart/\n`, ['GPTBot']), ['/search'], 'a parent path covers a child path');
+  assert.deepEqual(await dropped(`${GENERAL}User-agent: GPTBot\nDisallow: /admin/users\n`, ['GPTBot']), ['/admin/', '/cart/', '/search'], 'a child path does not cover its parent');
+  assert.deepEqual(await dropped(`${GENERAL}User-agent: gptbot/1.1\nAllow: /\n`, ['GPTBot']), ['/admin/', '/cart/', '/search'], 'tokens match without case or version');
+  assert.equal(await dropped(`${GENERAL}User-agent: GPTBot\nAllow: /\n`, ['ClaudeBot']), null, 'a crawler that follows * has nothing to compare');
+  assert.equal(await dropped(`${GENERAL}User-agent: Googlebot\nAllow: /\n`, ['Applebot', 'Googlebot']), null, 'nor one that follows a fallback group');
+});
+
+test('generalGroup: wildcards and $ are matched, and an Allow of the general group that wins closes nothing', async () => {
+  const wild = 'User-agent: *\nDisallow: /*.pdf$\nDisallow: /*?sort=\n\n';
+  assert.deepEqual(await dropped(`${wild}User-agent: ClaudeBot\nDisallow: /*.pdf$\n`, ['ClaudeBot']), ['/*?sort='], 'the same pattern keeps it closed');
+  assert.deepEqual(await dropped(`${wild}User-agent: ClaudeBot\nDisallow: /\n`, ['ClaudeBot']), []);
+  assert.deepEqual(await dropped(`${wild}User-agent: ClaudeBot\nDisallow: /*?\nDisallow: /*.pdf\n`, ['ClaudeBot']), [], 'broader patterns cover both');
+  assert.deepEqual(await dropped(`${wild}User-agent: ClaudeBot\nDisallow: /*.pdf$x\n`, ['ClaudeBot']), ['/*.pdf$', '/*?sort='], 'a $ that does not end the pattern is a character');
+  // Disallow /blog and Allow /blog match the same paths and a tie goes to Allow, so /blog closes nothing. Allow /tmp/public$ wins only for
+  // /tmp/public itself: the general group still disallows /tmp/public/a, which GPTBot's group allows.
+  const allowed = 'User-agent: *\nDisallow: /blog\nAllow: /blog\nDisallow: /tmp\nAllow: /tmp/public$\nDisallow: /tmp/public\n\n';
+  const file = await robots(`${allowed}User-agent: GPTBot\nAllow: /\n`);
+  assert.equal(file.allowsAgents(`${ORIGIN}/tmp/public/a`, ['ClaudeBot']), false, 'the general group closes /tmp/public/a');
+  assert.deepEqual(file.generalGroup().dropped(['GPTBot']), ['/tmp', '/tmp/public']);
+  assert.equal(file.generalGroup().disallows, 3, 'all three Disallow patterns were examined');
+});
+
+test('generalGroup: a Disallow that the general group\'s own Allow beats closes nothing, even where another Disallow closes a longer path', async () => {
+  // Allow: /blog ties with Disallow: /blog and wins (RFC 9309 2.2.2: the least restrictive rule on a tie), so that rule closes nothing;
+  // /blogx, closed by its own rule, is what GPTBot's group opens.
+  const file = await robots('User-agent: *\nDisallow: /blog\nAllow: /blog\nDisallow: /blogx\n\nUser-agent: GPTBot\nAllow: /\n');
+  assert.equal(file.allowsAgents(`${ORIGIN}/blog/a`, ['ClaudeBot']), true, 'the general group leaves /blog/a open');
+  assert.equal(file.allowsAgents(`${ORIGIN}/blogx/a`, ['ClaudeBot']), false);
+  assert.deepEqual(file.generalGroup().dropped(['GPTBot']), ['/blogx']);
+  assert.equal(file.generalGroup().disallows, 2, 'both patterns were tried; the count includes one that closes nothing');
+});
+
+test('generalGroup: a pattern too long for any URL is neither tried nor counted', async () => {
+  const file = await robots(`User-agent: *\nDisallow: /${'a'.repeat(2100)}\nDisallow: /b\n\nUser-agent: GPTBot\nAllow: /\n`);
+  assert.equal(file.generalGroup().disallows, 1);
+  assert.deepEqual(file.generalGroup().dropped(['GPTBot']), ['/b']);
+});
+
+test('generalGroup: a longer Allow of the general group that covers only the shortest path of a Disallow does not hide it', async () => {
+  // The general group closes every path but the home page (and every /shop… path but /shop); GPTBot's own group opens them all.
+  const home = await robots('User-agent: *\nAllow: /$\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\n');
+  assert.equal(home.allowsAgents(`${ORIGIN}/page`, ['ClaudeBot']), false);
+  assert.equal(home.allowsAgents(`${ORIGIN}/page`, ['GPTBot']), true);
+  assert.deepEqual(home.generalGroup().dropped(['GPTBot']), ['/']);
+  const shop = await robots('User-agent: *\nDisallow: /shop\nAllow: /shop$\n\nUser-agent: GPTBot\nAllow: /\n');
+  assert.equal(shop.allowsAgents(`${ORIGIN}/shop/cart`, ['ClaudeBot']), false);
+  assert.deepEqual(shop.generalGroup().dropped(['GPTBot']), ['/shop']);
+});
+
+test('generalGroup: a pattern that starts with * is compared as the crawl enforces it; one that starts with neither / nor * matches no path', async () => {
+  const text = 'User-agent: *\nDisallow: *.pdf\nDisallow: *?sort=\nDisallow: private\n\nUser-agent: GPTBot\nAllow: /\n';
+  const file = await robots(text);
+  assert.equal(file.allowsAgents(`${ORIGIN}/files/a.pdf`, ['ClaudeBot']), false, 'the crawl\'s matcher enforces *.pdf');
+  assert.equal(file.allowsAgents(`${ORIGIN}/private`, ['ClaudeBot']), true, 'and "private" matches no path');
+  assert.deepEqual(file.generalGroup().dropped(['GPTBot']), ['*.pdf', '*?sort=']);
+  assert.equal(file.generalGroup().disallows, 2, '"private" is not counted');
+  assert.deepEqual(await dropped(`${text}\nUser-agent: ClaudeBot\nDisallow: /*.pdf\nDisallow: /*?sort=\n`, ['ClaudeBot']), [], 'the same rules with a leading / keep them closed');
+});
+
+test('generalGroup: a group that keeps one path of a pattern closed and another open leaves the pattern out', async () => {
+  // GPTBot's Disallow: /? closes /?sort=, not /a?sort=, which the general group's /*?sort= closes.
+  const query = await robots('User-agent: *\nDisallow: /*?sort=\n\nUser-agent: GPTBot\nDisallow: /?\n');
+  assert.equal(query.allowsAgents(`${ORIGIN}/a?sort=1`, ['GPTBot']), true);
+  assert.deepEqual(query.generalGroup().dropped(['GPTBot']), ['/*?sort=']);
+  // GPTBot's Disallow: /admin/ keeps /admin/users closed but not /admin.html, which the general group's /admin closes.
+  const admin = await robots('User-agent: *\nDisallow: /admin\n\nUser-agent: GPTBot\nDisallow: /admin/\n');
+  assert.equal(admin.allowsAgents(`${ORIGIN}/admin.html`, ['GPTBot']), true);
+  assert.deepEqual(admin.generalGroup().dropped(['GPTBot']), ['/admin']);
+});
+
+test('generalGroup: a token named without a rule drops everything, and User-agent lines can share one group', async () => {
+  assert.deepEqual(await dropped(`${GENERAL}User-agent: GPTBot\n`, ['GPTBot']), ['/admin/', '/cart/', '/search'], 'named: allowed everything');
+  const shared = `${GENERAL}User-agent: GPTBot\nUser-agent: ClaudeBot\nUser-agent: PerplexityBot\nDisallow: /admin/\nDisallow: /cart/\nDisallow: /search\n`;
+  for (const token of ['GPTBot', 'ClaudeBot', 'PerplexityBot']) assert.deepEqual(await dropped(shared, [token]), [], token);
+  assert.deepEqual(await dropped('User-agent: *\nUser-agent: GPTBot\nDisallow: /admin/\n', ['GPTBot']), [], 'a crawler named in the general group itself keeps its rules');
+});
+
+test('generalGroup: no general group, one that closes the site, and the cap on the patterns examined', async () => {
+  const none = (await robots('User-agent: GPTBot\nAllow: /\n')).generalGroup();
+  assert.deepEqual([none.disallows, none.truncated, none.closesSite, none.dropped(['GPTBot'])], [0, false, false, []]);
+  const closed = (await robots('User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\n')).generalGroup();
+  assert.deepEqual([closed.disallows, closed.closesSite, closed.dropped(['GPTBot'])], [1, true, ['/']]);
+  const rules = Array.from({ length: MAX_GENERAL_DISALLOWS + 50 }, (_, i) => `Disallow: /p${i}\nDisallow: /p${i}`).join('\n');
+  const capped = (await robots(`User-agent: *\n${rules}\n\nUser-agent: GPTBot\nAllow: /\n`)).generalGroup();
+  assert.equal(capped.disallows, MAX_GENERAL_DISALLOWS, 'distinct patterns, the first 200');
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.dropped(['GPTBot'])?.length, MAX_GENERAL_DISALLOWS);
+  const exact = Array.from({ length: MAX_GENERAL_DISALLOWS }, (_, i) => `Disallow: /p${i}`).join('\n');
+  assert.equal((await robots(`User-agent: *\n${exact}\n`)).generalGroup().truncated, false);
+  const missing = await loadRobots(ORIGIN, { fetch: fakeFetch({ [`${ORIGIN}/robots.txt`]: { status: 404 } }).fetch });
+  assert.deepEqual([missing.generalGroup().disallows, missing.generalGroup().dropped(['GPTBot'])], [0, null]);
+});
+
+test('generalGroup stays bounded for a large file of wildcard rules in both groups', async () => {
+  const star = Array.from({ length: 3000 }, (_, i) => `Disallow: /${'a'.repeat(40)}*b*c*${i}`).join('\n');
+  const own = Array.from({ length: 3000 }, (_, i) => `Disallow: /*a*a*a*z${i}`).join('\n');
+  const file = await robots(`User-agent: *\n${star}\n\nUser-agent: GPTBot\nUser-agent: ClaudeBot\n${own}\n`);
+  const started = performance.now();
+  const general = file.generalGroup();
+  general.dropped(['GPTBot']);
+  general.dropped(['ClaudeBot']);
+  assert.ok(performance.now() - started < 15_000);
 });

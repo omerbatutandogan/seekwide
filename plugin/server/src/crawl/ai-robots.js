@@ -6,7 +6,8 @@
 /** @import { loadRobots } from '../net/robots.js' */
 
 import { readContentSignal, readContentUsage } from '../net/ai-prefs.js';
-import { AI_BOTS, POLICY_TOKEN, agentChain } from '../util/ai-bots.js';
+import { MAX_GENERAL_DISALLOWS } from '../net/robots.js';
+import { AI_BOTS, AI_UNLISTED, POLICY_TOKEN, agentChain } from '../util/ai-bots.js';
 import { clip } from '../util/strings.js';
 import { originOf } from '../util/url.js';
 
@@ -14,8 +15,17 @@ import { originOf } from '../util/url.js';
 export const MAX_AI_PAGES = 200;
 /** Pages listed per crawler. */
 const MAX_LISTED = 200;
-/** Characters of a preference value kept for the evidence. */
+/** Characters of a preference value or a robots.txt pattern kept for the evidence. */
 const VALUE_CHARS = 200;
+/** Patterns of the general group listed per crawler whose own group leaves them open. */
+export const MAX_DROPPED_LISTED = 20;
+/** The roles whose own robots.txt group is compared with the general group: crawlers and fetchers, not a search engine's crawler or a token no crawler sends. */
+export const GROUP_ROLES = new Set(['search', 'training', 'user']);
+/** The tokens `dropped_rules` may have an entry for, and the tokens `unlisted_tokens` may name. */
+const COMPARED_TOKENS = new Set(AI_BOTS.filter((bot) => GROUP_ROLES.has(bot.role)).map((bot) => bot.token));
+const UNLISTED_TOKENS = new Set(AI_UNLISTED.map((row) => row.token));
+/** The group kinds that mean the file has a `User-agent` line for the token itself. */
+const OWN_KINDS = new Set(['own', 'named']);
 /** Recorded as `CrawlResult.ai_robots_error` when reading robots.txt for AI crawlers threw; the crawl itself is not affected. */
 export const AI_ROBOTS_FAILED = 'What robots.txt tells AI crawlers could not be worked out because of an internal error. The rest of the crawl is not affected.';
 
@@ -64,7 +74,12 @@ export function robotsKnown(summary) {
  * lists, for each counted crawler that may read the start page, the pages
  * among those asked that it may not read (sorted, at most 200). The
  * `Content-Usage` and `Content-Signal` values are read with `net/ai-prefs.js`
- * and kept clipped. Null when no start page was recorded, the start page is
+ * and kept clipped. `dropped_rules` has an entry for each crawler of role
+ * search, training or user whose group is its own ('own') or that the file
+ * names without a rule ('named'), with the Disallow patterns of the `*` group
+ * that group leaves out (`generalGroup`, at most 20 listed, clipped);
+ * `unlisted_tokens` the `unlisted` tokens of the data file that a `User-agent`
+ * line names. Null when no start page was recorded, the start page is
  * on another origin than the file, or robots.txt answered something that may
  * be a refusal of this crawler (`robotsKnown`).
  * @param {Awaited<ReturnType<typeof loadRobots>>} robots  The robots.txt of `origin`.
@@ -92,6 +107,14 @@ export function aiRobots(robots, origin, pages) {
     const blocked = asked.filter((page) => !robots.allowsAgents(page.url, chain)).map((page) => page.url).sort().slice(0, MAX_LISTED);
     if (blocked.length > 0) blockedPages[bot.token] = blocked;
   }
+  const general = robots.generalGroup();
+  /** @type {NonNullable<AiRobots['dropped_rules']>} */
+  const droppedRules = {};
+  for (const bot of AI_BOTS) {
+    if (!GROUP_ROLES.has(bot.role)) continue;
+    const dropped = general.dropped(agentChain(bot));
+    if (dropped !== null) droppedRules[bot.token] = { total: dropped.length, patterns: dropped.slice(0, MAX_DROPPED_LISTED).map((pattern) => clip(pattern, VALUE_CHARS)) };
+  }
   const { preferences } = robots;
   return {
     url: start,
@@ -109,5 +132,42 @@ export function aiRobots(robots, origin, pages) {
       return { value: clip(value, VALUE_CHARS), valid: read.valid, problem: read.problem, values: read.values };
     }),
     preference_lines: preferences.lines,
+    general_disallows: general.disallows,
+    general_disallows_truncated: general.truncated,
+    general_blocks_site: general.closesSite,
+    dropped_rules: droppedRules,
+    unlisted_tokens: AI_UNLISTED.filter((row) => OWN_KINDS.has(robots.agentGroup([row.token]))).map((row) => row.token),
   };
 }
+
+/**
+ * Whether a crawl's `ai_robots` carries how the AI crawlers' own groups compare
+ * with the general group (rule set 0.2.5 and later), in the form and within the
+ * bounds `aiRobots` writes: counts from 0 to `MAX_GENERAL_DISALLOWS`, a total no
+ * larger than the patterns examined, at most `MAX_DROPPED_LISTED` patterns and
+ * no more than the total, each no longer than `VALUE_CHARS`, entries only for
+ * compared crawlers of the data file, and only its `unlisted` tokens, once each.
+ * Never throws on any value.
+ * @param {AiRobots} ai
+ * @returns {boolean}
+ */
+export function groupsRecorded(ai) {
+  const { general_disallows: examined, dropped_rules: dropped, unlisted_tokens: unlisted } = ai;
+  if (!isCount(examined, MAX_GENERAL_DISALLOWS) || typeof ai.general_disallows_truncated !== 'boolean' || typeof ai.general_blocks_site !== 'boolean') return false;
+  if (typeof dropped !== 'object' || dropped === null || Array.isArray(dropped)) return false;
+  for (const [token, entry] of Object.entries(dropped)) {
+    if (!COMPARED_TOKENS.has(token) || typeof entry !== 'object' || entry === null || !isCount(entry.total, /** @type {number} */ (examined))) return false;
+    const { patterns } = entry;
+    if (!Array.isArray(patterns) || patterns.length > Math.min(MAX_DROPPED_LISTED, entry.total)) return false;
+    if (!patterns.every((pattern) => typeof pattern === 'string' && pattern.length <= VALUE_CHARS)) return false;
+  }
+  return Array.isArray(unlisted) && new Set(unlisted).size === unlisted.length
+    && unlisted.every((token) => typeof token === 'string' && UNLISTED_TOKENS.has(token));
+}
+
+/**
+ * @param {unknown} value
+ * @param {number} max
+ * @returns {value is number}
+ */
+const isCount = (value, max) => Number.isSafeInteger(value) && /** @type {number} */ (value) >= 0 && /** @type {number} */ (value) <= max;

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "last_verified": "2026-11-14",
-  "about": "AI crawlers and robots.txt tokens, from each vendor's own page. Re-read every page at each release and at least once a month; a row whose page could not be read gets \"verified\": false, and no counted or scored check may rest on it. role: search = builds an index for AI answers; mixed = a search engine crawler whose index also feeds AI features; training = collects content for model training; control = a robots.txt token that only states a preference, no crawler uses it; user = fetches a page when a person asks; policy = a shared preference token. robots, only what the vendor's page states: obeys = the vendor says the crawler follows (respects, obeys) robots.txt; documented = the vendor documents a robots.txt setting for it (what a disallow does, or that robots.txt tags manage it) without saying it always follows robots.txt; may_ignore = the vendor says robots.txt may not apply; ignores = the vendor says it generally ignores robots.txt. counted = one of the AI search crawlers the ai module counts.",
+  "about": "AI crawlers and robots.txt tokens, from each vendor's own page. Re-read every page at each release and at least once a month; a row whose page could not be read gets \"verified\": false, and no counted or scored check may rest on it. role: search = builds an index for AI answers; mixed = a search engine crawler whose index also feeds AI features; training = collects content for model training; control = a robots.txt token that only states a preference, no crawler uses it; user = fetches a page when a person asks; policy = a shared preference token. robots, only what the vendor's page states: obeys = the vendor says the crawler follows (respects, obeys) robots.txt; documented = the vendor documents a robots.txt setting for it (what a disallow does, or that robots.txt tags manage it) without saying it always follows robots.txt; may_ignore = the vendor says robots.txt may not apply; ignores = the vendor says it generally ignores robots.txt. counted = one of the AI search crawlers the ai module counts. unlisted: tokens that robots.txt files name for a vendor whose own page does not list them (listed = the tokens the page does list); nothing more is claimed about them.",
   "bots": [
     {
       "token": "OAI-SearchBot",
@@ -370,6 +370,32 @@
       "source": "https://datatracker.ietf.org/doc/html/draft-kelley-aipref-training-preference-signal-00",
       "verified": true,
       "last_verified": "2026-11-14"
+    }
+  ],
+  "unlisted": [
+    {
+      "token": "anthropic-ai",
+      "vendor": "Anthropic",
+      "listed": [
+        "ClaudeBot",
+        "Claude-User",
+        "Claude-SearchBot"
+      ],
+      "says": "Anthropic's page describes the three robots it uses, ClaudeBot, Claude-User and Claude-SearchBot, and does not name this token.",
+      "source": "https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler",
+      "last_verified": "2026-11-28"
+    },
+    {
+      "token": "Claude-Web",
+      "vendor": "Anthropic",
+      "listed": [
+        "ClaudeBot",
+        "Claude-User",
+        "Claude-SearchBot"
+      ],
+      "says": "Anthropic's page describes the three robots it uses, ClaudeBot, Claude-User and Claude-SearchBot, and does not name this token.",
+      "source": "https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler",
+      "last_verified": "2026-11-28"
     }
   ]
 }

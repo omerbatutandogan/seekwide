@@ -30,6 +30,7 @@ const NEEDS_TEXT = {
   app_files: 'the app association files (requests to the audited site)',
   llms_txt: 'the site\'s /llms.txt (one request to the audited site)',
   ai_robots: 'what robots.txt tells AI crawlers',
+  ai_groups: 'how the AI crawlers\' own robots.txt groups compare with the general group (a crawl made with rule set 0.2.5 or later)',
   ai_pages: 'the page signals the AI checks read (a crawl made with rule set 0.2.0 or later)',
   form_pages: 'the reading of forms (a crawl made with rule set 0.2.1 or later)',
   lab_audits: 'Lighthouse\'s accessibility and best-practices audits from PageSpeed Insights',
