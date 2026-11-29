@@ -70,16 +70,16 @@ claude plugin install seekwide@seekwide
 
 ## See it on a sample site
 
-The pictures below come from one run of the plugin on [`fixtures/sample-site`](fixtures/sample-site): a small, fictional café site with problems put in on purpose, a broken link, a page without a title, hidden spam links, images without alt text and a contact form with ordinary mistakes among them. It was served from this machine with Python's static server, which is why the addresses are `http://localhost:8000/`, why the report finds no HTTPS, and why Core Web Vitals and security headers were not measured. It was audited as a project in its own folder with all nine modules, with `https://www.harbor-coffee.example` given as the address the site is deployed at (the home page's canonical link names it), and the report was branded for "Example Agency", a name and logo made up for the sample.
+The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-site) by the plugin: a small, fictional café site with problems put in on purpose, a broken link, a page without a title, hidden spam links, images without alt text and a contact form with ordinary mistakes among them. It was served from this machine with Python's static server, which is why the addresses are `http://localhost:8000/`, why the report finds no HTTPS, and why Core Web Vitals and security headers were not measured. It was audited as a project in its own folder with all nine modules, with `https://www.harbor-coffee.example` given as the address the site is deployed at (the home page's canonical link names it), and the report was branded for "Example Agency", a name and logo made up for the sample. Three of the report pictures come from that audit, the fourth from the audit after the fixes, and the terminal picture from a `/seekwide:basic` audit (SEO and links) of the unfixed site.
 
 - **[The sample report](https://raw.githack.com/omerbatutandogan/seekwide/main/docs/sample-report.html)**: the HTML file the plugin wrote, unchanged. GitHub shows HTML files as source, so this link goes through raw.githack.com, a third-party service that serves files from GitHub with the right content type. The file is [`docs/sample-report.html`](docs/sample-report.html); it is self-contained, runs no scripts and opens in any browser.
-- **[The report after the fixes](https://raw.githack.com/omerbatutandogan/seekwide/main/docs/sample-report-after-fix.html)** ([`docs/sample-report-after-fix.html`](docs/sample-report-after-fix.html)): the 22 metadata fixes in the plan the plugin made for the first run were written into the site's files, as `/seekwide:fix` writes them after your yes, and a second audit checked them. Its report says what became of each fixed finding and what changed since the first run.
+- **[The report after the fixes](https://raw.githack.com/omerbatutandogan/seekwide/main/docs/sample-report-after-fix.html)** ([`docs/sample-report-after-fix.html`](docs/sample-report-after-fix.html)): the plan the plugin made for the first run listed 29 fixes, for metadata, internal links and image markup. 28 of them were written into a copy of the site by the rules `/seekwide:fix` follows (the command itself, which shows each change and waits for your yes, was not run), with the broken link pointed at the contact page, and a second audit checked them. The 29th, the alt text of the photo on the About page, was left alone: the photo answers 404, so nobody could look at it to describe it. Its report says what became of each fixed finding and what changed since the first run.
 
 **In Claude Code.** `/seekwide:basic` crawls, scores and answers with what to fix first, naming the source file and line of each finding:
 
 ![Claude Code answering /seekwide:basic for the sample site: the SEO and links scores with their coverage, five fixes in order, each with the source file and line it comes from, and the path of the saved report](docs/images/terminal-basic.png)
 
-*Redrawn from the results of the sample run: the scores, files and lines are the run's; the wording of a real answer varies.*
+*Redrawn from the results of the basic audit of the sample site: the scores, files and lines are that run's; the tool calls are shortened and the wording of a real answer varies.*
 
 **Top fixes.** The findings that matter most come first, each with its severity, a confidence label, what to do and the documentation the rule is based on:
 
@@ -91,7 +91,7 @@ The pictures below come from one run of the plugin on [`fixtures/sample-site`](f
 
 **Fixes verified by a second audit.** After `/seekwide:fix`, the re-audit marks each fixed finding closed, still open, replaced or not verified:
 
-![The Fixes verified section of the second sample report: 22 fixed findings checked again and all 22 closed, listed with the page, the source file and what the re-audit found](docs/images/report-fixes-verified.png)
+![The Fixes verified section of the second sample report: 28 fixed findings checked again and all 28 closed, listed with the page, the source file and what the re-audit found](docs/images/report-fixes-verified.png)
 
 ## What it does today
 
@@ -494,7 +494,7 @@ node scripts/check-directory-rules.js
 
 The skill flows (asking before a dev server starts, stopping it, showing diffs before a fix, the wording of suggestions, blocked crawls and security findings) are covered by an eval suite under [`evals/`](evals/README.md), run with `claude plugin eval`. It drives a real Claude session, so it costs tokens and is not part of CI.
 
-The sample reports and the pictures in [`docs/images/`](docs/images) come from [`fixtures/sample-site`](fixtures/sample-site). To audit it yourself, serve that folder with `python3 -m http.server 8000 --bind 127.0.0.1` from inside it and run `/seekwide:all http://localhost:8000/` there, telling Claude that the site is deployed at `https://www.harbor-coffee.example` so that it passes that address to the crawl and to the fixes; without it the crawl reads the home page's canonical link as another site, and the counts differ from the sample's. The report was branded with `docs/images/example-agency-logo.svg` and the name "Example Agency". `https://www.harbor-coffee.example` is a name under the `.example` top-level domain, which is reserved for documentation and belongs to no one.
+The sample reports and the pictures in [`docs/images/`](docs/images) come from [`fixtures/sample-site`](fixtures/sample-site). To audit it yourself, serve that folder with `python3 -m http.server 8000 --bind 127.0.0.1` from inside it and run `/seekwide:all http://localhost:8000/` there, telling Claude that the site is deployed at `https://www.harbor-coffee.example` so that it passes that address to the crawl and to the fixes; without it the crawl reads the home page's canonical link as another site, and the counts differ from the sample's. The report was branded with `docs/images/example-agency-logo.svg` and the name "Example Agency", set in the project profile; a logo the profile names has to be inside the project folder, so a copy of the file was put there. `https://www.harbor-coffee.example` is a name under the `.example` top-level domain, which is reserved for documentation and belongs to no one.
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes the modules and their contracts. [docs/CHECKS-SPEC.md](docs/CHECKS-SPEC.md) specifies every check. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
