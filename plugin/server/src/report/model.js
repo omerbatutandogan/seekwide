@@ -173,6 +173,8 @@ function viewScores(run) {
       score,
       // A score given as a count ("0 of 3 recommended headers set"), shown instead of a number out of 100.
       counted,
+      // The same count as numbers, for the HTML report's picture of it; null for a score of 0 to 100.
+      count: counted === null ? null : viewCount(m.count),
       coverage: Math.min(1, Math.max(0, num(m.coverage))),
       checksRun: num(m.checks_run),
       checksTotal: num(m.checks_total),
@@ -259,6 +261,7 @@ export function buildReport(run, options = {}) {
     summary: opts.summary
       ? { written: true, paragraphs: opts.summary.split(/\n\s*\n/).map((p) => collapseWhitespace(p)).filter(Boolean) }
       : { written: false, paragraphs: factual() },
+    pagesCrawled: num(crawl.pages_crawled),
     figures: [
       { label: 'Pages crawled', value: String(num(crawl.pages_crawled)) },
       { label: 'Findings', value: String(findings.length) },

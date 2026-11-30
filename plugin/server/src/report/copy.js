@@ -114,6 +114,9 @@ export const SCORE_NOTE =
   'A score is the weighted pass rate, from 0 to 100, of the checks that ran; 100 means no scored check found a failure. Coverage is the share of the module\'s checks that ran. Checks that did not run and informational checks do not change a score. ' +
   'The security module has two results: Security, a score for signs that the site was hacked, and Security headers, a count of the recommended response headers the start page sets (Strict-Transport-Security on https, nosniff and protection against framing), which protect visitors and say nothing about a hack.';
 
+/** What a score measures, next to it on the HTML report's tile, where the module name alone does not say (see SCORE_NOTE). */
+export const KIND_NOTES = Object.freeze({ security: 'signs of a hack' });
+
 export const CONFIDENCE_NOTE = 'Confirmed means a measured fact. Likely means a strong signal that can have a legitimate exception, so review it before acting.';
 
 /** What the security module looks at, and what an audit from outside cannot see. */
