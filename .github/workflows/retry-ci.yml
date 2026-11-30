@@ -1,0 +1,61 @@
+name: Retry CI
+
+# GitHub sometimes cannot give a job a hosted runner: the job waits about 15
+# minutes, never starts a step and is cancelled ("The job was not acquired by
+# Runner of type hosted even after multiple attempts"; seen on macOS arm64
+# runners in November 2026). The run then ends as a failure. This workflow
+# starts such jobs again, up to two times. A job that started and then failed
+# or was cancelled is never retried: its result is real. A run that a person
+# cancelled ends as "cancelled", not "failure", and is left alone.
+#
+# It runs after a CI run completes, from the default branch, as GitHub requires
+# for workflow_run. It checks out no code and runs none from a pull request; it
+# only reads the run's jobs and asks GitHub to run the unstarted ones again.
+#
+# "CI" below is the name of ci.yml: renaming that workflow turns this one off.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: retry-ci-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: retry jobs that never got a runner
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Run the unstarted jobs again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          case "$ATTEMPT" in ''|*[!0-9]*) echo "Not an attempt number: $ATTEMPT"; exit 1 ;; esac
+          if [ "$ATTEMPT" -ge 3 ]; then echo "Attempt limit reached."; exit 0; fi
+          latest=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.run_attempt')
+          if [ "$latest" != "$ATTEMPT" ]; then echo "Attempt $latest exists already; nothing to do."; exit 0; fi
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --jq '.jobs[]')
+          # Jobs that did not succeed and were not skipped; and those of them that never
+          # started: an empty list of steps and no runner.
+          bad=$(jq -s '[.[] | select(.conclusion != "success" and .conclusion != "skipped")] | length' <<<"$jobs")
+          unstarted=$(jq -s '[.[] | select(.conclusion != "success" and .conclusion != "skipped") | select((.steps | type) == "array" and (.steps | length) == 0 and ((.runner_id // 0) == 0))] | length' <<<"$jobs")
+          echo "Attempt $ATTEMPT: $bad job(s) did not succeed, $unstarted of them never started."
+          if [ "$bad" -eq 0 ] || [ "$bad" -ne "$unstarted" ]; then
+            echo "Nothing to retry: no unstarted job, or a job that started did not succeed."
+            exit 0
+          fi
+          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+          echo "Asked GitHub to run $bad unstarted job(s) again."
