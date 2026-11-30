@@ -2,6 +2,13 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Changed
+
+- The sample reports in `docs/` and the README pictures were made again with 0.11.0, so their footers name the version that wrote them. The figures are the same: 10 pages, 66 findings and 133 of 155 checks in the first run; 28 of 28 fixes closed and 44 findings on 8 pages in the re-audit.
+- The README's "Writes a report" bullet now describes the report's layout.
+
 ## 0.11.0 (2026-11-30)
 
 A new design for the HTML report: scores as tiles, top fixes as cards, and findings grouped by module and severity with what to do on every one. Rendering only: the rule set stays 0.2.5, the Markdown report is unchanged, and no check, finding or score changes. The sample reports and the README pictures show the new design.
