@@ -52,14 +52,14 @@ test('both report formats and the written summary show the count, never a score 
   const run = runWith({ passed: 0, of: 3 });
   const report = buildReport(run);
   assert.deepEqual(report.scores.find((score) => score.module === 'security_headers'), {
-    module: 'security_headers', label: 'Security headers', score: null, counted: COUNTED, coverage: 1, checksRun: 5, checksTotal: 5, checksSkipped: 0, note: null,
+    module: 'security_headers', label: 'Security headers', score: null, counted: COUNTED, count: { passed: 0, of: 3 }, coverage: 1, checksRun: 5, checksTotal: 5, checksSkipped: 0, note: null,
   });
   const summary = report.summary.paragraphs.join(' ');
   assert.match(summary, /Scores \(pass rates of the checks that ran, 0 to 100\): SEO 78; Links 88\. Security headers: 0 of 3 recommended headers set\./);
   const markdown = renderMarkdown(run);
   assert.match(markdown, /\| Security headers \| 0 of 3 recommended headers set \| 100% \| 5 of 5 \|/);
   const page = renderHtml(run);
-  assert.match(page, /<td>Security headers<\/td><td>0 of 3 recommended headers set<\/td>/);
+  assert.match(page, /<h3>Security headers<\/h3><div class="kind">A count, not a score<\/div><\/div><\/div><p class="reason">0 of 3 recommended headers set<\/p>/);
   for (const text of [markdown, page]) assert.doesNotMatch(text, /Security headers[^\n]{0,40}\b0 \/ 100/);
 });
 

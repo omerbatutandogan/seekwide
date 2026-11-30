@@ -39,15 +39,16 @@ describe('a finding\'s source file in the reports', () => {
 
   it('is shown in HTML the same way', () => {
     const out = renderHtml(run);
-    assert.match(out, /<span class="k">Source<\/span><code>app\/\(marketing\)\/about\/page\.tsx<\/code> <span class="k">Route<\/span><code>\/about<\/code>/);
-    assert.match(out, /<span class="k">Source<\/span><code>blog\/index\.html:12<\/code> <span class="k">Route<\/span><code>\/blog\/<\/code>/);
-    assert.equal(out.match(/<span class="k">Source<\/span>/g)?.length, 2);
+    // One finding names its source in its page box; several of one check, in the Source column of the table of pages.
+    assert.match(out, /<code>app\/\(marketing\)\/about\/page\.tsx<\/code> <span class="k">Route<\/span><code>\/about<\/code>/);
+    assert.match(out, /<code>blog\/index\.html:12<\/code> <span class="k">Route<\/span><code>\/blog\/<\/code>/);
+    assert.equal(out.match(/<span class="k">Route<\/span>/g)?.length, 2);
   });
 
   it('is absent from a report of an audit without source files', () => {
     const plain = makeRun();
     assert.doesNotMatch(renderMarkdown(plain), /Source: `|Source files|source files are found/);
-    assert.doesNotMatch(renderHtml(plain), /<span class="k">Source<|Source files|source files are found/);
+    assert.doesNotMatch(renderHtml(plain), /<span class="src">Source |Source files|source files are found/);
     assert.equal(buildReport(plain).scope.some((row) => row.label === 'Source files'), false);
     assert.equal(buildReport(plain).method.some((section) => section.label === 'How source files are found'), false);
   });

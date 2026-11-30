@@ -412,3 +412,8 @@ test('Core Web Vitals notes: kept when they add something, dropped when they rep
   const vitals = buildReport(makeRun({ core_web_vitals: { ...labOnly(), notes: [partial, NO_KEY, '', 7, `  ${NO_KEY}  `] } })).vitals;
   assert.deepEqual(vitals?.notes, [partial]);
 });
+
+test('the model gives the number of pages crawled as a number, for the HTML title block', () => {
+  assert.equal(buildReport(makeRun()).pagesCrawled, 25);
+  assert.equal(buildReport(makeRun({ crawl: { pages_crawled: /** @type {any} */ ('x') } })).pagesCrawled, 0);
+});
