@@ -6,7 +6,7 @@ Claude Code plugin for site audits you can re-run and trust: scripted SEO, Core 
 
 > **Status: 0.10.0.** Nine modules work today, `seo`, `links`, `security`, `media`, `smo` (social sharing), `aso` (the site's side of its apps), `ai` (AI access and readiness), `cro` (forms and contact paths) and `sxo` (search experience), plus fixes for metadata, internal links and image markup (including alt text) in a project in its own folder, imports of server access logs and of the AI reports of Search Console and Bing, checks of Organization markup and of button names for agents, and checks of hreflang and LocalBusiness markup, and of near-duplicate template pages and article authors and dates, a click-through rate view by position, imports of Search Console's Links report, Play Console reviews and YouTube Studio's search data, and information on what an AI crawler's own robots.txt group leaves out of the general rules. The [roadmap](#roadmap) says what is built and what is planned and not built yet.
 
-![The top of a Seekwide report for a fictional café site: the logo and name of the agency that prepared it, a written summary marked as not scored, four measured figures, and the results of all nine modules and the security headers, each with its coverage](docs/images/report-overview.png)
+![The top of a Seekwide report for a fictional café site: the logo and name of the agency that prepared it, a contents column, "At a glance" with a written summary marked as not scored and four measured figures, and a tile for each of the nine modules and the security headers with its score ring or count, its coverage and its findings by severity](docs/images/report-overview.png)
 
 *The top of the [sample report](#see-it-on-a-sample-site), branded for a made-up agency. Open the [whole report](https://raw.githack.com/omerbatutandogan/seekwide/main/docs/sample-report.html).*
 
@@ -81,13 +81,13 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 
 *Redrawn from the results of the basic audit of the sample site: the scores, files and lines are that run's; the tool calls are shortened and the wording of a real answer varies.*
 
-**Top fixes.** The findings that matter most come first, each with its severity, a confidence label, what to do and the documentation the rule is based on:
+**Top fixes.** The findings that matter most come first, each with its severity, a confidence label and what to do; the first three also give an example URL and the documentation the rule is based on:
 
-![The Top fixes section of the sample report: a broken internal link, a page without a title and spam terms on the home page, each with its severity, its confidence, what to do, an example URL and a documentation link](docs/images/report-top-fixes.png)
+![The Top fixes section of the sample report: three cards for a broken internal link, a page without a title and spam terms on the home page, each with its severity, its confidence, what to do, an example URL and a documentation link, then a short list of seven more with their severity, confidence and what to do](docs/images/report-top-fixes.png)
 
 **Signs of a hacked site, with evidence.** Every finding shows what was observed, what was expected and the source file, and the element and its line when one element is the place:
 
-![Security findings of the sample report: pharmacy spam terms on the home page, a hidden frame from another site on the About page, and two links to a spam site moved off-screen, each with the observed and expected values and the source file, and the frame and the links with their selector and line](docs/images/report-security.png)
+![The Security module in the sample report's findings, grouped by module and severity: pharmacy spam terms on the home page, a hidden frame from another site on the About page, and two links to a spam site moved off-screen, each with what to do, the page and source file, and the observed and expected values side by side, and the frame and the links with their selector and line](docs/images/report-security.png)
 
 **Fixes verified by a second audit.** After `/seekwide:fix`, the re-audit marks each fixed finding closed, still open, replaced or not verified:
 

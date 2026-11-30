@@ -78,8 +78,14 @@ export function hostileInput(payload) {
 const ALLOWED_TAGS = new Set([
   'html', 'head', 'meta', 'title', 'style', 'body', 'main', 'header', 'div', 'span', 'h1', 'h2', 'h3', 'p', 'section', 'article', 'ul', 'ol', 'li',
   'table', 'thead', 'tbody', 'tr', 'th', 'td', 'dl', 'dt', 'dd', 'a', 'code', 'strong', 'img', 'i', 'b', 'br', 'footer',
+  'nav', 'details', 'summary', 'h4', 'small',
+  // The report's own drawings: severity shapes (a sprite of symbols), score rings and the method icon.
+  'svg', 'symbol', 'use', 'path', 'circle', 'text',
 ]);
-const ALLOWED_ATTRS = new Set(['class', 'id', 'href', 'rel', 'src', 'alt', 'lang', 'charset', 'name', 'content', 'http-equiv']);
+const ALLOWED_ATTRS = new Set([
+  'class', 'id', 'href', 'rel', 'src', 'alt', 'lang', 'charset', 'name', 'content', 'http-equiv',
+  'aria-label', 'aria-hidden', 'open', 'start', 'scope', 'viewbox', 'd', 'cx', 'cy', 'r', 'x', 'y', 'pathlength', 'stroke-dasharray',
+]);
 const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[a-zA-Z_:][-a-zA-Z0-9_:.]*(?:\s*=\s*"[^"]*")?)*)\s*\/?>/g;
 const ATTR = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*"([^"]*)")?/g;
 
@@ -110,9 +116,12 @@ export function parseHtml(out) {
  */
 export function assertSafeHtml(out) {
   assert.ok(!/<script/i.test(out), 'contains <script');
-  assert.ok(!/<\/?(?:iframe|object|embed|link|base|form|input|button|svg|video|audio|source|frame)\b/i.test(out), 'contains a forbidden element');
+  assert.ok(!/<\/?(?:iframe|object|embed|link|base|form|input|button|video|audio|source|frame|foreignobject|image|animate|set)\b/i.test(out), 'contains a forbidden element');
   const { tags, text, css } = parseHtml(out);
   assert.ok(!/[<>]/.test(text), `unescaped angle bracket in text: ${/.{0,30}[<>].{0,30}/.exec(text)?.[0]}`);
+  assert.equal(out.match(/<style\b/gi)?.length ?? 0, 1, 'exactly one <style> block, the one the checks below read');
+  const ids = tags.filter((tag) => !tag.closing && tag.attrs.id !== undefined).map((tag) => tag.attrs.id);
+  assert.equal(new Set(ids).size, ids.length, `duplicate id: ${ids.find((id, i) => ids.indexOf(id) !== i)}`);
   for (const tag of tags) {
     assert.ok(ALLOWED_TAGS.has(tag.name), `element <${tag.name}> is not allowed`);
     for (const [name, value] of Object.entries(tag.attrs)) {
@@ -120,9 +129,18 @@ export function assertSafeHtml(out) {
       assert.ok(!name.startsWith('on'), `event handler ${name}`);
     }
     if (tag.name === 'a' && !tag.closing) {
-      assert.match(tag.attrs.href ?? '', /^https?:\/\/[^\s"'<>]+$/, 'link is not http(s)');
-      assert.equal(tag.attrs.rel, 'noopener noreferrer nofollow');
+      const href = tag.attrs.href ?? '';
+      if (href.startsWith('#')) {
+        // A link inside the report: to an id the report has.
+        assert.match(href, /^#[A-Za-z0-9_.-]+$/, `in-page link ${href}`);
+        assert.ok(tags.some((t) => t.attrs.id === href.slice(1)), `in-page link ${href} has no target`);
+      } else {
+        assert.match(href, /^https?:\/\/[^\s"'<>]+$/, 'link is not http(s)');
+        assert.equal(tag.attrs.rel, 'noopener noreferrer nofollow');
+      }
     }
+    if (tag.name === 'use' && !tag.closing) assert.match(tag.attrs.href ?? '', /^#i-[a-z]+$/, 'use points outside the sprite');
+    if ('stroke-dasharray' in tag.attrs) assert.match(tag.attrs['stroke-dasharray'] ?? '', /^\d{1,3} 100$/, 'ring value is not a number');
     if (tag.name === 'img') assert.match(tag.attrs.src ?? '', /^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$/, 'image is not a data URI');
     if (tag.name === 'meta' && 'http-equiv' in tag.attrs) assert.equal(tag.attrs['http-equiv'], 'Content-Security-Policy');
   }
