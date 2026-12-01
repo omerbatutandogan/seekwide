@@ -12,6 +12,16 @@ Thanks for helping. Seekwide's value is that its findings can be trusted, so con
 npm ci --ignore-scripts --prefix plugin
 ```
 
+## Branches and pull requests
+
+Work goes through `dev` before it reaches `main`:
+
+1. Branch from `dev`.
+2. Open the pull request into `dev`.
+3. A later pull request takes `dev` into `main`. `main` is protected, and the owner merges both kinds of pull request.
+
+A release is tagged on `main` (`vX.Y.Z`) right after the merge that brings it there. CI runs on every pull request and on pushes to `dev` and `main`.
+
 ## Reporting a wrong finding
 
 A finding that is wrong on your site is the most useful report you can send. Open an issue with:
