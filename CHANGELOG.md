@@ -9,6 +9,7 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 - **CI starts jobs again that never got a runner.** GitHub at times cannot give a macOS job a hosted runner; the job then waits about 15 minutes, runs no step and is cancelled, and the run fails. A second workflow, Retry CI, starts such jobs again, up to two times. A job that ran and failed, and a run a person cancelled, are left alone. It checks out nothing and its token may only write to Actions. It takes effect once it is on `main`. Nothing the plugin does changes.
 - The sample reports in `docs/` and the README pictures were made again with 0.11.0, so their footers name the version that wrote them. The figures are the same: 10 pages, 66 findings and 133 of 155 checks in the first run; 28 of 28 fixes closed and 44 findings on 8 pages in the re-audit.
 - The README's "Writes a report" bullet now describes the report's layout.
+- CONTRIBUTING.md describes the branch flow: branch from `dev`, open the pull request into `dev`, and a later pull request takes `dev` into `main`, where releases are tagged. Nothing the plugin does changes.
 
 ## 0.11.0 (2026-11-30)
 
