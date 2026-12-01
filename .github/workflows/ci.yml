@@ -1,3 +1,4 @@
+# retry-ci.yml names this workflow ("CI"): rename it there too.
 name: CI
 
 on:
