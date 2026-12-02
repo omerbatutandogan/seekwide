@@ -20,6 +20,8 @@ import { createRequests } from './requests.js';
 
 const MAX_ROBOTS_BLOCKED = 200;
 const STRIKES = 3;
+/** Statuses of the start page that stop the crawl with `blocked: refused`: authentication required, forbidden. */
+const START_REFUSALS = new Set([401, 403]);
 /** URLs ending in .js, .json, .xml or .txt asked about with HEAD in one crawl (crawl/chain.js `asksFirst`). */
 const MAX_ASKED = 50;
 /** Fetch errors after which no HTTP answer came back: the connection was refused or cut, or nothing answered in time. */
@@ -235,6 +237,11 @@ export async function runCrawl(params, deps, onProgress) {
   onProgress({ pages_crawled: records.pages.length, pages_queued: frontier.size() });
   const startStrike = strike(start, true);
   if (startStrike) return block(startStrike, start.finalUrl, start.result?.status ?? 0);
+  // A start page answered with 401 or 403 (not a challenge) leaves nothing to audit: the server refuses this crawler or
+  // asks for a login. The crawl stops there, as for a challenge, and never tries another way in.
+  if (start.result !== null && start.refusal === null && START_REFUSALS.has(start.result.status)) {
+    return block('refused', start.finalUrl, start.result.status);
+  }
 
   // 3. Sitemaps listed in robots.txt, or a guess at /sitemap.xml. Only on-site sitemaps are read.
   // Each sitemap request (file, index child, guess, redirect hop) is asked of its own origin's robots.txt.

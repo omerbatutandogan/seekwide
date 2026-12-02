@@ -75,6 +75,7 @@ After the findings, you may add judgment the scripts cannot make, in `recommenda
 - `robots_disallow`: robots.txt does not allow this crawler on the start URL. Suggest allowing the `seekwide` user agent or auditing another URL.
 - `bot_challenge`: the site's firewall or CDN challenged the crawler. Never try to get around the challenge; suggest allowing `seekwide` in the firewall settings.
 - `rate_limited`: suggest trying again later with a smaller page budget.
+- `refused`: the site answered the start page with 401 or 403, so it asks for a login or refuses automated requests, and nothing was audited. Suggest allowing the `seekwide` user agent, or auditing a public or staging copy. Never try to get in another way.
 
 ## What to tell the user
 
