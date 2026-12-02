@@ -110,6 +110,21 @@ test('cro.form.field_count_high is info, one unit per form that is not a search 
   assert.deepEqual([stat?.applicable, findings.length, findings[0].selector, findings[0].weight], [2, 1, 'form[id="long"]', 0]);
 });
 
+test('cro.form.field_count_high counts a group of radio buttons with one name as one field', () => {
+  // Regression: a quote form with a five-option product choice (radio buttons named "product") and nine other fields
+  // was reported with 14 fields. The HTML standard groups radio buttons of one form with the same non-empty name.
+  const radios = ['Shirt', 'Hoodie', 'Bag', 'Pouch', 'Other'].map((value) => `<label><input type="radio" name="product" value="${value}">${value}</label>`).join('');
+  const fields = (/** @type {number} */ count) => Array.from({ length: count }, (_, i) => `<input name="f${i}" aria-label="F${i}">`).join('');
+  const unnamed = '<label><input type="radio">A</label><label><input type="radio">B</label>';
+  const { findings } = run([
+    page('/quote', `<form id="quote">${radios}${fields(7)}</form>`),
+    page('/over', `<form id="over">${radios}${fields(8)}</form>`),
+    page('/loose', `<form id="loose">${unnamed}${fields(7)}</form>`),
+    page('/two', `<form id="a">${radios}</form><form id="b">${radios}${fields(7)}</form>`),
+  ], 'cro.form.field_count_high');
+  assert.deepEqual(findings.map((finding) => [finding.url, /** @type {any} */ (finding.evidence.observed).fields]), [[`${SITE}/loose`, 9], [`${SITE}/over`, 9]]);
+});
+
 test('tel: and mailto: links are judged by RFC 3966 and RFC 6068', () => {
   for (const href of ['tel:+1-201-555-0123', 'tel:+90 212 000 00 00', 'tel:%2B442071234567', 'tel:7042;phone-context=example.com', 'TEL:0800.123.45']) assert.equal(telProblem(href), null, href);
   for (const href of ['tel:', 'tel:+1-800-FLOWERS', 'tel:call-us', 'tel:0800 CALL NOW']) assert.notEqual(telProblem(href), null, href);
