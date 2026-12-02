@@ -6,6 +6,13 @@ import { isInternalUrl, originOf } from '../util/url.js';
 import { refusalOf } from './chain.js';
 
 /** @import { FetchResult, HttpProbe, RedirectHop } from '../types.js' */
+
+/**
+ * Statuses with which a server refuses the request itself (authentication, forbidden). A server that answered 403 to
+ * every request of the crawler, robots.txt included, was reported as not redirecting to https; the refusal says nothing
+ * about where a visitor is sent.
+ */
+const DENIED = new Set([401, 403]);
 /** @import { safeFetch } from '../net/safe-fetch.js' */
 
 /**
@@ -15,8 +22,9 @@ import { refusalOf } from './chain.js';
  *
  * Guarantees: no request is sent that robots.txt does not allow; the result is
  * null when a request is not allowed, fails, or ends in a refusal of the crawler
- * (429 or a bot challenge), since none of those says how the site treats
- * visitors; other statuses, 4xx and 5xx included, are answers; a URL seen twice
+ * (429, a bot challenge, or 401 or 403 since rule set 0.2.6), since none of
+ * those says how the site treats visitors; other statuses, 4xx and 5xx
+ * included, are answers; a URL seen twice
  * ends the probe at once with `enforced: false`; `enforced` is true when the
  * probe ends on an https:// URL (which is not requested).
  *
@@ -48,5 +56,5 @@ export async function probeHttp(probeUrl, { fetch, robotsFor, siteHost, includeS
   if (result.error !== null) return null;
   if (chain.kind === 'loop') return { url: probeUrl, status: result.status, final_url: /** @type {string} */ (chain.target), enforced: false };
   if (chain.kind === 'too_many') return answer(result.status, /** @type {string} */ (chain.target));
-  return refusalOf(result) !== null ? null : answer(result.status, chain.url);
+  return refusalOf(result) !== null || DENIED.has(result.status) ? null : answer(result.status, chain.url);
 }

@@ -21,6 +21,8 @@ const MAX_LISTED_FILES = 100;
 const ACCEPT = 'application/xml,text/xml;q=0.9,*/*;q=0.5';
 const EXTERNAL_ERROR = 'On another host; not read';
 const DISALLOWED_ERROR = 'robots.txt does not allow this request or could not be read; not read';
+/** Statuses with which a site refuses the crawler rather than says a file is missing (`isRefusedSitemap` in checks/page-helpers.js). */
+const GUESS_REFUSALS = new Set([401, 403, 429]);
 
 /**
  * @param {number} value
@@ -103,7 +105,9 @@ async function fetchOnSite(url, onSite, allowed, request) {
  *   200 with a document that parses as a sitemap, otherwise there are no files;
  *   a guess that was not read (refused itself, redirecting to a refused URL,
  *   or redirecting to another host) gives `loaded: false` and one 'disallowed'
- *   or 'external' file for the guess URL;
+ *   or 'external' file for the guess URL; so does a guess the site refused to
+ *   give the crawler (401, 403 or 429, since rule set 0.2.6), with one
+ *   'unreachable' file that carries the status;
  * - otherwise `loaded` is true: the sitemaps were looked for.
  *
  * @param {string[]} sitemapUrls
@@ -192,6 +196,10 @@ export async function loadSitemaps(sitemapUrls, options = {}) {
     const { result } = fetched;
     file.status = result.status;
     if (result.error !== null || result.status !== 200) {
+      // A refusal says nothing about whether the file exists: the guess was not read.
+      if (isGuess && result.error === null && GUESS_REFUSALS.has(result.status)) {
+        return { loaded: false, files: [{ ...file, error: `HTTP status ${result.status}` }], urls: [], truncated: false };
+      }
       if (isGuess) return none();
       file.error = result.error ? `${result.error.code}: ${result.error.message}` : `HTTP status ${result.status}`;
       summary.files.push(file);

@@ -348,18 +348,22 @@ test('there is no http probe for a site on a non-default port', async () => {
   assert.notEqual(probed.result?.http_probe, null);
 });
 
-test('an http probe answered with a refusal is null; other error statuses are answers', async () => {
+test('an http probe answered with a refusal (429, a challenge, 401, 403) is null; other error statuses are answers', async () => {
   const S = 'https://site.test';
   const page = { headers: { 'content-type': 'text/html' }, text: '' };
   /** @type {[string, any, any][]} */
   const cases = [
     ['429', { status: 429, headers: { 'retry-after': '1' }, text: '' }, null],
     ['challenge', { status: 403, headers: { 'cf-mitigated': 'challenge', 'content-type': 'text/html' }, text: '<title>Just a moment...</title>' }, null],
+    // Regression: a server that answered a plain 403 to every request of the crawler was reported as not redirecting to https.
+    ['403', { status: 403, headers: { 'content-type': 'text/html' }, text: '<title>403 Forbidden</title>' }, null],
+    ['401', { status: 401, headers: { 'www-authenticate': 'Basic realm="x"' }, text: '' }, null],
+    ['redirect to 403', { status: 301, headers: { location: 'http://site.test/home' } }, null],
     ['503', { status: 503, text: 'maintenance' }, { url: 'http://site.test/', status: 503, final_url: 'http://site.test/', enforced: false }],
     ['404', { status: 404, text: 'none' }, { url: 'http://site.test/', status: 404, final_url: 'http://site.test/', enforced: false }],
   ];
   for (const [name, answer, expected] of cases) {
-    const { fetch } = fakeFetch({ [`${S}/`]: page, 'http://site.test/': answer });
+    const { fetch } = fakeFetch({ [`${S}/`]: page, 'http://site.test/': answer, 'http://site.test/home': { status: 403, text: '' } });
     const { result } = await crawl({ url: `${S}/` }, { fetch });
     assert.deepEqual(result?.http_probe, expected, name);
   }
