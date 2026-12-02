@@ -162,6 +162,26 @@ test('a disallowed start URL stops the crawl without fetching it', async () => {
   }
 });
 
+test('a start page answered with 401 or 403 stops the crawl as refused; a 403 deeper in the site does not', async () => {
+  // Regression: a server that answered a plain 403 to every request of the crawler gave a crawl that was "done" with one
+  // 403 page, and the seo module scored the site from site-level checks alone.
+  const S = 'https://site.test';
+  for (const status of [401, 403]) {
+    const { fetch, calls } = fakeFetch({ [`${S}/robots.txt`]: { status: 403, text: 'Forbidden' }, [`${S}/`]: { status, headers: { 'content-type': 'text/html' }, text: '<title>Forbidden</title>' } });
+    const { job, result } = await crawl({ url: `${S}/` }, { fetch });
+    assert.equal(job?.status, 'blocked', String(status));
+    assert.deepEqual(result?.blocked, { reason: 'refused', url: `${S}/`, status });
+    assert.equal(result?.pages.length, 1, 'the start page keeps its record');
+    assert.equal(result?.http_probe, null);
+    assert.deepEqual(calls.map((c) => c.url), [`${S}/robots.txt`, `${S}/`], 'nothing else is requested');
+  }
+  const page = (/** @type {string} */ body) => ({ headers: { 'content-type': 'text/html' }, text: body });
+  const deeper = fakeFetch({ [`${S}/`]: page('<a href="/private">x</a>'), [`${S}/private`]: { status: 403, headers: { 'content-type': 'text/html' }, text: 'no' } });
+  const done = await crawl({ url: `${S}/` }, { fetch: deeper.fetch });
+  assert.equal(done.job?.status, 'done');
+  assert.equal(done.result?.pages.find((p) => p.url === `${S}/private`)?.status, 403);
+});
+
 test('when the start URL redirects to another origin, that origin becomes the site and its robots.txt is read before it is requested', async () => {
   const text = { 'content-type': 'text/plain' };
   const page = (/** @type {string} */ body) => ({ headers: { 'content-type': 'text/html' }, text: body });

@@ -40,7 +40,7 @@ export {};
 
 /**
  * @typedef {Object} CrawlBlock
- * @property {'robots_unreachable'|'robots_disallow'|'bot_challenge'|'rate_limited'} reason
+ * @property {'robots_unreachable'|'robots_disallow'|'bot_challenge'|'rate_limited'|'refused'} reason
  * @property {string} url
  * @property {number} status
  * @property {string} [redirected_to]  robots_unreachable only: where robots.txt redirected, when the crawl

@@ -71,6 +71,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/repo-mode.md` first and follow it. In sho
 - `robots_disallow`: robots.txt does not allow this crawler on the start URL. Say so, and suggest allowing the `seekwide` user agent or auditing another URL.
 - `bot_challenge`: the site's firewall or CDN challenged the crawler. A firewall that challenges crawlers often challenges preview crawlers too, which leaves shared links without a preview; suggest allowing `seekwide` and the preview crawlers in the firewall settings. Never try to get around the challenge.
 - `rate_limited`: the site asked the crawler to slow down more than once. Suggest trying again later with a smaller page budget.
+- `refused`: the site answered the start page with 401 or 403, so it asks for a login or refuses automated requests, and nothing was audited. Suggest allowing the `seekwide` user agent, or auditing a public or staging copy. Never try to get in another way.
 
 ## What to tell the user
 

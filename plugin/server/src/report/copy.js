@@ -32,6 +32,7 @@ export const BLOCK_REASONS = Object.freeze({
   robots_disallow: 'robots.txt disallows the start URL',
   bot_challenge: 'the site answered with a bot challenge and the crawler did not try to get past it',
   rate_limited: 'the site kept answering "too many requests"',
+  refused: 'the site answered the start page with 401 or 403 (a login or a refusal of this crawler), so there was nothing to audit',
 });
 
 export const ROBOTS_STATUS = Object.freeze({
