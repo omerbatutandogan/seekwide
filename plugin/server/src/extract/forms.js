@@ -294,7 +294,8 @@ function nameSource(control, state) {
 
 /**
  * The forms record of a page once it was walked: the name source of each
- * control, the form each belongs to, the field count of each form, and the
+ * control, the form each belongs to, the field count of each form (a group of
+ * radio buttons with one name counts once), and the
  * first action element with the words before it in `text`.
  * @param {FormsState} state
  * @param {string[]} text  The pieces of visible text the walk collected.
@@ -304,12 +305,17 @@ function nameSource(control, state) {
 export function formsRecord(state, text, word) {
   if (state.failed) return { ...emptyForms(), failed: true };
   try {
+    /** Radio button groups already counted, as `<form index> <name>`: a group is one field (since rule set 0.2.6). */
+    const radioGroups = new Set();
     for (const control of state.pending) {
       const form = control.formAttr !== null ? (state.formIds.get(control.formAttr) ?? null) : control.form;
       control.record.form = form;
       control.record.named_by = nameSource(control, state);
       if (form !== null) {
-        state.forms[form].fields += 1;
+        // The HTML standard groups radio buttons with the same form owner and the same non-empty name.
+        const group = control.record.type === 'radio' && control.record.name !== null && control.record.name !== '' ? `${form} ${control.record.name}` : null;
+        if (group === null || !radioGroups.has(group)) state.forms[form].fields += 1;
+        if (group !== null) radioGroups.add(group);
         if (control.record.type === 'search') state.forms[form].search = true;
       }
     }

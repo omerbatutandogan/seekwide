@@ -52,7 +52,7 @@ const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const MAX_STORED_URL = 8192;
 const MAX_STORED_PATH = 1024;
 const FRAMEWORKS = new Set(['next-app', 'html', 'unsupported', 'none']);
-const BLOCK_REASONS = new Set(['robots_unreachable', 'robots_disallow', 'bot_challenge', 'rate_limited']);
+const BLOCK_REASONS = new Set(['robots_unreachable', 'robots_disallow', 'bot_challenge', 'rate_limited', 'refused']);
 
 /**
  * A stored URL as the tools hand it on: whole up to `MAX_URL_LENGTH` (2048)

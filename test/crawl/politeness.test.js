@@ -122,12 +122,20 @@ test('two challenged pages followed by a normal one do not stop the crawl', asyn
 });
 
 test('a plain 403 or 503 without challenge markers is recorded, not treated as a challenge', async () => {
-  await withSite({ '/': { status: 403, body: 'Forbidden' } }, async (origin) => {
+  await withSite({ '/': { status: 503, body: 'Down' } }, async (origin) => {
     const { job, result } = await crawl({ url: `${origin}/`, allowLoopback: true });
     assert.equal(job?.status, 'done');
-    assert.equal(result?.pages[0].status, 403);
+    assert.equal(result?.pages[0].status, 503);
     assert.equal(result?.pages[0].fetch_error, null);
     assert.equal(result?.sitemap.loaded, true);
+  });
+  // A plain 403 on the start page is recorded the same way, but leaves nothing to audit: the crawl stops as refused.
+  await withSite({ '/': { status: 403, body: 'Forbidden' } }, async (origin) => {
+    const { job, result } = await crawl({ url: `${origin}/`, allowLoopback: true });
+    assert.equal(job?.status, 'blocked');
+    assert.equal(result?.blocked?.reason, 'refused');
+    assert.equal(result?.pages[0].status, 403);
+    assert.equal(result?.pages[0].fetch_error, null);
   });
 });
 
