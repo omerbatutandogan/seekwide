@@ -4,6 +4,22 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ## Unreleased
 
+Wrong findings found by auditing four real sites (two behind Cloudflare, a personal site in two languages and a business site in Turkish; 50 pages at most each) and comparing every suspicious finding with the page's HTML and the check's sources. Rule set 0.2.6. The sites are not named here or in the tests; each fix has a regression test built from a small anonymous example.
+
+### Fixed
+
+- **E-mail links hidden by Cloudflare were reported as broken internal links (`links.internal.broken`).** Cloudflare's Email Address Obfuscation writes `/cdn-cgi/l/email-protection#<encoded address>` into the `href` of every e-mail link, and its script turns it back into the address for visitors. Requested by the crawler, the path answers 404, so every page with an e-mail link got a high-severity finding (11 and 19 findings on two sites). A link whose path is exactly `/cdn-cgi/l/email-protection` is now an e-mail link and no unit of the `links.internal.*` checks.
+- **An article author given as a reference was read as unnamed (`seo.article.author_missing`, `seo.article.author_unlinked`).** Sites that write one JSON-LD `@graph` per page give the author as `{"@id": ".../#person"}` and describe the Person, with its name and `sameAs`, as another node of the graph; JSON-LD calls this a node reference, and Google's own ProfilePage example writes an author this way. Such an author is now read as the object of the same block that has its `@id`. A reference to an object in another JSON-LD block of the page is still not followed. The reading happens during the crawl, so crawl the site again to see the change.
+- **A heading without a word of four or more letters always failed `sxo.title.no_heading_overlap`.** A page titled with a two-letter Turkish word that is also its heading ("İş", work) was reported. Such a heading is now compared word for word, whatever their length, so "FAQ" under a title without it still fails.
+- **The start page in another language failed `sxo.title.no_heading_overlap`.** A start page whose heading is the site name passes; its translation, with the same heading, was reported as an inner page. The pages that the start page's hreflang annotations name now pass the same way.
+- **A server that refused every request of the crawler got two site-level findings it had not earned.** With a plain 403 (no bot challenge) to every request, robots.txt included, the http:// probe was read as "does not redirect to HTTPS" (`seo.https.not_enforced`, high) and the refused `/sitemap.xml` guess as "No XML sitemap found" (`seo.sitemap.missing`). An http:// probe answered with 401 or 403 is now treated like one answered with 429 or a bot challenge (no probe, no unit), and a `/sitemap.xml` guess answered with 401, 403 or 429 counts as not read, as a refused listed sitemap already did. Both are recorded during the crawl.
+
+### Not verified before release
+
+- The Google pages behind the changed checks (TITLE, ARTICLE, HTTP_STATUS, ENABLE_HTTPS, SITEMAP_OVERVIEW) could not be opened from the environment the review ran in, so their `last_verified` dates are unchanged. The Cloudflare, JSON-LD 1.1 and Google ProfilePage pages were read through search results on 2026-12-02, not opened directly.
+- One of the five sites chosen for the review could not be crawled (its address redirects to a `www.` host the environment did not allow), so the review covers four.
+- External links on the audited sites were reported broken with `dns_error` because the review's environment resolves only the allowed hosts; that is the environment, not the sites, and was not treated as a wrong finding.
+
 ### Changed
 
 - **CI starts jobs again that never got a runner.** GitHub at times cannot give a macOS job a hosted runner; the job then waits about 15 minutes, runs no step and is cancelled, and the run fails. A second workflow, Retry CI, starts such jobs again, up to two times. A job that ran and failed, and a run a person cancelled, are left alone. It checks out nothing and its token may only write to Actions. It takes effect once it is on `main`. Nothing the plugin does changes.

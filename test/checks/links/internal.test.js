@@ -116,6 +116,28 @@ test('links.internal.broken does not count targets the crawler was refused on or
   assert.deepEqual(findingsFor(result, 'links.internal.broken').map((f) => f.selector), ['a[href="/gone"]']);
 });
 
+test('links.internal.broken leaves out e-mail links that Cloudflare obfuscated, which answer 404 to a crawler', () => {
+  // Regression: Cloudflare's Email Address Obfuscation writes /cdn-cgi/l/email-protection#<encoded address> into the
+  // href of every e-mail link, and its script decodes it for visitors. The path itself answers 404.
+  const protectedUrl = `${SITE}/cdn-cgi/l/email-protection`;
+  const home = makePage({
+    url: `${SITE}/`,
+    links: [
+      makeLink({ url: protectedUrl, href: '/cdn-cgi/l/email-protection#3251534057574041725c5d565740535c1c515d5f' }),
+      makeLink({ url: protectedUrl, href: '/cdn-cgi/l/email-protection' }),
+      makeLink({ url: `${SITE}/cdn-cgi/l/email-protection-old`, href: '/cdn-cgi/l/email-protection-old' }),
+    ],
+  });
+  const pages = [home, errorPage('/cdn-cgi/l/email-protection'), errorPage('/cdn-cgi/l/email-protection-old')];
+
+  const { result } = audit(pages);
+  const stat = statFor(result, 'links.internal.broken');
+  assert.equal(stat.applicable, 1);
+  assert.equal(stat.failed, 1);
+  assert.deepEqual(findingsFor(result, 'links.internal.broken').map((f) => f.selector), ['a[href="/cdn-cgi/l/email-protection-old"]']);
+  assert.equal(statFor(result, 'links.internal.redirect').applicable, 1);
+});
+
 test('links.internal.broken still fails a real 503 and a redirect chain that failed on the site itself', () => {
   const links = ['/down', '/loop', '/many', '/invalid'].map((href) => makeLink({ url: `${SITE}${href}`, href }));
   const pages = [

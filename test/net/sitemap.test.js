@@ -133,7 +133,6 @@ test('a /sitemap.xml guess that is not a 200 sitemap gives no files at all', asy
   const answers = {
     404: { status: 404, text: 'none' },
     410: { status: 410, text: 'gone' },
-    403: { status: 403, text: 'forbidden' },
     500: { status: 500, text: 'oops' },
     html: { status: 200, headers: { 'content-type': 'text/html' }, text: '<!doctype html><html><body>Home</body></html>' },
     error: { status: 0, error: { code: 'timeout', message: 'slow' } },
@@ -143,6 +142,23 @@ test('a /sitemap.xml guess that is not a 200 sitemap gives no files at all', asy
     const result = await loadSitemaps([`${S}/sitemap.xml`], { fetch, probe: true, siteHost: 'site.test' });
     assert.deepEqual(result, { loaded: true, files: [], urls: [], truncated: false }, name);
   }
+});
+
+test('a /sitemap.xml guess the site refuses (401, 403, 429) was not read: it is not a missing sitemap', async () => {
+  // Regression: a server that answered 403 to every request of the crawler, robots.txt included, was reported as having
+  // no sitemap, though the refusal says nothing about whether /sitemap.xml exists.
+  for (const status of [401, 403, 429]) {
+    const { fetch } = fakeFetch({ [`${S}/sitemap.xml`]: { status, text: 'Forbidden' } });
+    const result = await loadSitemaps([`${S}/sitemap.xml`], { fetch, probe: true, siteHost: 'site.test' });
+    assert.deepEqual(result, {
+      loaded: false,
+      files: [{ url: `${S}/sitemap.xml`, status, type: 'unreachable', count: 0, error: `HTTP status ${status}` }],
+      urls: [],
+      truncated: false,
+    }, String(status));
+  }
+  const listed = await loadSitemaps([`${S}/sitemap.xml`], { fetch: fakeFetch({ [`${S}/sitemap.xml`]: { status: 403, text: 'Forbidden' } }).fetch, siteHost: 'site.test' });
+  assert.equal(listed.loaded, true, 'a listed sitemap that is refused stays a file of a loaded summary');
 });
 
 test('a /sitemap.xml guess that redirects to the home page gives no files', async () => {
