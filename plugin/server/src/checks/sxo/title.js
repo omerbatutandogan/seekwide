@@ -16,6 +16,8 @@ const FOUNDING = /(?:\bsince|\best\.?|\bestablished(?:\s+in)?|\bfounded(?:\s+in)
 export const PRIMARY_SHARE = 0.6;
 /** Words that count in the overlap of a title and its heading. */
 const LONG_WORD = /\p{L}{4,}/gu;
+/** A word of any length: a run of letters. */
+const ANY_WORD = /\p{L}+/gu;
 const MIN_TEXT_WORDS = 50;
 
 /**
@@ -149,7 +151,7 @@ const noHeadingOverlap = {
   id: 'sxo.title.no_heading_overlap',
   title: 'Title and main heading share no word',
   description:
-    'Checks indexable pages with a title and an <h1> for a title that, once the parts repeated in the titles of other pages (the site name) are removed, shares no word of four or more letters with the heading. On the start page of the crawl a heading whose every such word is in the whole title passes too, since a start page whose heading is the site name is ordinary; on any other page such a heading (a logo in the <h1> of every page) does not say what the page is about and is reported. Google builds title links from the title, the main visible title and <h1> elements among other sources, and may rewrite a title that does not describe the page. A rule of thumb: a heading and a title can describe one page in different words.',
+    'Checks indexable pages with a title and an <h1> for a title that, once the parts repeated in the titles of other pages (the site name) are removed, shares no word of four or more letters with the heading. On the start page of the crawl, and on the pages its hreflang annotations name (the start page in other languages), a heading whose every such word is in the whole title passes too, since a start page whose heading is the site name is ordinary; a heading without a word of four or more letters is compared word for word; on any other page such a heading (a logo in the <h1> of every page) does not say what the page is about and is reported. Google builds title links from the title, the main visible title and <h1> elements among other sources, and may rewrite a title that does not describe the page. A rule of thumb: a heading and a title can describe one page in different words.',
   severity: 'info',
   weight: 0,
   impact: 1,
@@ -172,6 +174,11 @@ const noHeadingOverlap = {
       }
     }
     const startUrl = ctx.resolve(ctx.site.start_url)?.url ?? ctx.site.start_url;
+    // The start page in other languages: the pages its hreflang annotations name, which lead with the site name the same way.
+    const startPages = new Set([startUrl]);
+    for (const ref of ctx.pageByUrl.get(startUrl)?.hreflang ?? []) {
+      if (ref.url !== null) startPages.add(ctx.resolve(ref.url)?.url ?? ref.url);
+    }
     /** @type {CheckResult[]} */
     const results = [];
     for (const page of ctx.indexablePages) {
@@ -185,8 +192,11 @@ const noHeadingOverlap = {
       if (words.size === 0) continue;
       const headingWords = fold(heading).match(LONG_WORD) ?? [];
       const titleWords = new Set(fold(parts.join(' ')).match(LONG_WORD) ?? []);
-      const siteName = page.url === startUrl && headingWords.length > 0 && headingWords.every((word) => titleWords.has(word));
-      const shared = siteName || headingWords.some((word) => words.has(word));
+      const siteName = startPages.has(page.url) && headingWords.length > 0 && headingWords.every((word) => titleWords.has(word));
+      // A heading without a word of four or more letters ("İş", "FAQ") is compared word for word, whatever the length.
+      const shortWords = headingWords.length === 0 ? fold(heading).match(ANY_WORD) ?? [] : [];
+      const ownWords = new Set(fold((own.length > 0 ? own : parts).join(' ')).match(ANY_WORD) ?? []);
+      const shared = siteName || headingWords.some((word) => words.has(word)) || shortWords.some((word) => ownWords.has(word));
       results.push(shared ? { status: 'pass', url: page.url } : {
         status: 'fail', url: page.url, selector: 'head > title',
         evidence: { observed: { title: clip(title, 200), h1: clip(heading, 200) }, expected: 'A word of four or more letters in both' },

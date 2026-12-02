@@ -86,6 +86,35 @@ test('sxo.title.no_heading_overlap passes a start page whose heading is the site
   assert.deepEqual(logo.findings.map((finding) => finding.url).sort(), [`${SITE}/about`, `${SITE}/jobs`, `${SITE}/prices`, `${SITE}/refunds`], 'a logo in the h1 of inner pages is reported');
 });
 
+test('sxo.title.no_heading_overlap compares a heading without a long word word for word', () => {
+  // Regression: a page titled "İş: yapay zekâ ajanları — Ada Lovelace" with the heading "İş" (work) was reported,
+  // because a heading without a word of four or more letters could never share one.
+  const { stat, findings } = run([
+    titled('/', 'Ada Lovelace — Home page', 'Ada Lovelace'),
+    titled('/is', 'İş: yapay zekâ ajanları — Ada Lovelace', 'İş'),
+    titled('/faq', 'Questions answered — Ada Lovelace', 'FAQ'),
+  ], 'sxo.title.no_heading_overlap');
+  assert.equal(stat?.applicable, 3);
+  assert.deepEqual(findings.map((finding) => finding.url), [`${SITE}/faq`], 'a short heading that is not in the title still fails');
+});
+
+test('sxo.title.no_heading_overlap passes the start page in another language, named by the start page\'s hreflang', () => {
+  // Regression: the Turkish home page of a personal site, "Ada Lovelace — Resmi Web Sitesi" with the heading
+  // "Ada Lovelace", failed because only the start page itself was allowed a heading that is the site name.
+  const hreflang = [
+    { hreflang: 'en', href: '/', url: `${SITE}/`, source: /** @type {const} */ ('html') },
+    { hreflang: 'tr', href: '/tr', url: `${SITE}/tr`, source: /** @type {const} */ ('html') },
+  ];
+  const home = titled('/', 'Ada Lovelace — Official Website', 'Ada Lovelace', { hreflang });
+  const tr = titled('/tr', 'Ada Lovelace — Resmi Web Sitesi', 'Ada Lovelace', { hreflang });
+  const about = titled('/tr/about', 'Hakkımda — Ada Lovelace', 'Ada Lovelace');
+  const { stat, findings } = run([home, tr, about], 'sxo.title.no_heading_overlap');
+  assert.equal(stat?.applicable, 3);
+  assert.deepEqual(findings.map((finding) => finding.url), [`${SITE}/tr/about`], 'an inner page whose heading is the site name still fails');
+  const unnamed = run([titled('/', 'Ada Lovelace — Official Website', 'Ada Lovelace'), titled('/tr', 'Ada Lovelace — Resmi Web Sitesi', 'Ada Lovelace')], 'sxo.title.no_heading_overlap');
+  assert.deepEqual(unnamed.findings.map((finding) => finding.url), [`${SITE}/tr`], 'without hreflang the page is an inner page');
+});
+
 test('the viewport rule follows axe: user-scalable no or 0 and a maximum-scale below 2 block zooming', () => {
   for (const value of ['width=device-width, user-scalable=no', 'width=device-width,user-scalable=0', 'maximum-scale=1.0', 'initial-scale=1; maximum-scale=1.5', 'user-scalable=0.5']) assert.notEqual(zoomBlocker(value), null, value);
   for (const value of ['width=device-width, initial-scale=1', 'maximum-scale=2', 'maximum-scale=5, user-scalable=yes', 'maximum-scale=-1', 'user-scalable=1', 'maximum-scale=device-width', 'user-scalable']) assert.equal(zoomBlocker(value), null, value);
