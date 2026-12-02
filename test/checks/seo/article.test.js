@@ -38,6 +38,25 @@ test('seo.article.author_missing: no author, or authors without a name', () => {
   assert.deepEqual(findings.map((finding) => finding.evidence.observed), [{ type: 'Article', authors: 0, named_authors: 0 }, { type: 'Article', authors: 1, named_authors: 0 }]);
 });
 
+test('an author given as a reference (@id) to a Person in the same block is read as that Person', () => {
+  // Regression: a site wrote its BlogPosting in an @graph with "author": {"@id": ".../#person"} and the Person, with its
+  // name and sameAs, as another node of the graph. The reference has no name of its own, so it was reported as unnamed.
+  const person = { '@type': 'Person', '@id': `${SITE}/#person`, name: 'Ada', sameAs: ['https://social.example/ada'] };
+  const graph = (/** @type {unknown} */ author) => ({ '@context': 'https://schema.org', '@graph': [person, { '@type': 'BlogPosting', author, datePublished: '2026-11-20' }] });
+  const [resolved] = parseJsonLd(JSON.stringify(graph({ '@id': `${SITE}/#person` })), 1).articles ?? [];
+  assert.deepEqual([resolved.authors, resolved.named_authors, resolved.linked_authors], [1, 1, 1]);
+  const [unknown] = parseJsonLd(JSON.stringify(graph({ '@id': `${SITE}/#someone-else` })), 1).articles ?? [];
+  assert.deepEqual([unknown.authors, unknown.named_authors, unknown.linked_authors], [1, 0, 0], 'a reference to no object of the block stays unnamed');
+  const [own] = parseJsonLd(JSON.stringify(graph({ '@id': `${SITE}/#person`, name: 'Bo' })), 1).articles ?? [];
+  assert.deepEqual([own.named_authors, own.linked_authors], [1, 0], 'an author with a name of its own is read as written');
+
+  const missing = audit('seo.article.author_missing', { pages: [page('/blog/a', graph({ '@id': `${SITE}/#person` })), page('/blog/b', graph({ '@id': `${SITE}/#nobody` }))] });
+  assert.deepEqual([missing.stat.applicable, missing.stat.failed], [2, 1]);
+  assert.equal(missing.findings[0].url, `${SITE}/blog/b`);
+  const unlinked = audit('seo.article.author_unlinked', { pages: [page('/blog/a', graph({ '@id': `${SITE}/#person` }))] });
+  assert.deepEqual([unlinked.stat.applicable, unlinked.stat.failed], [1, 0]);
+});
+
 test('seo.article.author_unlinked: named authors with no url or sameAs; sameAs is enough', () => {
   const plain = { '@type': 'NewsArticle', author: [{ '@type': 'Person', name: 'Ada' }, 'Bo'], datePublished: '2026-11-20' };
   const { stat, findings } = audit('seo.article.author_unlinked', { pages: [page('/a', plain), page('/b', { '@type': 'Article' })] });

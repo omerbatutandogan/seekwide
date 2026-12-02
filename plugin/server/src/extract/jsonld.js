@@ -256,19 +256,33 @@ function topNodes(data) {
  * Every Article, NewsArticle or BlogPosting at the top level of a block or in its `@graph`, with what Google's Article
  * page and its authorship advice read (rule set 0.2.4): how many authors it names, how many of them have a name and
  * a `url` or `sameAs`, and whether it gives `datePublished` and `dateModified`. An author given as text counts as named
- * and not linked. At most `MAX_ARTICLES`.
+ * and not linked. An author object without a name whose `@id` names an object of the same block (a node reference, such
+ * as `{"@id": "https://example.com/#person"}` to a Person in the `@graph`) is read as that object (since rule set 0.2.6).
+ * At most `MAX_ARTICLES`.
  * @param {unknown} data
  * @returns {ArticleSummary[]}
  */
 function articles(data) {
   /** @type {ArticleSummary[]} */
   const out = [];
-  for (const value of topNodes(data)) {
+  const nodes = topNodes(data);
+  /** @type {Map<string, Record<string, unknown>>} the first object of the block with each `@id` */
+  const byId = new Map();
+  for (const node of nodes) {
+    const id = typeof node['@id'] === 'string' ? node['@id'].trim() : '';
+    if (id !== '' && !byId.has(id)) byId.set(id, node);
+  }
+  /** @param {unknown} item */
+  const resolve = (item) => {
+    if (!isObject(item) || filled(item.name) || typeof item['@id'] !== 'string') return item;
+    return byId.get(item['@id'].trim()) ?? item;
+  };
+  for (const value of nodes) {
     if (out.length >= MAX_ARTICLES) break;
     const types = (Array.isArray(value['@type']) ? value['@type'] : [value['@type']]).filter((item) => typeof item === 'string');
     const type = types.find((item) => ARTICLE_TYPE.test(item.trim()));
     if (typeof type !== 'string') continue;
-    const authors = (Array.isArray(value.author) ? value.author : [value.author]).filter((item) => filled(item) || isObject(item));
+    const authors = (Array.isArray(value.author) ? value.author : [value.author]).filter((item) => filled(item) || isObject(item)).map(resolve);
     const named = authors.filter((item) => filled(item) || (isObject(item) && filled(item.name)));
     const linked = authors.filter((item) => isObject(item) && (filled(item.url) || firstText(item.sameAs) !== null));
     out.push({
