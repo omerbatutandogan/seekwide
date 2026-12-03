@@ -2,6 +2,18 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+Rule set 0.2.7. A second review of real sites (a store on ikas, a store on Shopify and a site on Wix; 50 pages at most each) found one wrong finding; the other suspicious findings were checked against the page's HTML and are true. The sites are not named here or in the tests.
+
+### Fixed
+
+- `links.internal.redirect` no longer reports a link whose redirect is temporary at every hop (302, 303 or 307) and leaves the site for a sign-on page: a path with a word such as `login`, `auth`, `account` or `password`, or a pair such as `sign in`. A Shopify store's account link answers 302 and leads to the account page on Shopify's own host with no return parameter; one store got 49 findings, one per page, for a link that is right. A redirect that stays on the site is judged as before. The sign-on words now live in `util/sign-on.js`, which `sxo.interstitial.redirect_gate` also reads; its words are unchanged.
+
+### Not verified before release
+
+- Google's pages were not opened again; the check's `last_verified` stays as it was.
+
 ## 0.12.0 (2026-12-03)
 
 Fixes for wrong findings that a review of real sites turned up, and a crawl that now stops when the start page answers 401 or 403. Rule set 0.2.6: the checks named below report differently, and a new block reason, `refused`, is added. No check is added or removed, so the audit still has 155 checks, 107 of them scored. Crawl a site again to see the changes that are made during the crawl.
