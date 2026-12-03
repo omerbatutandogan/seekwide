@@ -81,5 +81,6 @@ Then:
 - **Suggestions**, labelled as such.
 - **Report files**: the paths `report_render` returned. The run is saved in `.seekwide/` in the current folder.
 - **Limits**: that no search result was read, so the title and snippet Google shows are not seen.
+- **Next steps**: follow `${CLAUDE_PLUGIN_ROOT}/references/guidance.md`. When the profile (`profile_get`) has goals, present the findings that serve them first, after the order above, and say which goal decided it; when it has a platform, add where in it each fix is made, as a suggestion. End with two or three next steps drawn from this result and ask which one the user wants.
 
 How the scores are built and what the confidence labels mean is explained in `${CLAUDE_PLUGIN_ROOT}/references/principles.md`. Read it when the user asks.

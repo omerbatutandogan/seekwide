@@ -44,6 +44,8 @@ Claude Code clones the repository, copies only the plugin folder, [`plugin/`](pl
 
 The agency name, the logo and the Google API key for Core Web Vitals are optional [settings](#settings).
 
+Not sure where to start? `/seekwide:start` asks what you want from the site, what it is built with and which data you have, proposes a plan, and explains the findings in the order that matters for your goals, with where to make each fix in WordPress, Shopify, Wix and other systems. Its advice is labelled as suggestions; the scores come only from the scripted checks. `guidance: brief` in the profile makes every command ask only what it cannot do without.
+
 ### From a local copy
 
 The plugin is the `plugin/` folder of the repository. With `--plugin-dir`, Claude Code loads it in place and does not install packages into it, so install the plugin's one small dependency (`parse5`) in `plugin/` first, with the exact versions the lockfile pins:
@@ -131,6 +133,7 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 
 | Command | What it does | Default page budget |
 |---|---|---|
+| `/seekwide:start [url]` | Guided start: asks about your goals, platform and data, proposes an audit plan, runs it after your yes and walks you through the findings with next steps | 25, 100 or 200, as you choose |
 | `/seekwide:basic [url]` | Quick SEO and link audit | 25 |
 | `/seekwide:seo [url]` | Technical and on-page SEO audit, with suggested titles and descriptions | 100 |
 | `/seekwide:links [url]` | Link audit, including external links | 100 |
@@ -144,7 +147,7 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 | `/seekwide:all [url]` | Every installed module in one report | 200 |
 | `/seekwide:fix [run-id]` | Fix metadata, internal-link and image-markup findings of an audit of the project in this folder, with your approval for each change, then audit again to verify | The first audit's |
 | `/seekwide:report [run-id]` | Rebuild a report, brand it, or compare two audits | — |
-| `/seekwide:setup [url]` | Save a project profile (with the apps and the AI policy) and report branding | — |
+| `/seekwide:setup [url]` | Save a project profile (with the apps, the AI policy, your goals and platform) and report branding | — |
 
 Audit commands accept `--pages N` to change the page budget and `--compare` to show what changed since the previous audit in the same folder. `/seekwide:basic`, `/seekwide:seo`, `/seekwide:cro`, `/seekwide:sxo` and `/seekwide:all` also accept `--no-cwv`, which skips Core Web Vitals so that nothing is sent to Google.
 

@@ -12,6 +12,7 @@ import { MAX_LIST_CHARS, attr, insecureUrl, isAriaHidden, lineOf, textChars, tex
 import { parseJsonLd } from './jsonld.js';
 import { MAX_VIDEOS, MAX_VIDEO_EMBEDS, visitMedia } from './media.js';
 import { visitAi } from './ai.js';
+import { visitPlatform } from './platform.js';
 import { visitSocial } from './social.js';
 
 /** Script types a browser runs as JavaScript. */
@@ -93,6 +94,7 @@ const HEADING_LEVELS = new Map([['h1', 1], ['h2', 2], ['h3', 3], ['h4', 4], ['h5
  * @property {WeakMap<DomNode, import('./media-image.js').PictureSummary>} pictures  What each `<picture>` offers, read once (media-image.js).
  * @property {import('./social.js').SocialState} social  Meta tag places, Smart App Banners and rel="me" links so far (social.js).
  * @property {import('./ai.js').AiState} ai  What the ai module reads so far (ai.js).
+ * @property {Set<string>} platform  The platform signs found so far (platform.js).
  */
 
 /**
@@ -154,6 +156,7 @@ export function visitElement(node, frame, state) {
   visitMedia(node, frame, state, MAX_IMAGES);
   visitSocial(node, frame, state.social, state.baseUrl);
   visitAi(node, frame, state.ai);
+  visitPlatform(node, state.baseUrl, state.platform);
   if (tag === 'html') {
     const lang = attr(node, 'lang')?.trim();
     if (lang) state.out.html_lang = clip(lang, LIMITS.maxStringLength);

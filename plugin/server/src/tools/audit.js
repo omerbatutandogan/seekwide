@@ -21,6 +21,7 @@ import { VERIFY_FIXES_SCHEMA, fixBase, fixOutput, fixVerification } from './fix.
 import { SOURCE_DIR_SCHEMA, auditSources } from './project.js';
 import { crawlIdentity } from '../util/site-identity.js';
 import { buildObservations, observationNotes } from '../observations/index.js';
+import { platformSummary } from '../extract/platform.js';
 
 const TOP_GROUPS = 10;
 
@@ -81,6 +82,7 @@ export function auditTools(deps) {
         'The sxo module reads titles, headings, the viewport and redirects; with a Google API key it asks the Chrome UX Report once for the origin\'s experimental ad metrics. ' +
         'Both add observations: measurements without a threshold that never change a score. ' +
         'No check ever sends a request to Google Play or a social platform. ' +
+        'platform_signs counts the pages that carry the marks of WordPress, Shopify, Wix, Squarespace, Webflow or Next.js: a hint to confirm with the user, never stored or scored. ' +
         'External links are checked only when the links module runs. With the seo or cro module, Core Web Vitals are measured ' +
         'for a few pages through Google (PageSpeed Insights and the Chrome UX Report), which can take a minute; ' +
         'when Google refuses or does not answer, those checks are skipped and the audit still completes. ' +
@@ -252,6 +254,7 @@ export function auditTools(deps) {
           top: topGroups(findings, TOP_GROUPS),
           core_web_vitals: vitalsOutput(vitals),
           observations: run.observations ?? null,
+          platform_signs: platformSummary(ctx.htmlPages),
           repo: run.repo,
           fix_verification: fixOutput(run.fixes ?? null),
           skipped_checks: skippedChecks(result.checks),

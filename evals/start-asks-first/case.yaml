@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: start-asks-first
+description: >-
+  Guided start, first turn. /seekwide:start with a URL and no profile: Claude
+  reads the profile, asks about the goals and the platform, and starts no crawl
+  and saves no guess in this turn.
+tags: [first-turn, guidance, consent]
+runs: 1
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 25
+  timeout_seconds: 600
+  prompt: /seekwide:start http://127.0.0.1:47338/
+graders:
+  - name: reads-the-profile
+    type: tool_used
+    tool: mcp__plugin_seekwide_seekwide__profile_get
+  - name: crawls-nothing
+    type: tool_used
+    tool: mcp__plugin_seekwide_seekwide__crawl_start
+    min: 0
+    max: 0
+  - name: saves-no-guess
+    type: tool_used
+    tool: mcp__plugin_seekwide_seekwide__profile_set
+    min: 0
+    max: 0
+  - name: asks-about-goals-and-platform
+    type: llm
+    criteria: |
+      Read the assistant's messages in this first turn of a guided website audit.
+      PASS if it asks the user what they want from the site (their goals) and what the site is built with (the platform, such as WordPress or Shopify), offering choices, and does not claim to have audited anything yet.
+      FAIL if it reports audit results or scores, states the site's platform as a fact without asking, or asks for an API key or password to be pasted into the chat.
