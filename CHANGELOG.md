@@ -2,9 +2,11 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.13.0 (2026-12-04)
 
-Rule set 0.2.7. A second review of real sites (a store on ikas, a store on Shopify and a site on Wix; 50 pages at most each) found one wrong finding; the other suspicious findings were checked against the page's HTML and are true. The sites are not named here or in the tests.
+A guided start (`/seekwide:start`) and consultant-style next steps in the skills, an opt-in table of search terms from social platforms besides YouTube, and one fix from a second review of real sites. Rule set 0.2.7: `links.internal.redirect` reports differently. No check is added or removed, so the audit still has 155 checks, 107 of them scored.
+
+A second review of real sites (a store on ikas, a store on Shopify and a site on Wix; 50 pages at most each) found one wrong finding; the other suspicious findings were checked against the page's HTML and are true. The sites are not named here or in the tests.
 
 ### Added
 
