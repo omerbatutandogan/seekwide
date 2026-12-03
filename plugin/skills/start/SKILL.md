@@ -30,7 +30,7 @@ Answer in the user's language. Keep each message short: the user should always k
 2. **Ask what they want.** One round, only what the profile does not answer yet:
    - whose site it is (their own or a client's);
    - their goals, one or more (more visitors from search, more sales or enquiries, customers nearby, readiness for AI search and assistants, find what is broken, a redesign or a move to a new address);
-   - the platform the site is built with (WordPress, Shopify, Wix, Squarespace, Webflow, Next.js, plain HTML, other, don't know);
+   - the platform the site is built with (WordPress, Shopify, Wix, Squarespace, Webflow, Next.js, plain HTML, other, don't know: the audit can then suggest one for them to confirm);
    - their biggest worry right now, in their own words (optional).
    Save the answers with `profile_set`, keeping every field the profile already has. A new profile also needs the brand name: ask for it in this round. When `guidance` is `brief`, skip this round and use what the profile has.
 3. **Take stock of their data.** Ask which of these they have; each is optional:
@@ -48,6 +48,7 @@ Answer in the user's language. Keep each message short: the user should always k
 6. **Walk through the results.** Do not paste everything at once:
    - Lead with the state of the site in two sentences, then the scores and counts as the audit skill says.
    - Present the three findings that matter most for their goals, in the order guidance.md gives. For each: what was measured, on how many pages with one example, why it matters for their goal, the fix, and, with a platform, where in it the fix is made (a suggestion).
+   - When the profile has no platform yet, or `platform_signs` points to another one, ask as guidance.md says whether the signs are right, and save the platform with `profile_set` only after a yes. Then give the "where to make the fix" sentences.
    - Ask whether to go deeper into one of them, draft the fixes (titles, descriptions, alt text for the pages named), or move on to the next three.
 7. **Write the report.** Call `report_render` with an `executive_summary` that names the goals and what matters most for them, and your drafts and advice in `recommendations`. For a client's site, write both for the client to read, and offer report branding once if the profile has none (`/seekwide:setup`).
 8. **Close with next steps**, as guidance.md says: two or three offers from this result, for example importing Search Console data to rank the pages with title findings by impressions, `/seekwide:fix` for a project in this folder, another module for their goals, or the same audit with `--compare` after the changes ship. Ask which one they want.
@@ -55,6 +56,6 @@ Answer in the user's language. Keep each message short: the user should always k
 ## Never
 
 - Start a crawl, a dev server or an import before the user said yes to it.
-- Guess the platform or the goals and save the guess; ask.
+- Save the platform or the goals without the user's yes; the platform signs of the audit are a hint to confirm.
 - Promise rankings, traffic, sales or inclusion in AI answers.
 - Ask for an API key or a password in the chat.

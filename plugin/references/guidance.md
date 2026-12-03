@@ -17,7 +17,9 @@ Call `profile_get` before the first question. The profile can come with a reposi
 | `platform` | `wordpress`, `shopify`, `wix`, `squarespace`, `webflow`, `nextjs`, `static_html`, `other` | Say where in that system a fix is made (below). |
 | `guidance` | `guided`, `brief` | How much you ask and offer. Absent means `guided`. |
 
-The user says what these are; never guess them from the site and save the guess. A skill that has `profile_set` saves the answers, so they are not asked again.
+The user says what these are; never save a guess. A skill that has `profile_set` saves the answers, so they are not asked again.
+
+`audit_run` returns `platform_signs`: for each system whose marks the crawled pages carry (the generator tag, the addresses it serves its own files from, Webflow's `data-wf-site`), on how many of `pages_read` pages and which signs. It is a hint, not a fact: a sign can be copied, and a page can load another system's files. When the profile has no platform, or the signs point to another one, say what the signs show ("23 of 25 pages load files from `/wp-content/`, and the generator tag names WordPress") and ask whether that is right. Save the platform only after a yes. No sign does not mean no system: say nothing then.
 
 ## Asking
 

@@ -17,6 +17,7 @@ import { enterLandmark } from './media.js';
 import { streamedBoundaries } from './react-stream.js';
 import { emptyForms, formsLimits, formsRecord, formsState, visitForeignElement, visitForms } from './forms.js';
 import { documentSecurity, emptySecurity } from './security.js';
+import { platformSignsOf } from './platform.js';
 import { emptySocial, socialRecord, socialState } from './social.js';
 import { siteIdentity } from '../util/site-identity.js';
 
@@ -56,6 +57,7 @@ const SPACE = Symbol('space');
  * @property {SocialRecord} social
  * @property {AiPageRecord} [ai]  The ai module's reading of the page (extract/ai.js).
  * @property {FormsRecord} [forms]  The cro module's reading of the page's forms (extract/forms.js).
+ * @property {string[]} [platform_signs]  Signs of the system the site is built with (extract/platform.js); absent when none.
  * @property {string[]} [limits_reached]  Set when a cap stopped the reading of the page (`PageRecord.limits_reached`).
  */
 
@@ -98,7 +100,7 @@ export function extractHtml(html, context) {
   const state = {
     out, baseUrl, https: context.responseUrl.startsWith('https:'), siteHost: context.siteHost, includeSubdomains: context.includeSubdomains,
     listChars: 0, upgradeInsecure: context.upgradeInsecure ?? false, nextFlight: false, bodyTitle: false, preloadImages: new Set(), pictures: new WeakMap(),
-    social: socialState(), ai: aiState(),
+    social: socialState(), ai: aiState(), platform: new Set(),
   };
   /** @type {string[]} */
   const text = [];
@@ -173,6 +175,8 @@ export function extractHtml(html, context) {
   out.text_excerpt = visible.slice(0, LIMITS.textExcerptChars);
   out.ai = aiRecord(state.ai, WORD);
   out.forms = formsRecord(forms, text, WORD);
+  const platformSigns = platformSignsOf(state.platform);
+  if (platformSigns.length > 0) out.platform_signs = platformSigns;
   // A form's http action is upgraded too where the page upgrades insecure requests, as for mixed content.
   if (state.upgradeInsecure) out.forms.upgrade_insecure = true;
   const served = replacedText.length === 0 ? visible : collapseWhitespace(`${text.join('')} ${replacedText.join('')}`);

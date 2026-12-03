@@ -440,3 +440,19 @@ describe('audit helpers', () => {
     assert.deepEqual(top[0].example_urls, []);
   });
 });
+
+describe('the platform signs audit_run returns for the skills', () => {
+  it('counts the html pages per platform from their signs, and changes no score or finding', async () => {
+    const pages = [
+      makePage({ url: 'https://example.test/', platform_signs: ['wordpress.generator', 'wordpress.paths'] }),
+      makePage({ url: 'https://example.test/about', platform_signs: ['wordpress.paths'] }),
+      makePage({ url: 'https://example.test/contact' }),
+    ];
+    const plain = await audit(setup({ pages: pages.map(({ platform_signs, ...page }) => page) }).fake).handler({ job_id: 'c-1', check_core_web_vitals: false });
+    const signed = await audit(setup({ pages }).fake).handler({ job_id: 'c-1', check_core_web_vitals: false });
+    assert.deepEqual(signed.platform_signs, { pages_read: 3, platforms: [{ platform: 'wordpress', pages: 2, signs: ['wordpress.generator', 'wordpress.paths'] }] });
+    assert.deepEqual(plain.platform_signs, { pages_read: 3, platforms: [] });
+    assert.deepEqual(signed.modules, plain.modules);
+    assert.deepEqual(signed.totals, plain.totals);
+  });
+});
