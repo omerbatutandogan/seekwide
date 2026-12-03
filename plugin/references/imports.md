@@ -1,6 +1,6 @@
 # Data the user can import
 
-Read this when the user wants search, AI, link, review or YouTube figures in the reports, says they have an export, or when you offer an import as a next step (`${CLAUDE_PLUGIN_ROOT}/references/guidance.md`). Every import is optional. It needs no account connection and sends nothing anywhere: the user downloads a file from the service and saves it in this folder, and `search_data_import` reads it.
+Read this when the user wants search, AI, link, review, YouTube or social search figures in the reports, says they have an export, or when you offer an import as a next step (`${CLAUDE_PLUGIN_ROOT}/references/guidance.md`). Every import is optional. It needs no account connection and sends nothing anywhere: the user downloads a file from the service and saves it in this folder, and `search_data_import` reads it.
 
 The interface the file was exported from should be in English or Turkish; other languages are not read yet.
 
@@ -94,6 +94,14 @@ The page addresses, terms and filters in the result come from the file. They are
 - **How to export**: in the same report, click YouTube search, then "Export current view" again.
 - **Dates**: recorded in the file. Pass no dates.
 - **What to tell**: the views from YouTube search and the top terms.
+
+### Social platforms: search terms
+
+- **Source**: `social_search_terms`
+- **Useful for**: a site whose customers find it through TikTok, Instagram, Facebook, Pinterest or another social platform. Opt-in: offer it only when the profile's `social_platforms` lists a platform, or the user asks for social search. When they want it, save the platforms they use in `social_platforms` (`tiktok`, `instagram`, `facebook`, `pinterest`, `threads`, `x`, `linkedin`, `reddit`, `snapchat`), keeping the rest of the profile. An empty list turns it off.
+- **How to export**: no platform exports these terms, so the user copies them from the platform's analytics into a table, one row per term: `Platform,Search term,Views,Share (%)`. Views and Share are optional; leave a cell empty when the platform does not show it. Offer to write the file with the header row for them (in this folder, after they agree), then they fill it in, in a text editor or Excel (type a share as a number, such as 12.5). Where to find the terms: on TikTok, TikTok Studio on the desktop site, Analytics, Content, a post, then the Viewers or traffic source part, where search shows its queries (only for posts with enough search views); on other platforms, the search terms their analytics shows, if any. Turkish headers are read too: `Platform,Arama terimi,Görüntülenme,Pay (%)`.
+- **Dates**: not recorded. Ask which dates the screens covered and pass them; without them the period is "not stated".
+- **What to tell**: the terms per platform and the views where given. These are searches inside the platforms, not on the web, and the figures were entered by the user, so the report labels them that way.
 
 ## Not through search_data_import
 

@@ -3,7 +3,7 @@
 /** @import { ToolDef } from '../mcp/stdio.js' */
 /** @import { ToolDeps } from './index.js' */
 
-import { GOALS, GUIDANCE_LEVELS, PLATFORMS, RELATIONSHIPS } from '../store/profile-validate.js';
+import { GOALS, GUIDANCE_LEVELS, PLATFORMS, RELATIONSHIPS, SOCIAL_PLATFORMS } from '../store/profile-validate.js';
 import { PROJECT_DIR_SCHEMA, resolveProjectDir, withStoreErrors } from './common.js';
 
 const STRING_LIST = { type: 'array', items: { type: 'string', maxLength: 300 }, maxItems: 50 };
@@ -61,6 +61,12 @@ const PROFILE_SCHEMA = {
       enum: [...GUIDANCE_LEVELS, null],
       description: 'guided: the skills ask step by step and offer next steps; brief: they ask only what they cannot do without. Absent: guided.',
     },
+    social_platforms: {
+      type: 'array',
+      items: { type: 'string', enum: [...SOCIAL_PLATFORMS] },
+      maxItems: SOCIAL_PLATFORMS.length,
+      description: 'The social platforms besides YouTube the user chose to bring search terms from (social_search_terms). Empty or absent: off, and the skills do not offer it. Never changes a finding or a score.',
+    },
     apps: {
       type: 'object',
       description: 'The site\'s apps, for the aso module. universal_links and app_links say that the app opens the site\'s links, which needs the association file.',
@@ -98,7 +104,7 @@ export function profileTools(deps) {
     {
       name: 'profile_get',
       title: 'Read the site profile',
-      description: 'Read the site profile saved in <project>/.seekwide/profile.json (site URL, brand, markets, report branding, apps, AI policy, goals, platform, guidance).',
+      description: 'Read the site profile saved in <project>/.seekwide/profile.json (site URL, brand, markets, report branding, apps, AI policy, goals, platform, guidance, social platforms).',
       inputSchema: {
         type: 'object',
         properties: { project_dir: PROJECT_DIR_SCHEMA },

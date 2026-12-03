@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { projectPaths } from '../../plugin/server/src/store/project.js';
 import { readProfile, writeProfile } from '../../plugin/server/src/store/profile.js';
-import { GOALS, GUIDANCE_LEVELS, PLATFORMS, RELATIONSHIPS } from '../../plugin/server/src/store/profile-validate.js';
+import { GOALS, GUIDANCE_LEVELS, PLATFORMS, RELATIONSHIPS, SOCIAL_PLATFORMS } from '../../plugin/server/src/store/profile-validate.js';
 
 const NOW = new Date('2026-11-11T14:03:22.000Z');
 
@@ -173,6 +173,8 @@ test('each field rule is enforced', async (t) => {
     'goals[1]': [{ ...base, goals: ['organic_traffic', 'rankings'] }, { ...base, goals: ['health_check', 3] }],
     platform: [{ ...base, platform: 'WordPress' }, { ...base, platform: 'joomla' }],
     guidance: [{ ...base, guidance: 'verbose' }, { ...base, guidance: 0 }],
+    social_platforms: [{ ...base, social_platforms: 'tiktok' }, { ...base, social_platforms: null }],
+    'social_platforms[0]': [{ ...base, social_platforms: ['youtube'] }, { ...base, social_platforms: ['TikTok', 'instagram'] }],
     profile: [null, 'text', [], 42],
   };
   for (const [field, inputs] of Object.entries(bad)) {
@@ -212,6 +214,17 @@ test('every relationship, goal, platform and guidance level in the contract is a
   for (const platform of PLATFORMS) assert.equal((await writeProfile(dir, { ...base, platform }, NOW)).platform, platform);
   for (const guidance of GUIDANCE_LEVELS) assert.equal((await writeProfile(dir, { ...base, guidance }, NOW)).guidance, guidance);
   assert.deepEqual((await writeProfile(dir, { ...base, goals: [...GOALS].reverse() }, NOW)).goals, [...GOALS]);
+});
+
+test('the social platforms are an opt-in list, kept once each in the contract order', async (t) => {
+  const dir = await makeDir(t);
+  const base = { site_url: 'https://example.com', brand: { name: 'E' } };
+  const saved = await writeProfile(dir, { ...base, social_platforms: ['pinterest', 'tiktok', 'pinterest'] }, NOW);
+  assert.deepEqual(saved.social_platforms, ['tiktok', 'pinterest']);
+  assert.deepEqual((await readProfile(dir))?.social_platforms, ['tiktok', 'pinterest']);
+  assert.deepEqual((await writeProfile(dir, { ...base, social_platforms: [...SOCIAL_PLATFORMS].reverse() }, NOW)).social_platforms, [...SOCIAL_PLATFORMS]);
+  assert.deepEqual((await writeProfile(dir, { ...base, social_platforms: [] }, NOW)).social_platforms, []);
+  assert.equal('social_platforms' in (await writeProfile(dir, base, NOW)), false, 'absent means off');
 });
 
 test('readProfile reports a hand-edited file that is no longer valid, naming the bad fields', async (t) => {

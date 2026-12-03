@@ -119,5 +119,7 @@ export {};
  * @property {'wordpress'|'shopify'|'wix'|'squarespace'|'webflow'|'nextjs'|'static_html'|'other'} [platform]
  *   What the site is built with; read by the skills only, to word fixes in that system's settings.
  * @property {'guided'|'brief'} [guidance]  How much the skills ask; read by the skills only.
+ * @property {('tiktok'|'instagram'|'facebook'|'pinterest'|'threads'|'x'|'linkedin'|'reddit'|'snapchat')[]} [social_platforms]
+ *   The social platforms the user chose to bring search terms from; absent or empty: social search is not offered.
  * @property {string} updated_at         ISO 8601.
  */
