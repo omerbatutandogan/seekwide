@@ -74,3 +74,29 @@ test('only a return parameter on the site that names a path or URL makes a gate 
   assert.equal(stat.applicable, 3, 'the login with return_to is a gate; the others are units');
   assert.equal(stat.failed, 3);
 });
+
+test('a temporary redirect that leaves the site for a sign-on page is not a unit (review of real sites, 2026-12-03)', () => {
+  // A store whose customer accounts live on its platform's host: the account
+  // link answers 302 and ends at the account page there, with no return parameter.
+  const location = 'https://accounts.platform.test/5551234/account';
+  const account = makeRedirect(`${SITE}/customer_authentication/redirect?locale=en`, location, {
+    status: 302, final_external: true, final_status: 0,
+    redirect_chain: [{ url: `${SITE}/customer_authentication/redirect?locale=en`, status: 302, location }],
+  });
+  const others = [
+    account,
+    makeRedirect(`${SITE}/members`, 'https://accounts.platform.test/login', {
+      status: 301, final_external: true, final_status: 0,
+      redirect_chain: [{ url: `${SITE}/members`, status: 301, location: 'https://accounts.platform.test/login' }],
+    }),
+    redirect('/sale', [302, '/collections/sale']),
+    redirect('/portal', [302, '/auth/sign-in']),
+  ];
+  const page = makePage({ url: `${SITE}/home`, links: others.map((record) => makeLink({ url: record.url, href: new URL(record.url).pathname + new URL(record.url).search })) });
+  const { result } = audit([page, ...others]);
+  const stat = statFor(result, 'links.internal.redirect');
+  assert.equal(stat.applicable, 3, 'only the off-site account is left out');
+  assert.equal(stat.failed, 3);
+  const failed = new Set(findingsFor(result, 'links.internal.redirect').map((finding) => /** @type {any} */ (finding.evidence.observed).target_url));
+  assert.deepEqual([...failed].sort(), [`${SITE}/members`, `${SITE}/portal`, `${SITE}/sale`], 'a permanent redirect off the site, and a sign-on page on the site without a return parameter, still fail');
+});
