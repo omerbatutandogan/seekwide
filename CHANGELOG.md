@@ -4,6 +4,8 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ## Unreleased
 
+Rule set 0.2.7. A second review of real sites (a store on ikas, a store on Shopify and a site on Wix; 50 pages at most each) found one wrong finding; the other suspicious findings were checked against the page's HTML and are true. The sites are not named here or in the tests.
+
 ### Added
 
 - **`/seekwide:start`, a guided start.** It asks whose site it is, what the user wants from it (more visitors from search, more sales or enquiries, customers nearby, readiness for AI search, a health check, a redesign or a move), what it is built with and which data they have; proposes a quick, focused or full audit and runs it after a yes; then presents the findings three at a time in the order that serves the goals, with where to make each fix in the user's platform as a suggestion, and ends with next steps. The audit itself is the one `/seekwide:basic` or `/seekwide:all` runs.
@@ -14,10 +16,15 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 - **Eval case `start-asks-first`.**
 - **Search terms from social platforms besides YouTube, opt-in.** No platform documents an export of the searches that led people to a post, so `search_data_import` with the new source `social_search_terms` reads a table the user fills in from the platform's analytics: `Platform,Search term,Views,Share (%)` (Turkish headers too), as CSV or Excel, for TikTok, Instagram, Facebook, Pinterest, Threads, X, LinkedIn, Reddit and Snapchat. Views and Share are optional; a term repeated on one platform is combined. The period is the one the user states. `report_render` adds a "Search on social platforms (entered by the user)" section. The new profile field `social_platforms` is the opt-in: `/seekwide:start` and `/seekwide:setup` mention it once and offer the import only after a yes, and the import notes a platform the profile does not list. No request goes to any platform, and nothing here changes a finding or a score.
 
+### Fixed
+
+- `links.internal.redirect` no longer reports a link whose redirect is temporary at every hop (302, 303 or 307) and leaves the site for a sign-on page: a path with a word such as `login`, `auth`, `account` or `password`, or a pair such as `sign in`. A Shopify store's account link answers 302 and leads to the account page on Shopify's own host with no return parameter; one store got 49 findings, one per page, for a link that is right. A redirect that stays on the site is judged as before. The sign-on words now live in `util/sign-on.js`, which `sxo.interstitial.redirect_gate` also reads; its words are unchanged.
+
 ### Not verified before release
 
 - The skill-flow evals, the new case included, were not run for this change: they drive real Claude sessions and cost tokens. Whether a session uses the `AskUserQuestion` tool for the questions or writes them out depends on the client.
 - The social search table was tested with files made for the tests, not with terms copied from a real TikTok, Instagram or Pinterest account. Where TikTok Studio shows a post's search queries was taken from TikTok's Creator Academy and third-party guides, not seen in an account. No platform's own export was read.
+- Google's pages were not opened again; the check's `last_verified` stays as it was.
 
 ## 0.12.0 (2026-12-03)
 

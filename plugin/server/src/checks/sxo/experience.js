@@ -4,6 +4,7 @@
 /** @import { CheckDef, CheckResult, PageRecord } from '../../types.js' */
 
 import { clip } from '../../util/strings.js';
+import { pathWords, wordsNameSignOn } from '../../util/sign-on.js';
 import { normalizeUrl } from '../../util/url.js';
 import { DOCS, SXO } from './helpers.js';
 
@@ -14,33 +15,25 @@ const MAXIMUM_WORDS = new Set(['device-width', 'device-height']);
 /** Internal URLs that must redirect to one page before it is called a gate. */
 export const GATE_SOURCES = 3;
 /**
- * Words of a target's path that make it something other than a consent or input wall in front of content: a sign-on
- * page (content behind it is not public), a checkout or cart (the sources are shop actions, not pages), or an error
- * page (the sources are gone). Read as whole words of the path, split at every character that is not a letter or
- * digit and at a change from lower to upper case, so `/saml2/idp/SSOService.php` reads "saml2 idp sso service php".
+ * Words of a target's path, besides the sign-on words of `util/sign-on.js`, that make it something other than a
+ * consent or input wall in front of content: a checkout or cart (the sources are shop actions, not pages) or an error
+ * page (the sources are gone). A sign-on page is not a wall either: the content behind it is not public. Read as whole
+ * words of the path (`pathWords`).
  */
 const NOT_A_GATE = new Set([
-  'login', 'signin', 'signon', 'sso', 'saml', 'saml2', 'oauth', 'oauth2', 'openid', 'idp', 'auth', 'authorize', 'authentication', 'account',
-  'accounts', 'myaccount', 'password', 'giris', 'anmelden', 'connexion', 'accedi', 'checkout', 'cart', 'basket', 'sepet', 'warenkorb', 'kasse',
-  'panier', 'carrito', 'error', 'notfound', '404', '410', '500', 'hata', 'fehler', 'erreur',
+  'checkout', 'cart', 'basket', 'sepet', 'warenkorb', 'kasse', 'panier', 'carrito', 'error', 'notfound', '404', '410', '500', 'hata', 'fehler',
+  'erreur',
 ]);
-const NOT_A_GATE_PAIRS = ['sign in', 'log in', 'wp login', 'my account', 'iniciar sesion', 'uye girisi', 'not found'];
 
 /**
  * True when a target's path names a sign-on page, a checkout or cart, or an error page.
  * @param {string} pathname
  */
 export function isNotAGate(pathname) {
-  let decoded = pathname;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    // Read as written.
-  }
-  const words = decoded.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const text = ` ${words.join(' ')} `;
-  return words.some((word) => NOT_A_GATE.has(word)) || NOT_A_GATE_PAIRS.some((pair) => text.includes(` ${pair} `));
+  const words = pathWords(pathname);
+  return wordsNameSignOn(words) || words.some((word) => NOT_A_GATE.has(word)) || ` ${words.join(' ')} `.includes(' not found ');
 }
+
 const MAX_EXAMPLES = 5;
 
 /**
