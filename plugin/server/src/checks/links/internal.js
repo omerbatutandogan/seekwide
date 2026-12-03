@@ -1,5 +1,6 @@
 /** @import { CheckContext, CheckDef, CheckResult, PageRecord } from '../../types.js' */
 
+import { namesSignOn } from '../../util/sign-on.js';
 import { clip } from '../../util/strings.js';
 import { isRedirectRecord, isUnverifiable } from '../page-helpers.js';
 import { distinctInternalTargets, linkSelector } from './helpers.js';
@@ -109,6 +110,25 @@ function returnsToTarget(record) {
 }
 
 /**
+ * True when a redirect leaves the site and ends at a URL whose path names a
+ * sign-on page (`/login`, `/account`, `/auth/sign-in`): a store whose customer
+ * accounts live on its platform's host sends a link to the account there, and
+ * the visitor signs in and comes back. A link to the target is then the right
+ * link. A redirect that stays on the site is left to `returnsToTarget`, so a
+ * move from `/account` to `/account/overview` is still reported.
+ * @param {PageRecord} record
+ * @returns {boolean}
+ */
+function endsAtSignOn(record) {
+  if (!record.final_external) return false;
+  try {
+    return namesSignOn(new URL(record.final_url).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * One result per distinct internal link target of each html page, for targets
  * that have a record and are units of the check.
  * @param {CheckContext} ctx
@@ -186,7 +206,7 @@ const redirect = {
   engine: 'code',
   title: 'Internal link goes through a redirect',
   description:
-    'Looks at internal links whose target redirects to a page that works, to another site, or to a page the audit could not read. The link still gets visitors there, but every visit costs an extra request and the link names a URL that is not the final one. A temporary redirect (302, 303 or 307) is reported as likely, because a site can mean it (a login, a region, a cart), and one that leads to a page carrying the link\'s own address, such as a login page that sends the visitor back, is not counted.',
+    'Looks at internal links whose target redirects to a page that works, to another site, or to a page the audit could not read. The link still gets visitors there, but every visit costs an extra request and the link names a URL that is not the final one. A temporary redirect (302, 303 or 307) is reported as likely, because a site can mean it (a login, a region, a cart), and one that leads to a sign-on page on another site, or to a page carrying the link\'s own address (a login page that sends the visitor back), is not counted.',
   severity: 'low',
   weight: 2,
   impact: 1,
@@ -200,7 +220,7 @@ const redirect = {
   run(ctx) {
     return crawledTargetResults(
       ctx,
-      (record) => !(isTemporary(record) && returnsToTarget(record)),
+      (record) => !(isTemporary(record) && (returnsToTarget(record) || endsAtSignOn(record))),
       (record) =>
         isRedirectRecord(record) &&
         (record.final_external || isUnverifiable(record) || (record.final_status >= 200 && record.final_status <= 399)),
