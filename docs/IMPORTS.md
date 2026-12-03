@@ -17,6 +17,9 @@ Seekwide reads only files the user saved in the project folder. There is no OAut
 | Bing's AI Performance report exports CSV and Excel with grounding queries and citation counts, page-level citations and time series. No column is named. | https://www.bing.com/webmasters/help/ai-performance-9f8e7d6c |
 | Play Console's reviews report is a monthly CSV per app (`reviews_<package>_YYYYMM.csv`), downloaded from Download reports or the developer's Cloud Storage bucket. Its columns are listed: Package Name, App Version Code, App Version Name, Reviewer Language, Device, Review Submit Date and Time, Review Submit Millis Since Epoch, Review Last Update Date and Time, Review Last Update Millis Since Epoch, Star Rating, Review Title, Review Text, Developer Reply Date and Time, Developer Reply Millis Since Epoch, Developer Reply Text, Review Link. The files are UTF-16. | https://support.google.com/googleplay/android-developer/answer/6135870 (read 2026-11-24) |
 | YouTube Studio's Advanced mode can export the current view ("Export current view"); a download holds at most 500 rows. The "YouTube search" traffic source can be opened to show the searches that led to the channel. Formats and columns are not stated. | https://support.google.com/youtube/answer/9717005?hl=en (read 2026-11-24) |
+| TikTok Studio's analytics can be downloaded on the desktop site (Analytics, a date range, the download button) as CSV or XLSX, for the last 60 days or less; a post's analytics shows the share of its views that came from search and, for posts with enough search traffic, the search queries. No page says the queries are in a download, and the columns are not stated. | https://www.tiktok.com/creator-academy/en/article/analytics-tool-video-performance (read 2026-12-03) |
+| Pinterest Analytics exports the selected filters' data as CSV (impressions, saves, outbound clicks and the like); no search terms are named. Pinterest's trending keywords are served by its API, behind an access token. | https://help.pinterest.com/en/business/article/pinterest-analytics, https://developers.pinterest.com/docs/api/v5/trending_keywords-list/ (read 2026-12-03) |
+| Meta Business Suite exports Facebook and Instagram insights as CSV or XLSX (results, content); no page names search terms among them. | Third-party guides only; no Meta help page found (2026-12-03) |
 | Search Console's Links report shows external links (top linked pages, top linking sites, top linking text), internal links, and can export "latest links" and the sample tables. Google says it "isn't a comprehensive list of every link on your site". The columns of an export are not named. | https://support.google.com/webmasters/answer/9049606 |
 
 ## What no official page documents
@@ -116,3 +119,16 @@ Three downloads of YouTube Studio's Advanced mode ("Export current view") were r
 - The Content tab (`Content,Video title,Video publish time,…`) is not read.
 
 Not seen: an export with Google Sheets, an interface in another language, and the exports of other platforms.
+
+### Social search terms (2026-12-03)
+
+No social platform documents an export that holds the searches that led people to a post (the table above), and no real download has been read yet. TikTok shows some of them in a post's analytics, so `social_search_terms` reads a table the user fills in by hand from that screen, in a form Seekwide defines rather than one a platform writes:
+
+- A header row `Platform,Search term,Views,Share (%)`, or in Turkish `Platform,Arama terimi,Görüntülenme,Pay (%)`; comma, semicolon or tab, or a sheet of an Excel workbook (the only sheet with Platform and Search term columns).
+- Platform is one of TikTok, Instagram, Facebook, Pinterest, Threads, X (or Twitter), LinkedIn, Reddit and Snapchat, in any case. YouTube is refused: its search terms come from YouTube Studio's own export.
+- Views is a whole number and Share a percentage from 0 to 100 (`12.5`, `12,5` or `12.5 %`); both are optional, because TikTok shows a share per term and other platforms show the term alone. An Excel cell formatted as a percentage holds a fraction (0.125) and is read as 0.125 %, so type the number.
+- A term repeated on one platform (the same search behind several posts) is combined: the views are added up, and the share is left out, since shares of different posts do not add up. A row without a term is skipped.
+- The file records no dates; the period is the one the user passes, if any.
+
+The report labels the section "entered by the user". When a platform's own export turns out to hold the terms, it gets a reader of its own, built from a real download.
+

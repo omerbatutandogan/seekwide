@@ -256,6 +256,9 @@ export {};
  *   application mount element. Absent in records made before rule set 0.2.0.
  * @property {FormsRecord} [forms]  What the cro module reads on the page: its forms, visible controls and their names, the
  *   consent API stub and the first action element. Absent in records made before rule set 0.2.1.
+ * @property {string[]} [platform_signs]  Signs of the system the site is built with, ids of `PLATFORM_SIGNS`
+ *   (extract/platform.js), in that order. Read by `audit_run` for the skills only; no check reads it. Absent when the page
+ *   has none, and in records made before plugin version 0.13.0.
  * @property {string[]} [limits_reached]  The caps that stopped the reading of this page, when any did: `tags` (the
  *   document was parsed up to its 200,000th tag), a list at its cap by field name (`links`, `images`, `headings`…),
  *   `list_chars`, and the security scan's (`security.hosts`, `security.hidden_hosts`, `security.visible_hosts`,

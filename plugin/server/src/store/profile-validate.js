@@ -1,6 +1,7 @@
 import { hasPlainHost } from '../util/plain-host.js';
 import { normalizeUrl } from '../util/url.js';
 import { clip, collapseWhitespace, stripHidden } from '../util/strings.js';
+import { SOCIAL_PLATFORMS } from '../imports/social-data.js';
 
 export const BUSINESS_MODELS = Object.freeze(['b2b_saas', 'ecommerce', 'local_service', 'publisher', 'mobile_app', 'international', 'other']);
 /**
@@ -9,8 +10,27 @@ export const BUSINESS_MODELS = Object.freeze(['b2b_saas', 'ecommerce', 'local_se
  */
 export const AI_POLICIES = Object.freeze(['allow_all', 'allow_search', 'block_all']);
 
+// relationship, goals, platform and guidance are read by the skills, to decide what to ask, in what order to present
+// findings and how to word a fix. No check reads them: they never change a finding or a score.
+/** Whose site this is: the user's own, or a client's (reports are then written for the client). */
+export const RELATIONSHIPS = Object.freeze(['own', 'client']);
+/** What the user wants from the site now. Several may apply. */
+export const GOALS = Object.freeze(['organic_traffic', 'sales_leads', 'local_customers', 'ai_readiness', 'health_check', 'migration']);
+/** What the site is built with, so a fix can be described in that system's own settings. */
+export const PLATFORMS = Object.freeze(['wordpress', 'shopify', 'wix', 'squarespace', 'webflow', 'nextjs', 'static_html', 'other']);
+/** How much the skills ask before and after an audit: step by step, or only what they cannot do without. */
+export const GUIDANCE_LEVELS = Object.freeze(['guided', 'brief']);
+/**
+ * The social platforms (besides YouTube) the user chose to bring search terms from. Absent or empty: the skills do
+ * not offer social search. Read by the skills, and by search_data_import to note terms of a platform not chosen.
+ */
+export { SOCIAL_PLATFORMS };
+
 /** The fields of a profile besides `schema_version` and `updated_at`, in the order they are written. */
-export const PROFILE_FIELDS = Object.freeze(['site_url', 'brand', 'business_model', 'markets', 'competitors', 'target_queries', 'report', 'apps', 'ai_policy']);
+export const PROFILE_FIELDS = Object.freeze([
+  'site_url', 'brand', 'business_model', 'markets', 'competitors', 'target_queries', 'report', 'apps', 'ai_policy',
+  'relationship', 'goals', 'platform', 'guidance', 'social_platforms',
+]);
 const TOP_LEVEL = new Set(['schema_version', ...PROFILE_FIELDS, 'updated_at']);
 /** Unknown keys named in an error, and how much of each name is shown. */
 const MAX_UNKNOWN_NAMED = 5;
@@ -205,6 +225,26 @@ function cleanApps(value, errors) {
 }
 
 /**
+ * @param {unknown} value
+ * @param {string} field
+ * @param {readonly string[]} allowed
+ * @param {FieldError[]} errors
+ * @returns {string[]|null}  The values in the order of `allowed`, each once.
+ */
+function cleanChoices(value, field, allowed, errors) {
+  if (!Array.isArray(value)) {
+    errors.push({ field, message: `must be an array of ${allowed.join(', ')}` });
+    return null;
+  }
+  const bad = value.findIndex((item) => !allowed.includes(item));
+  if (bad !== -1) {
+    errors.push({ field: `${field}[${bad}]`, message: `must be one of ${allowed.join(', ')}` });
+    return null;
+  }
+  return allowed.filter((item) => value.includes(item));
+}
+
+/**
  * Validate and normalize a profile. Every problem is collected, so the caller
  * can name all bad fields at once. `schema_version` and `updated_at` are not
  * part of the result; the caller sets them.
@@ -262,6 +302,14 @@ export function normalizeProfile(input) {
     if (AI_POLICIES.includes(/** @type {string} */ (input.ai_policy))) profile.ai_policy = input.ai_policy;
     else errors.push({ field: 'ai_policy', message: `must be one of ${AI_POLICIES.join(', ')}, or null for not stated` });
   }
+  for (const [field, allowed] of /** @type {[string, readonly string[]][]} */ ([['relationship', RELATIONSHIPS], ['platform', PLATFORMS], ['guidance', GUIDANCE_LEVELS]])) {
+    const value = input[field];
+    if (value === undefined || value === null) continue;
+    if (allowed.includes(/** @type {string} */ (value))) profile[field] = value;
+    else errors.push({ field, message: `must be one of ${allowed.join(', ')}, or null for not stated` });
+  }
+  if (input.goals !== undefined) profile.goals = cleanChoices(input.goals, 'goals', GOALS, errors);
+  if (input.social_platforms !== undefined) profile.social_platforms = cleanChoices(input.social_platforms, 'social_platforms', SOCIAL_PLATFORMS, errors);
   rejectUnknown(input, TOP_LEVEL, '', errors);
   return { profile: errors.length === 0 ? profile : null, errors };
 }

@@ -16,6 +16,8 @@ import { REVIEW_SOURCES, reviewTables } from '../imports/reviews-data.js';
 import { REVIEW_IMPORT_SCHEMA_VERSION } from '../imports/reviews-record.js';
 import { YOUTUBE_SOURCES, youtubeTables } from '../imports/youtube-data.js';
 import { YOUTUBE_IMPORT_SCHEMA_VERSION } from '../imports/youtube-record.js';
+import { PLATFORM_NAMES, SOCIAL_SOURCES, socialTables } from '../imports/social-data.js';
+import { SOCIAL_IMPORT_SCHEMA_VERSION } from '../imports/social-record.js';
 import { ImportError } from '../imports/errors.js';
 import { matchPages, trafficOf } from '../imports/match.js';
 import { IMPORT_SOURCES, importExport, readTables } from '../imports/parse.js';
@@ -43,6 +45,8 @@ const LISTED = 10;
 /** @import { ReviewSource } from '../imports/reviews-data.js' */
 /** @import { YoutubeImport } from '../imports/youtube-record.js' */
 /** @import { YoutubeSource } from '../imports/youtube-data.js' */
+/** @import { SocialImport } from '../imports/social-record.js' */
+/** @import { SocialPlatform, SocialSource } from '../imports/social-data.js' */
 
 /**
  * Import a table of Search Console's Links report: read, store, and say how its pages fared in the latest audit.
@@ -163,6 +167,68 @@ async function importYoutubeReport(deps, projectDir, source, input) {
     total: record.total,
     rows: record.rows.length,
     top: record.rows.slice(0, LISTED),
+    counts: record.counts,
+    notes,
+    _note: IMPORT_NOTE,
+  };
+}
+
+/**
+ * Import a table of search terms on social platforms the user filled in: read, store, and say what it holds.
+ * @param {ToolDeps} deps
+ * @param {string} projectDir
+ * @param {SocialSource} source
+ * @param {{start: string, end: string}|undefined} period
+ * @param {unknown} input
+ */
+async function importSocialTerms(deps, projectDir, source, period, input) {
+  /** @type {SocialImport} */
+  let record;
+  try {
+    const file = await readImportFile(projectDir, /** @type {string} */ (input));
+    const { format, tables } = await readTables(file.bytes);
+    record = {
+      schema_version: SOCIAL_IMPORT_SCHEMA_VERSION,
+      source,
+      imported_at: deps.now().toISOString(),
+      file: { path: clip(collapseWhitespace(file.relative), 300), format, bytes: file.bytes.length, sha256: createHash('sha256').update(file.bytes).digest('hex') },
+      period: period ?? null,
+      ...socialTables(tables),
+    };
+  } catch (error) {
+    if (!(error instanceof ImportError)) throw error;
+    throw new ToolError(error.message);
+  }
+  /** @type {string[]} */
+  const notes = [];
+  let previous = null;
+  try {
+    previous = await deps.loadSocialImport(projectDir, source);
+  } catch (error) {
+    const code = /** @type {{code?: unknown}} */ (error)?.code;
+    if (code !== 'IMPORT_CORRUPT' && code !== 'STORE_FILE_TOO_LARGE') await withStoreErrors(() => Promise.reject(error));
+    notes.push('The earlier import from this source could not be read, so it was replaced without being compared.');
+  }
+  const saved = await withStoreErrors(() => deps.saveSocialImport(projectDir, record));
+  notes.push('The terms and figures were entered by the user from what the platforms show; Seekwide did not measure them and sent no request to the platforms.');
+  notes.push('These are searches inside the platforms, not on the web: they say what people look for there, not how the site does in web search.');
+  if (record.period === null) notes.push('No period was given. Call again with period_start and period_end, the dates the platform\'s screen covered, to record them.');
+  if (record.counts.merged_rows > 0) notes.push(`${record.counts.merged_rows} row${record.counts.merged_rows === 1 ? '' : 's'} repeated a term on the same platform and ${record.counts.merged_rows === 1 ? 'was' : 'were'} combined: the views were added up and the share left out, because shares of different posts do not add up.`);
+  const chosen = (await withStoreErrors(() => deps.readProfile(projectDir)))?.social_platforms ?? null;
+  /** @type {SocialPlatform[]} */
+  const platforms = [...new Set(record.rows.map((row) => row.platform))];
+  const unlisted = chosen === null ? [] : platforms.filter((platform) => !chosen.includes(platform));
+  if (unlisted.length > 0) notes.push(`The project profile does not list ${unlisted.map((platform) => PLATFORM_NAMES[platform]).join(', ')} among its social platforms.`);
+  return {
+    source,
+    saved_to: saved.relative,
+    replaced: previous === null ? null : { imported_at: previous.imported_at, period: previous.period },
+    file: { path: record.file.path, format: record.file.format, bytes: record.file.bytes },
+    period: record.period,
+    platforms: platforms.map((platform) => {
+      const rows = record.rows.filter((row) => row.platform === platform);
+      return { platform, terms: rows.length, top: rows.slice(0, LISTED).map((row) => ({ term: row.term, views: row.views, share: row.share })) };
+    }),
     counts: record.counts,
     notes,
     _note: IMPORT_NOTE,
@@ -382,16 +448,18 @@ export function searchDataTools(deps) {
         '"Performance on Search Generative AI Features" (CSV zip or Excel; source google_search_console_ai), the overview of Bing\'s AI Performance report ' +
         '(CSV; bing_ai_performance) or its table of pages (CSV; bing_ai_pages); or the reviews report of Google Play Console (a monthly CSV, or a zip of several; ' +
         'source google_play_reviews); or an export of YouTube Studio\'s Advanced mode ("Export current view", the zip): the Traffic source tab ' +
-        '(youtube_traffic_sources) or its YouTube search terms (youtube_search_terms). The file must be inside the project folder. It is stored in ' +
+        '(youtube_traffic_sources) or its YouTube search terms (youtube_search_terms); or a table of search terms on social platforms the user filled in from ' +
+        'what TikTok, Instagram, Facebook, Pinterest and others show in their analytics (CSV or Excel, header "Platform,Search term,Views,Share (%)"; ' +
+        'source social_search_terms). The file must be inside the project folder. It is stored in ' +
         '.seekwide/imports/ (replacing the previous import from the same source) and used by report_render. The result says how its pages match the latest audit. ' +
         'Nothing is sent anywhere.',
       inputSchema: {
         type: 'object',
         properties: {
           path: { type: 'string', maxLength: 4096, description: 'The export file, absolute or relative to project_dir. It must be inside the project folder.' },
-          source: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES], description: 'Where the user exported the file from, and which report.' },
+          source: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES, ...SOCIAL_SOURCES], description: 'Where the user exported the file from, and which report.' },
           project_dir: PROJECT_DIR_SCHEMA,
-          period_start: { ...DATE_SCHEMA, description: 'YYYY-MM-DD: the first day the export covers, as chosen in the report. Only for a file without a table of dates (Bing\'s Pages tables).' },
+          period_start: { ...DATE_SCHEMA, description: 'YYYY-MM-DD: the first day the export covers, as chosen in the report. Only for a file without a table of dates (Bing\'s Pages tables, social search terms).' },
           period_end: { ...DATE_SCHEMA, description: 'YYYY-MM-DD: the last day the export covers. Only together with period_start.' },
           run_id: runRefSchema('The audit to match the pages with: a run id, or "last" (the default). Without saved runs nothing is matched.'),
         },
@@ -405,6 +473,7 @@ export function searchDataTools(deps) {
           if (period !== undefined) throw new ToolError('A YouTube Studio export states its days. Leave period_start and period_end out.');
           return importYoutubeReport(deps, projectDir, /** @type {YoutubeSource} */ (args.source), args.path);
         }
+        if (SOCIAL_SOURCES.includes(/** @type {SocialSource} */ (args.source))) return importSocialTerms(deps, projectDir, /** @type {SocialSource} */ (args.source), period, args.path);
         if (REVIEW_SOURCES.includes(/** @type {ReviewSource} */ (args.source))) {
           if (period !== undefined) throw new ToolError('The reviews report states its months. Leave period_start and period_end out.');
           return importReviewReport(deps, projectDir, /** @type {ReviewSource} */ (args.source), args.path);

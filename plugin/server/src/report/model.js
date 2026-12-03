@@ -12,6 +12,7 @@ import { aiVisibilityLayer, viewAiVisibility } from './ai-visibility.js';
 import { viewLinks } from './links.js';
 import { viewReviews } from './reviews.js';
 import { viewYoutube } from './youtube.js';
+import { viewSocial } from './social.js';
 import { viewObservations } from './observations.js';
 import { aiAccessNotJudged } from '../util/ai-summary.js';
 import { methodSections, reportTitle } from './copy.js';
@@ -74,6 +75,8 @@ function readOptions(run, options) {
   }
   const youtube = o.youtube ?? [];
   if (!Array.isArray(youtube) || !youtube.every((entry) => typeof obj(entry).source === 'string' && Array.isArray(obj(entry).rows))) throw new TypeError('youtube must be an array of YouTube Studio imports.');
+  const social = o.social ?? null;
+  if (social !== null && (obj(social).source !== 'social_search_terms' || !Array.isArray(obj(social).rows))) throw new TypeError('social must be an import of social search terms.');
   const logs = o.logs ?? null;
   if (logs !== null && (obj(logs).source !== 'server_logs' || !Array.isArray(obj(logs).bots))) throw new TypeError('logs must be a log import.');
   const comparison = o.comparison ?? null;
@@ -91,6 +94,7 @@ function readOptions(run, options) {
     aiSearch: /** @type {import('../imports/ai-record.js').AiImport[]} */ (aiSearch),
     links: /** @type {Parameters<typeof viewLinks>[0]} */ (links),
     youtube: /** @type {import('../imports/youtube-record.js').YoutubeImport[]} */ (youtube),
+    social: /** @type {import('../imports/social-record.js').SocialImport|null} */ (social),
     reviews: /** @type {{data: import('../imports/reviews-record.js').ReviewImport, declared: string[]|null}|null} */ (reviews),
     recommendations: recommendations.map((item, index) => {
       const entry = obj(item);
@@ -280,6 +284,7 @@ export function buildReport(run, options = {}) {
     links: viewLinks(opts.links),
     reviews: opts.reviews === null ? null : viewReviews(opts.reviews.data, opts.reviews.declared),
     youtube: viewYoutube(opts.youtube),
+    social: viewSocial(opts.social),
     logs: viewLogs(opts.logs, run),
     scores,
     vitals,

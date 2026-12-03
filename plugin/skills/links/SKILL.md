@@ -71,6 +71,7 @@ Then:
   - A broken external link means the target answered 404 or 410, or its domain does not exist. Sites that refuse automated requests, or whose robots.txt disallows the link, are reported as "could not verify" and are not counted as broken.
   - Pages the site refused to serve to the crawler (the result's `notes` say how many) are left out of the checks, so links to them are neither confirmed nor reported as broken.
   - Findings with `confidence: likely` are worth checking by hand.
+- **Next steps**: follow `${CLAUDE_PLUGIN_ROOT}/references/guidance.md`. When the profile (`profile_get`) has goals, present the findings that serve them first, after the order above, and say which goal decided it; when it has a platform, add where in it each fix is made, as a suggestion. End with two or three next steps drawn from this result and ask which one the user wants.
 
 Do not promise rankings or traffic. The audit shows what is measurably wrong today.
 

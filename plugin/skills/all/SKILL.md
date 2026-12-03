@@ -117,6 +117,7 @@ Then:
 - **Report files**: the paths `report_render` returned. The HTML file is the one to send to a client; it prints cleanly to PDF from a browser. The run is saved in `.seekwide/` in the current folder, which comes with its own `.gitignore`, so the user does not need to add anything to keep it out of git.
 - **Source files** (repo mode only): say that the local dev server was audited, name the file of each fix (`source.file`, with `source.line` when there is one), and pass on what `notes` says about the mapping.
 - **Limits**: a truncated or blocked crawl, pages the site refused to serve to the crawler (the result's `notes` say how many; they are left out of the checks, not counted as errors), checks that were skipped, and the layers this version has no data for.
+- **Next steps**: follow `${CLAUDE_PLUGIN_ROOT}/references/guidance.md`. When the profile (`profile_get`) has goals, present the findings that serve them first, after the order above, and say which goal decided it; when it has a platform, add where in it each fix is made, as a suggestion. End with two or three next steps drawn from this result and ask which one the user wants.
 
 Do not promise rankings, traffic or inclusion in AI answers. The audit shows what is measurably wrong today; it cannot predict how search engines will respond.
 

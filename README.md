@@ -4,7 +4,7 @@
 
 Claude Code plugin for site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and fixes verified by a second audit.
 
-> **Status: 0.12.0.** Nine modules work today, `seo`, `links`, `security`, `media`, `smo` (social sharing), `aso` (the site's side of its apps), `ai` (AI access and readiness), `cro` (forms and contact paths) and `sxo` (search experience), plus fixes for metadata, internal links and image markup (including alt text) in a project in its own folder, imports of server access logs and of the AI reports of Search Console and Bing, checks of Organization markup and of button names for agents, and checks of hreflang and LocalBusiness markup, and of near-duplicate template pages and article authors and dates, a click-through rate view by position, imports of Search Console's Links report, Play Console reviews and YouTube Studio's search data, and information on what an AI crawler's own robots.txt group leaves out of the general rules. The [roadmap](#roadmap) says what is built and what is planned and not built yet.
+> **Status: 0.13.0.** Nine modules work today, `seo`, `links`, `security`, `media`, `smo` (social sharing), `aso` (the site's side of its apps), `ai` (AI access and readiness), `cro` (forms and contact paths) and `sxo` (search experience), plus fixes for metadata, internal links and image markup (including alt text) in a project in its own folder, imports of server access logs and of the AI reports of Search Console and Bing, checks of Organization markup and of button names for agents, and checks of hreflang and LocalBusiness markup, and of near-duplicate template pages and article authors and dates, a click-through rate view by position, imports of Search Console's Links report, Play Console reviews and YouTube Studio's search data, an opt-in table of search terms from other social platforms, and information on what an AI crawler's own robots.txt group leaves out of the general rules. The [roadmap](#roadmap) says what is built and what is planned and not built yet.
 
 ![The top of a Seekwide report for a fictional café site: the logo and name of the agency that prepared it, a contents column, "At a glance" with a written summary marked as not scored and four measured figures, and a tile for each of the nine modules and the security headers with its score ring or count, its coverage and its findings by severity](docs/images/report-overview.png)
 
@@ -43,6 +43,8 @@ Claude Code clones the repository, copies only the plugin folder, [`plugin/`](pl
 ```
 
 The agency name, the logo and the Google API key for Core Web Vitals are optional [settings](#settings).
+
+Not sure where to start? `/seekwide:start` asks what you want from the site, what it is built with and which data you have, proposes a plan, and explains the findings in the order that matters for your goals, with where to make each fix in WordPress, Shopify, Wix and other systems. Its advice is labelled as suggestions; the scores come only from the scripted checks. `guidance: brief` in the profile makes every command ask only what it cannot do without.
 
 ### From a local copy
 
@@ -131,6 +133,7 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 
 | Command | What it does | Default page budget |
 |---|---|---|
+| `/seekwide:start [url]` | Guided start: asks about your goals, platform and data, proposes an audit plan, runs it after your yes and walks you through the findings with next steps | 25, 100 or 200, as you choose |
 | `/seekwide:basic [url]` | Quick SEO and link audit | 25 |
 | `/seekwide:seo [url]` | Technical and on-page SEO audit, with suggested titles and descriptions | 100 |
 | `/seekwide:links [url]` | Link audit, including external links | 100 |
@@ -144,7 +147,7 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 | `/seekwide:all [url]` | Every installed module in one report | 200 |
 | `/seekwide:fix [run-id]` | Fix metadata, internal-link and image-markup findings of an audit of the project in this folder, with your approval for each change, then audit again to verify | The first audit's |
 | `/seekwide:report [run-id]` | Rebuild a report, brand it, or compare two audits | — |
-| `/seekwide:setup [url]` | Save a project profile (with the apps and the AI policy) and report branding | — |
+| `/seekwide:setup [url]` | Save a project profile (with the apps, the AI policy, your goals and platform) and report branding | — |
 
 Audit commands accept `--pages N` to change the page budget and `--compare` to show what changed since the previous audit in the same folder. `/seekwide:basic`, `/seekwide:seo`, `/seekwide:cro`, `/seekwide:sxo` and `/seekwide:all` also accept `--no-cwv`, which skips Core Web Vitals so that nothing is sent to Google.
 
@@ -384,6 +387,8 @@ Reviews of an Android app come from Play Console: open Download reports, then Re
 
 Search on YouTube comes from YouTube Studio: open Analytics, Advanced mode, the Traffic source tab, and use "Export current view" (`youtube_traffic_sources`); then click YouTube search and export again for the search terms (`youtube_search_terms`). The report gets a "Search on YouTube (imported)" section: the share of views that came from YouTube's search and the terms people searched for before they watched. YouTube exports at most 500 rows, and Seekwide sends no request to YouTube.
 
+Search on other social platforms is opt-in. No platform exports the searches that led people to a post, so you copy the terms TikTok, Instagram, Facebook, Pinterest and the others show in their analytics into a table, `Platform,Search term,Views,Share (%)` (Views and Share optional), as CSV or Excel, and import it as `social_search_terms`, with the dates it covers. The platforms you choose are saved in the profile (`social_platforms`); without them the commands do not offer it. The report gets a "Search on social platforms (entered by the user)" section, by platform. Seekwide sends no request to any of them. See [docs/IMPORTS.md](docs/IMPORTS.md).
+
 ## Server logs
 
 Which AI crawlers really asked your server for pages is in its access logs, not in robots.txt. `/seekwide:ai` asks whether you can copy them into the project folder; it then reads them on your machine with `log_import`.
@@ -461,7 +466,7 @@ A project profile (`/seekwide:setup`) overrides them for one client.
 Three items, in the order they are worked on:
 
 1. **Built.** E-E-A-T, international, local, programmatic pages. First-party AI evidence: server logs and the AI reports of Search Console and Bing are imported since 0.4.0; the entity and agent readiness checks since 0.5.0. International (hreflang) and local business checks are in since 0.6.0; near-duplicate template pages and article authorship since 0.7.0.
-2. **Built in part.** Click-through by position and backlinks from Search Console's Links report are in since 0.8.0; Play reviews and YouTube search since 0.9.0. Planned and not built yet: measured AI visibility (sampled through your own API keys, as a rate with an interval), App Store Connect data and Play's statistics and store performance (each waiting for a real export), and social search beyond YouTube.
+2. **Built in part.** Click-through by position and backlinks from Search Console's Links report are in since 0.8.0; Play reviews and YouTube search since 0.9.0. Planned and not built yet: measured AI visibility (sampled through your own API keys, as a rate with an interval), App Store Connect data and Play's statistics and store performance (each waiting for a real export), and the platforms' own exports for social search beyond YouTube (a table you fill in from their analytics is read since this version; each export waits for a real download).
 3. **Planned, not built yet.** WordPress core and plugin vulnerabilities, using Wordfence Intelligence with your own key.
 
 Seekwide will never pretend to be a search engine's crawler to look for cloaking.

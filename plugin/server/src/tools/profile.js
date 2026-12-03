@@ -3,6 +3,7 @@
 /** @import { ToolDef } from '../mcp/stdio.js' */
 /** @import { ToolDeps } from './index.js' */
 
+import { GOALS, GUIDANCE_LEVELS, PLATFORMS, RELATIONSHIPS, SOCIAL_PLATFORMS } from '../store/profile-validate.js';
 import { PROJECT_DIR_SCHEMA, resolveProjectDir, withStoreErrors } from './common.js';
 
 const STRING_LIST = { type: 'array', items: { type: 'string', maxLength: 300 }, maxItems: 50 };
@@ -38,6 +39,33 @@ const PROFILE_SCHEMA = {
       description: 'What the site wants AI crawlers to do, for the ai module: allow_all (AI search and training may read it), ' +
         'allow_search (AI search may, training may not), block_all (neither may). Null or absent: not stated. A robots.txt block that matches ' +
         'the stated policy is not reported; one that contradicts it is.',
+    },
+    relationship: {
+      type: ['string', 'null'],
+      enum: [...RELATIONSHIPS, null],
+      description: 'Whose site this is: the user\'s own, or a client\'s. Read by the skills only; never changes a finding or a score.',
+    },
+    goals: {
+      type: 'array',
+      items: { type: 'string', enum: [...GOALS] },
+      maxItems: GOALS.length,
+      description: 'What the user wants from the site now. The skills use it to order what they present; it never changes a finding or a score.',
+    },
+    platform: {
+      type: ['string', 'null'],
+      enum: [...PLATFORMS, null],
+      description: 'What the site is built with, as the user says. The skills word fixes in that system\'s settings, as suggestions.',
+    },
+    guidance: {
+      type: ['string', 'null'],
+      enum: [...GUIDANCE_LEVELS, null],
+      description: 'guided: the skills ask step by step and offer next steps; brief: they ask only what they cannot do without. Absent: guided.',
+    },
+    social_platforms: {
+      type: 'array',
+      items: { type: 'string', enum: [...SOCIAL_PLATFORMS] },
+      maxItems: SOCIAL_PLATFORMS.length,
+      description: 'The social platforms besides YouTube the user chose to bring search terms from (social_search_terms). Empty or absent: off, and the skills do not offer it. Never changes a finding or a score.',
     },
     apps: {
       type: 'object',
@@ -76,7 +104,7 @@ export function profileTools(deps) {
     {
       name: 'profile_get',
       title: 'Read the site profile',
-      description: 'Read the site profile saved in <project>/.seekwide/profile.json (site URL, brand, markets, report branding, apps).',
+      description: 'Read the site profile saved in <project>/.seekwide/profile.json (site URL, brand, markets, report branding, apps, AI policy, goals, platform, guidance, social platforms).',
       inputSchema: {
         type: 'object',
         properties: { project_dir: PROJECT_DIR_SCHEMA },

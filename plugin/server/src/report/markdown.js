@@ -224,6 +224,21 @@ function youtubeSection(r) {
 }
 
 /** @param {Report} r */
+function socialSection(r) {
+  const v = r.social;
+  if (v === null) return [];
+  const lines = ['## Search on social platforms (entered by the user)', '', `*${mdText(v.supplied)}*`, ''];
+  lines.push(`- **File:** ${mdCode(v.file)}, imported on ${mdText(v.imported)}.`, `- **Period:** ${mdText(v.period)}`, '');
+  for (const platform of v.platforms) {
+    lines.push(`### ${mdText(platform.name)}`, '', `- **Totals:** ${platform.figures.map((f) => `${mdText(f.label)}: ${mdText(f.value)}`).join(' · ')}`, '');
+    lines.push(...table(['Search term', 'Views', 'Share'], platform.rows.map((row) => [mdCode(row.term, true), row.views, row.share])), '');
+    if (platform.notes.length > 0) lines.push(...platform.notes.map((note) => `- ${mdText(note)}`), '');
+  }
+  lines.push(...v.notes.map((note) => `- ${mdText(note)}`), '');
+  return lines;
+}
+
+/** @param {Report} r */
 function aiSection(r) {
   const a = r.ai;
   if (a === null) return [];
@@ -380,7 +395,7 @@ function method(r) {
 export function renderMarkdown(run, options) {
   const r = buildReport(run, options);
   const lines = [
-    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
+    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
     ...allFindings(r), ...suggestions(r), ...notRun(r), ...changes(r), ...method(r),
   ];
   return `${lines.join('\n').trimEnd()}\n`;
