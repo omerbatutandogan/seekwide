@@ -6,6 +6,7 @@ import { test } from 'node:test';
 
 import { projectPaths } from '../../plugin/server/src/store/project.js';
 import { readProfile, writeProfile } from '../../plugin/server/src/store/profile.js';
+import { GOALS, GUIDANCE_LEVELS, PLATFORMS, RELATIONSHIPS } from '../../plugin/server/src/store/profile-validate.js';
 
 const NOW = new Date('2026-11-11T14:03:22.000Z');
 
@@ -167,6 +168,11 @@ test('each field rule is enforced', async (t) => {
     'report.brand_name': [{ ...base, report: { brand_name: '' } }],
     report: [{ ...base, report: 'Acme' }],
     'report.extra': [{ ...base, report: { extra: 1 } }],
+    relationship: [{ ...base, relationship: 'mine' }, { ...base, relationship: true }],
+    goals: [{ ...base, goals: 'organic_traffic' }, { ...base, goals: null }],
+    'goals[1]': [{ ...base, goals: ['organic_traffic', 'rankings'] }, { ...base, goals: ['health_check', 3] }],
+    platform: [{ ...base, platform: 'WordPress' }, { ...base, platform: 'joomla' }],
+    guidance: [{ ...base, guidance: 'verbose' }, { ...base, guidance: 0 }],
     profile: [null, 'text', [], 42],
   };
   for (const [field, inputs] of Object.entries(bad)) {
@@ -184,6 +190,28 @@ test('every business model in the contract is accepted', async (t) => {
     const saved = await writeProfile(dir, { site_url: 'https://example.com', brand: { name: 'E' }, business_model: model }, NOW);
     assert.equal(saved.business_model, model);
   }
+});
+
+test('the guidance fields are saved in a fixed form, and null or absent means not stated', async (t) => {
+  const dir = await makeDir(t);
+  const base = { site_url: 'https://example.com', brand: { name: 'E' } };
+  const saved = await writeProfile(dir, {
+    ...base, guidance: 'brief', platform: 'wordpress', goals: ['sales_leads', 'organic_traffic', 'sales_leads'], relationship: 'client',
+  }, NOW);
+  assert.deepEqual(Object.keys(saved), ['schema_version', 'site_url', 'brand', 'relationship', 'goals', 'platform', 'guidance', 'updated_at']);
+  assert.deepEqual(saved.goals, ['organic_traffic', 'sales_leads'], 'goals are kept once each, in the contract order');
+  assert.deepEqual(await readProfile(dir), saved);
+  const cleared = await writeProfile(dir, { ...base, relationship: null, platform: null, guidance: null, goals: [] }, NOW);
+  assert.deepEqual(cleared, { schema_version: 1, site_url: 'https://example.com/', brand: { name: 'E' }, goals: [], updated_at: NOW.toISOString() });
+});
+
+test('every relationship, goal, platform and guidance level in the contract is accepted', async (t) => {
+  const dir = await makeDir(t);
+  const base = { site_url: 'https://example.com', brand: { name: 'E' } };
+  for (const relationship of RELATIONSHIPS) assert.equal((await writeProfile(dir, { ...base, relationship }, NOW)).relationship, relationship);
+  for (const platform of PLATFORMS) assert.equal((await writeProfile(dir, { ...base, platform }, NOW)).platform, platform);
+  for (const guidance of GUIDANCE_LEVELS) assert.equal((await writeProfile(dir, { ...base, guidance }, NOW)).guidance, guidance);
+  assert.deepEqual((await writeProfile(dir, { ...base, goals: [...GOALS].reverse() }, NOW)).goals, [...GOALS]);
 });
 
 test('readProfile reports a hand-edited file that is no longer valid, naming the bad fields', async (t) => {

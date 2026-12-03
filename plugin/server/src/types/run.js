@@ -113,5 +113,11 @@ export {};
  * @property {{brand_name?: string, logo_path?: string}} [report]
  * @property {AppsProfile} [apps]        The site's apps, for the aso module.
  * @property {AiPolicy} [ai_policy]      What the site wants AI crawlers to do, for the ai module; absent when not stated.
+ * @property {'own'|'client'} [relationship]  Whose site it is; read by the skills only.
+ * @property {('organic_traffic'|'sales_leads'|'local_customers'|'ai_readiness'|'health_check'|'migration')[]} [goals]
+ *   What the user wants from the site now; read by the skills only, to order what they present.
+ * @property {'wordpress'|'shopify'|'wix'|'squarespace'|'webflow'|'nextjs'|'static_html'|'other'} [platform]
+ *   What the site is built with; read by the skills only, to word fixes in that system's settings.
+ * @property {'guided'|'brief'} [guidance]  How much the skills ask; read by the skills only.
  * @property {string} updated_at         ISO 8601.
  */

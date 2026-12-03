@@ -111,6 +111,7 @@ test('D2: every profile field is written and read back, and audits use the saved
       site_url: 'https://example.com', brand: { name: 'Acme', alternate_names: ['ACME'] }, business_model: 'ecommerce',
       markets: [{ country: 'TR', languages: ['tr'] }], competitors: ['rival.example'], target_queries: ['bread'],
       report: { brand_name: 'Agency' }, apps: { ios: { app_ids: ['ABCDE12345.com.acme.app'], universal_links: true } }, ai_policy: 'allow_search',
+      relationship: 'client', goals: ['organic_traffic'], platform: 'wordpress', guidance: 'guided',
     };
     const written = await store.writeProfile(dir, input, NOW);
     const read = await store.readProfile(dir);

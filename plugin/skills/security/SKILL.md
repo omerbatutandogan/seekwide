@@ -82,6 +82,7 @@ Then:
 - **What an outside audit cannot see**, as a short checklist: admin accounts, file integrity of core, plugins and themes, backups, software updates, and Search Console's Security issues and Manual actions reports.
 - **Report files**: the paths `report_render` returned. The run is saved in `.seekwide/` in the current folder, which comes with its own `.gitignore`.
 - **Limits**: a truncated or blocked crawl, pages the site refused to serve to the crawler, the checks that were skipped, and that a clean result is not proof of a clean site.
+- **Next steps**: follow `${CLAUDE_PLUGIN_ROOT}/references/guidance.md`. When the profile (`profile_get`) has goals, present the findings that serve them first, after the order above, and say which goal decided it; when it has a platform, add where in it each fix is made, as a suggestion. End with two or three next steps drawn from this result and ask which one the user wants.
 
 Outdated WordPress core, plugins and themes are not checked in this version. If the user asks, say so: plugin versions cannot be read reliably from a page, and the vulnerability databases that allow use by agencies need an account of the user's own.
 

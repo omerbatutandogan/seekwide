@@ -2,6 +2,20 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Added
+
+- **`/seekwide:start`, a guided start.** It asks whose site it is, what the user wants from it (more visitors from search, more sales or enquiries, customers nearby, readiness for AI search, a health check, a redesign or a move), what it is built with and which data they have; proposes a quick, focused or full audit and runs it after a yes; then presents the findings three at a time in the order that serves the goals, with where to make each fix in the user's platform as a suggestion, and ends with next steps. The audit itself is the one `/seekwide:basic` or `/seekwide:all` runs.
+- **Four profile fields for the skills: `relationship`, `goals`, `platform` and `guidance`.** `/seekwide:setup` and `/seekwide:start` ask for them and `profile_set` validates them. No check, tool or report reads them, so they never change a finding or a score. With `guidance: brief`, the skills ask only what they cannot do without.
+- **Next steps after every audit.** Every audit command now ends with two or three offers drawn from its result (a fix, an import that adds to a finding, another module for the user's goals, a re-audit with `--compare`) and asks which one the user wants. When the profile has goals and a platform, the findings that serve the goals come first, after the command's own order, and each fix says where it is made in that platform.
+- **`references/guidance.md` and `references/imports.md`.** How the skills ask and advise, and every import source with where to export it, in one place each. The export steps moved out of `/seekwide:setup`, which now reads them from there. A test checks that `references/imports.md` lists exactly the sources `search_data_import` accepts.
+- **Eval case `start-asks-first`.**
+
+### Not verified before release
+
+- The skill-flow evals, the new case included, were not run for this change: they drive real Claude sessions and cost tokens. Whether a session uses the `AskUserQuestion` tool for the questions or writes them out depends on the client.
+
 ## 0.12.0 (2026-12-03)
 
 Fixes for wrong findings that a review of real sites turned up, and a crawl that now stops when the start page answers 401 or 403. Rule set 0.2.6: the checks named below report differently, and a new block reason, `refused`, is added. No check is added or removed, so the audit still has 155 checks, 107 of them scored. Crawl a site again to see the changes that are made during the crawl.
