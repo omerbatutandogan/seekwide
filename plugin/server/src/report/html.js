@@ -508,6 +508,16 @@ ${app.unanswered.length > 0 ? html`<p class="meta-p">Newest reviews of 1 or 2 st
 }
 
 /** @param {Report} r */
+function socialSection(r) {
+  const v = r.social;
+  if (v === null) return '';
+  const platforms = v.platforms.map((p) => html`<div class="panel pad"><h3>${p.name}</h3>${figs(p.figures)}
+${tw(html`<table><thead><tr><th scope="col">Search term</th><th scope="col" class="n">Views</th><th scope="col" class="n">Share</th></tr></thead><tbody>${p.rows.map((row) => html`<tr><td>${row.term}</td><td class="n">${row.views}</td><td class="n">${row.share}</td></tr>`)}</tbody></table>`)}
+${notes(p.notes)}</div>`);
+  return html`<section id="search-on-social"><h2>Search on social platforms (entered by the user)</h2><p class="note">${v.supplied}</p><p class="meta-p">From the file <code>${v.file}</code>, imported on ${v.imported}. Period: ${v.period}.</p>${platforms}${notes(v.notes)}</section>`;
+}
+
+/** @param {Report} r */
 function youtubeSection(r) {
   const y = r.youtube;
   if (y === null) return '';
@@ -643,6 +653,7 @@ export function renderHtml(run, options) {
     { id: 'links-from-other-sites', label: 'Links from other sites', body: linksSection(r) },
     { id: 'play-reviews', label: 'Google Play reviews', body: reviewsSection(r) },
     { id: 'search-on-youtube', label: 'Search on YouTube', body: youtubeSection(r) },
+    { id: 'search-on-social', label: 'Search on social platforms', body: socialSection(r) },
     { id: 'ai-search-performance', label: 'AI search performance', body: aiVisibilitySection(r) },
     { id: 'ai-readiness', label: 'AI search readiness', body: aiSection(r) },
     { id: 'server-logs', label: 'AI crawlers in the logs', body: logsSection(r) },

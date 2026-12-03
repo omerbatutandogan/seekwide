@@ -14,6 +14,7 @@ Rule set 0.2.7. A second review of real sites (a store on ikas, a store on Shopi
 - **Next steps after every audit.** Every audit command now ends with two or three offers drawn from its result (a fix, an import that adds to a finding, another module for the user's goals, a re-audit with `--compare`) and asks which one the user wants. When the profile has goals and a platform, the findings that serve the goals come first, after the command's own order, and each fix says where it is made in that platform.
 - **`references/guidance.md` and `references/imports.md`.** How the skills ask and advise, and every import source with where to export it, in one place each. The export steps moved out of `/seekwide:setup`, which now reads them from there. A test checks that `references/imports.md` lists exactly the sources `search_data_import` accepts.
 - **Eval case `start-asks-first`.**
+- **Search terms from social platforms besides YouTube, opt-in.** No platform documents an export of the searches that led people to a post, so `search_data_import` with the new source `social_search_terms` reads a table the user fills in from the platform's analytics: `Platform,Search term,Views,Share (%)` (Turkish headers too), as CSV or Excel, for TikTok, Instagram, Facebook, Pinterest, Threads, X, LinkedIn, Reddit and Snapchat. Views and Share are optional; a term repeated on one platform is combined. The period is the one the user states. `report_render` adds a "Search on social platforms (entered by the user)" section. The new profile field `social_platforms` is the opt-in: `/seekwide:start` and `/seekwide:setup` mention it once and offer the import only after a yes, and the import notes a platform the profile does not list. No request goes to any platform, and nothing here changes a finding or a score.
 
 ### Fixed
 
@@ -22,6 +23,7 @@ Rule set 0.2.7. A second review of real sites (a store on ikas, a store on Shopi
 ### Not verified before release
 
 - The skill-flow evals, the new case included, were not run for this change: they drive real Claude sessions and cost tokens. Whether a session uses the `AskUserQuestion` tool for the questions or writes them out depends on the client.
+- The social search table was tested with files made for the tests, not with terms copied from a real TikTok, Instagram or Pinterest account. Where TikTok Studio shows a post's search queries was taken from TikTok's Creator Academy and third-party guides, not seen in an account. No platform's own export was read.
 - Google's pages were not opened again; the check's `last_verified` stays as it was.
 
 ## 0.12.0 (2026-12-03)

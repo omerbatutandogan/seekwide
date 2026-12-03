@@ -4,7 +4,7 @@
 
 import path from 'node:path';
 import { attachSources, loadProjectSources } from '../../plugin/server/src/repo/sources.js';
-import { loadAiImport, loadLinkImport, loadLogImport, loadSearchImport, saveAiImport, saveLinkImport, saveLogImport, saveSearchImport, saveReviewImport, loadReviewImport, saveYoutubeImport, loadYoutubeImport } from '../../plugin/server/src/store/imports.js';
+import { loadAiImport, loadLinkImport, loadLogImport, loadSearchImport, saveAiImport, saveLinkImport, saveLogImport, saveSearchImport, saveReviewImport, loadReviewImport, saveYoutubeImport, loadYoutubeImport, saveSocialImport, loadSocialImport } from '../../plugin/server/src/store/imports.js';
 import { assertRunId, projectPaths } from '../../plugin/server/src/store/project.js';
 import { InputError } from '../../plugin/server/src/util/errors.js';
 import { makeCrawl, makeLink, makePage, makeVitals } from '../helpers/factories.js';
@@ -168,6 +168,8 @@ export function makeDeps(seed = {}) {
     loadReviewImport,
     saveYoutubeImport,
     loadYoutubeImport,
+    saveSocialImport,
+    loadSocialImport,
     projectPaths,
     /** @param {string} dir */
     async ensureProject(dir) {
