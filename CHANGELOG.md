@@ -2,7 +2,9 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.12.0 (2026-12-03)
+
+Fixes for wrong findings that a review of real sites turned up, and a crawl that now stops when the start page answers 401 or 403. Rule set 0.2.6: the checks named below report differently, and a new block reason, `refused`, is added. No check is added or removed, so the audit still has 155 checks, 107 of them scored. Crawl a site again to see the changes that are made during the crawl.
 
 Wrong findings found by auditing four real sites (two behind Cloudflare, a personal site in two languages and a business site in Turkish; 50 pages at most each) and comparing every suspicious finding with the page's HTML and the check's sources. Rule set 0.2.6. The sites are not named here or in the tests; each fix has a regression test built from a small anonymous example.
 
