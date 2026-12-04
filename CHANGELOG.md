@@ -6,6 +6,9 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ### Added
 
+- **`/seekwide:explain`.** Explains a finding of the latest audit from the rule behind it: what was found and its evidence, why it matters, how much it counts, the official page the rule rests on and when it was read, and the fix, with where to make it in the user's platform as a suggestion. It offers to add the finding to the work plan.
+- **The guided flow keeps a work plan.** `/seekwide:start` reads the plan first and offers to go on with it; after presenting findings it asks which to put in the plan. `/seekwide:fix` says which plan items its re-audit measured as closed. The skills set an item's status only from the user's words and call it fixed only when an audit measured it closed. `references/guidance.md` adds rules for short messages, three findings at a time, progress lines during a crawl, picking findings with `order: "priority"` and offering quick wins.
+- **Eval cases `explain-from-rule` and `start-resumes-plan`.**
 - **A saved work plan: `plan_get` and `plan_update`.** The findings the user chooses to fix are kept in `.seekwide/plan.json` with the status the user gives each one (to do, in progress, done, skipped) and a note in their words. `plan_get` shows, next to that status, what the newest audit measured: still found, gone from a complete audit whose check ran, not verifiable, or not audited since. A finding is never called fixed because the user said so. A plan file that does not have the form Seekwide writes is refused, naming the field. No finding or score changes.
 - **`check_info`.** Returns a check's definition by id: what it looks at and why, severity, weight, impact, effort, confidence, the official page it rests on and when that page was last read, and the recommendation. The skills explain a finding from its rule instead of from memory.
 - **`findings_query` can order findings.** `order: "priority"` gives the report's order (severity, impact, effort, check, page); `order: "quick_wins"` keeps the findings of low effort and medium or high impact that are not information only. Impact and effort come from each check's definition.
@@ -13,6 +16,7 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ### Not verified before release
 
+- The skill-flow evals, the two new cases included, were not run for the guided-flow changes: they drive real Claude sessions and cost tokens.
 - The readers were built from one real download of each (a TikTok Overview of a year and an X content export of three months, from an interface in Turkish whose TikTok export had English headers); the tests use made-up files of the same form. X's export from an interface in English, and TikTok's from another language, were not seen, and are refused with a message.
 - Instagram's insights export was looked at too: it held only the number of stories and posts, so it is not read.
 

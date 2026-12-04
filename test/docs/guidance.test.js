@@ -64,3 +64,24 @@ test('the files and references a skill names exist in the plugin', () => {
     }
   }
 });
+
+test('every skill that can change the work plan or explain a check follows guidance.md, which says status is the user\'s word', () => {
+  const guidance = read('plugin/references/guidance.md');
+  assert.match(guidance, /Status is the user's word/);
+  assert.match(guidance, /Call an item fixed only when `measured` is `closed`/);
+  for (const skill of readdirSync(path.join(ROOT, 'plugin', 'skills'))) {
+    const text = read(`plugin/skills/${skill}/SKILL.md`);
+    const line = text.split('\n').find((l) => l.startsWith('allowed-tools:')) ?? '';
+    if (/__plan_update\b|__check_info\b/.test(line)) assert.match(text, /\$\{CLAUDE_PLUGIN_ROOT\}\/references\/guidance\.md/, skill);
+  }
+  for (const skill of ['start', 'explain', 'fix']) assert.match(read(`plugin/skills/${skill}/SKILL.md`), /plan_get/, skill);
+});
+
+test('the findings_query orders the guidance names exist', async () => {
+  const { FINDING_ORDERS } = await import('../../plugin/server/src/tools/runs.js');
+  const text = read('plugin/references/guidance.md');
+  for (const order of ['priority', 'quick_wins']) {
+    assert.ok(FINDING_ORDERS.includes(order));
+    assert.match(text, new RegExp(`order: "${order}"`));
+  }
+});

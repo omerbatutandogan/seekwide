@@ -30,6 +30,14 @@ The user says what these are; never save a guess. A skill that has `profile_set`
 - A module skill called with a URL does not interview the user: it asks only what its own steps say it needs (the ai skill's AI policy, the aso skill's apps). The interview belongs to `/seekwide:start` and `/seekwide:setup`.
 - With `guidance: brief`, ask only what the skill cannot run without, and give next steps in one line.
 
+## Writing messages
+
+- One point per message. Before a question, keep the text to what the user needs to answer it: a few sentences, not a report.
+- Lead with the answer or the state, then the detail. Use a table only for scores and counts; findings read better as short items.
+- Show three findings at a time and offer the next three, rather than listing everything. The report holds the full list.
+- While a crawl runs, give one line of progress from `crawl_status` (`pages_crawled` of the page budget) at most once a minute.
+- Use the user's words for their goals and pages, and plain words for the checks: "pages Google is told not to show" rather than a check id. Give the check id only when the user asks or a command needs it.
+
 ## Presenting findings by goal
 
 The skill's own order comes first: signs of a hack, then what blocks indexing, then what the skill says. Within the rest, put first what serves the user's goals, and say which goal decided the order. Modules and findings that serve each goal:
@@ -42,6 +50,8 @@ The skill's own order comes first: signs of a hack, then what blocks indexing, t
 | `ai_readiness` | ai (crawler access, training preferences, snippet controls, Organization markup), seo structured data |
 | `health_check` | security, links, seo indexing and redirects |
 | `migration` | seo redirects, canonicals, sitemaps and hreflang, links, and a comparison with the audit before the move (`--compare`) |
+
+To pick the findings, call `findings_query` with `order: "priority"` (severity, then impact, then effort, as in the report) and, after any sign of a hack or an indexing block, the goal's modules (`module`). `order: "quick_wins"` keeps the findings of low effort and medium or high impact: offer them as "quick wins" when the user wants to start somewhere easy. Impact and effort are fixed per check, not judged by you.
 
 The order is a presentation choice. Never drop a finding because it does not serve a goal, and never call one more severe than the check says.
 
@@ -56,6 +66,20 @@ When `platform` is set, add after the fix of each finding you present one senten
 - **Webflow**: the SEO and Open Graph settings of each page, 301 redirects in the site settings' publishing tab.
 - **Next.js** and **static HTML**: offer `/seekwide:fix` for metadata, internal-link and image-markup findings of an audit of the project folder.
 
+## The work plan
+
+The plan keeps, between sessions, the findings the user chose to fix (`plan_get`, `plan_update`, saved in `.seekwide/plan.json`).
+
+- **Read it first.** At the start of `/seekwide:start`, `/seekwide:fix` and `/seekwide:explain`, call `plan_get`. When it has items, say in one or two sentences where things stand: how many are to do, and what the newest audit measured.
+- **Add only what the user chose.** After presenting findings, ask which ones to put in the plan; add them with `plan_update` `add`, by the ids `findings_query` returned. Never add findings the user did not pick.
+- **Status is the user's word.** Set `in_progress`, `done` or `skipped` only when the user says so, with their words as the `note` when they give a reason. Never set `done` because you think a fix was made.
+- **Measured is the audit's word.** Call an item fixed only when `measured` is `closed`. When the user says done and the newest audit still finds it (`open`), say so and show the evidence with `findings_query`. When it is `closed` but still `todo`, ask whether to mark it done. `not_verified` comes with a reason; `not_rechecked` means no audit ran since: offer one.
+- **Keep it short.** Offer to remove done and skipped items when the plan is long; a plan holds 200 items.
+
+## Explaining a finding
+
+When the user asks what a finding means, why it matters or whether it is right, call `check_info` with its `check_id` and explain from that: what the check looks at, why, how much it counts (a weight of 0 never changes a score), and the official page it rests on (`doc_ref`) with the date it was last read (`last_verified`). Then show the finding's own evidence. When the rule has a legitimate exception (`confidence: likely`), say what it is. Your view on whether the finding applies to their case is a suggestion.
+
 ## Ending an answer: next steps
 
 End the answer of every audit with a **Next steps** heading and two or three offers drawn from this result, then ask which one the user wants. Do not start any of them before the answer. Choose from:
@@ -63,7 +87,9 @@ End the answer of every audit with a **Next steps** heading and two or three off
 - **Fix**: for a project in this folder, `/seekwide:fix`; for a live site, drafts you write now (titles, descriptions, alt text) for the pages the findings name.
 - **Data**: an import that would add to a finding of this audit, from `${CLAUDE_PLUGIN_ROOT}/references/imports.md`, such as Search Console data to rank the pages with title findings by impressions. Say that it is optional and needs no account connection.
 - **Another module** that serves the user's goals and was not run, with its command.
-- **Check again**: after changes ship, the same command with `--compare`.
+- **Plan**: put the findings the user picks into the work plan, or go on with the plan's open items.
+- **Explain**: `/seekwide:explain` for a finding the user did not understand or doubts.
+- **Check again**: after changes ship, the same command with `--compare`; the plan then shows which items closed.
 
 Offer only what fits this result: no import the user already made, no module that already ran.
 

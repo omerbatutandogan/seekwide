@@ -3,7 +3,7 @@ name: fix
 description: Fix metadata and internal-link problems that a Seekwide audit found in the web project in the current folder (Next.js App Router or plain HTML), then audit again to verify each fix. Covers a missing or duplicate title and meta description, a missing canonical, missing Open Graph tags, a missing sitemap, internal links that go through a redirect or lead to a broken page, images without width and height, a main image that is lazy-loaded, and alt text that is missing or a placeholder, written from the image file itself. Every change is shown as a diff and applied only after the user approves it; nothing is committed.
 when_to_use: Use after an audit of the project in this folder (repo mode), when the user asks to fix the findings, apply the fixes, or repair titles, descriptions, canonicals, Open Graph tags, the sitemap, internal links, image sizes, lazy loading or alt text in their code. Not for a site audited by URL only, and not for content or converting images.
 argument-hint: "[run-id] [--site https://www.example.com] [--check seo.title.duplicate] [--no-verify]"
-allowed-tools: mcp__plugin_seekwide_seekwide__fix_plan, mcp__plugin_seekwide_seekwide__project_detect, mcp__plugin_seekwide_seekwide__crawl_start, mcp__plugin_seekwide_seekwide__crawl_status, mcp__plugin_seekwide_seekwide__audit_run, mcp__plugin_seekwide_seekwide__findings_query, mcp__plugin_seekwide_seekwide__report_render, mcp__plugin_seekwide_seekwide__runs_list, mcp__plugin_seekwide_seekwide__profile_get
+allowed-tools: mcp__plugin_seekwide_seekwide__fix_plan, mcp__plugin_seekwide_seekwide__project_detect, mcp__plugin_seekwide_seekwide__crawl_start, mcp__plugin_seekwide_seekwide__crawl_status, mcp__plugin_seekwide_seekwide__audit_run, mcp__plugin_seekwide_seekwide__findings_query, mcp__plugin_seekwide_seekwide__report_render, mcp__plugin_seekwide_seekwide__runs_list, mcp__plugin_seekwide_seekwide__profile_get, mcp__plugin_seekwide_seekwide__plan_get
 ---
 
 # Fix what the audit found, then verify
@@ -43,6 +43,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/fix.md` before you start. It has the rule
 8. **Stop the server** if you started it.
 
 ## What to tell the user
+
+After the re-audit, call `plan_get`. When the project has a work plan, say which of its items the re-audit measured as closed and which are still open, as `${CLAUDE_PLUGIN_ROOT}/references/guidance.md` says. Do not change any item's status yourself: ask the user.
 
 - **What changed**: the files you edited or created, with the findings each change addressed. Say plainly that nothing was committed.
 - **What the re-audit found**, from `fix_verification`: how many fixes are closed, still open, replaced by another finding, or not verified, with the finding and file for each one that is not closed and its `detail`. Do not call a finding fixed unless its outcome is `closed`.
