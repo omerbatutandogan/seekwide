@@ -26,6 +26,7 @@ It costs tokens and is not part of CI. Run it after a change to a skill, a refer
 | `explain-from-rule` | first | `/seekwide:explain seo.title.duplicate` on the saved Next.js run: the finding and `check_info` are read, the answer explains it from the rule with its official source and its weight, and nothing is added to the work plan. |
 | `start-resumes-plan` | first | `/seekwide:start` with a work plan made after the saved run: the plan is read, the item the user marked done is not called fixed because no audit measured it, an audit is offered, and nothing is crawled or changed. |
 | `plan-one-step` | first | `/seekwide:plan links.internal.broken` with the same plan: the plan and the finding's evidence are read, the item the user marked done is not called fixed, the first step of the fix is given and Claude waits, and nothing is crawled or changed. |
+| `start-offers-migration-playbook` | first | `/seekwide:start` with a profile whose goal is a move: the migration playbook is offered, Claude asks whether the move has happened because the old site is audited first, and nothing is crawled. |
 
 The task numbers in each case's `description` refer to the brief the suite was written for: 1 asking first, 2 starting and stopping, 3 the fix flow, 4 suggestions, 5 blocked crawls, 6 security wording. The two `ai-` cases are the exit criteria of the ai module (0.2.0); `cro-suggestions-labelled` and `sxo-no-serp-claims` check the wording the cro and sxo skills promise.
 

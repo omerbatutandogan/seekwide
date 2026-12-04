@@ -53,6 +53,8 @@ The skill's own order comes first: signs of a hack, then what blocks indexing, t
 
 To pick the findings, call `findings_query` with `order: "priority"` (severity, then impact, then effort, as in the report) and, after any sign of a hack or an indexing block, the goal's modules (`module`). `order: "quick_wins"` keeps the findings of low effort and medium or high impact: offer them as "quick wins" when the user wants to start somewhere easy. Impact and effort are fixed per check, not judged by you.
 
+For `migration`, `local_customers`, `sales_leads` and `ai_readiness`, `${CLAUDE_PLUGIN_ROOT}/references/playbooks.md` gives an order of work: what to audit, before and after what, which findings first, what data helps and what Seekwide does not measure for that goal. Offer it once the user chose the goal; for a move or a redesign, offer it before the change, because the audit of the old site must run while it is still up.
+
 The order is a presentation choice. Never drop a finding because it does not serve a goal, and never call one more severe than the check says.
 
 ## Saying where a fix is made

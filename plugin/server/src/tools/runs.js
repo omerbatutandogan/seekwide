@@ -7,6 +7,8 @@
 import { LIMITS, MODULES, SEVERITIES } from '../config.js';
 import { ToolError } from '../mcp/stdio.js';
 import { clip } from '../util/strings.js';
+import { comparePages } from '../store/compare-pages.js';
+import { crawlOfRun } from './search-data.js';
 import { PROJECT_DIR_SCHEMA, UNTRUSTED_NOTE, findingForModel, loadBaseRun, resolveProjectDir, runRefSchema, withStoreErrors } from './common.js';
 
 /** How findings_query can order its result. */
@@ -129,14 +131,16 @@ export function runTools(deps) {
       title: 'Compare two runs',
       description:
         'Compare two saved runs: findings resolved and added, score changes, and notes on anything that makes the ' +
-        'comparison unreliable. Lists are clipped to limit.',
+        'comparison unreliable. Lists are clipped to limit. With pages: true, also compares the pages of the two crawls by path ' +
+        '(for a redesign or a move to a new address): kept, redirected, failing, not reached by the newer crawl, and new.',
       inputSchema: {
         type: 'object',
         properties: {
           run_id: runRefSchema('The newer run: run id or "last" (default).'),
           base_run_id: runRefSchema('The older run: run id, or "previous" (default) for the newest run older than run_id.'),
           project_dir: PROJECT_DIR_SCHEMA,
-          limit: { type: 'integer', minimum: 1, maximum: 200, default: 20, description: 'Maximum findings listed in resolved and in added.' },
+          limit: { type: 'integer', minimum: 1, maximum: 200, default: 20, description: 'Maximum findings listed in resolved and in added, and pages in each list of pages.' },
+          pages: { type: 'boolean', description: 'Also compare the pages of the two crawls by path. Needs both crawls still stored (the 20 newest are kept). Defaults to false.' },
         },
         additionalProperties: false,
       },
@@ -149,6 +153,26 @@ export function runTools(deps) {
         }
         const comparison = deps.compareRuns(base, current);
         const limit = args.limit ?? 20;
+        let pages;
+        if (args.pages === true) {
+          const [baseCrawl, currentCrawl] = await Promise.all([crawlOfRun(deps, base), crawlOfRun(deps, current)]);
+          const gone = [[base, baseCrawl], [current, currentCrawl]].filter(([, crawl]) => crawl === null).map(([run]) => /** @type {import('../types.js').Run} */ (run).run_id);
+          if (gone.length > 0) {
+            pages = { compared: false, reason: `The crawl behind run ${gone.join(' and run ')} is no longer stored (the 20 newest crawls are kept), so the pages cannot be compared. Audit again to compare the next run with this one.` };
+          } else {
+            const result = comparePages(/** @type {import('../types.js').CrawlResult} */ (baseCrawl), /** @type {import('../types.js').CrawlResult} */ (currentCrawl), { base: base.run_id, current: current.run_id });
+            pages = {
+              compared: true,
+              base_pages: result.base_pages, current_pages: result.current_pages, kept: result.kept,
+              redirected_total: result.redirected.length, failing_total: result.failing.length, not_reached_total: result.not_reached.length, added_total: result.added.length,
+              redirected: result.redirected.slice(0, limit).map((entry) => ({ path: clip(entry.path, LIMITS.maxStringLength), to: clip(entry.to, LIMITS.maxStringLength) })),
+              failing: result.failing.slice(0, limit).map((entry) => ({ path: clip(entry.path, LIMITS.maxStringLength), status: entry.status })),
+              not_reached: result.not_reached.slice(0, limit).map((path) => clip(path, LIMITS.maxStringLength)),
+              added: result.added.slice(0, limit).map((path) => clip(path, LIMITS.maxStringLength)),
+              notes: result.notes,
+            };
+          }
+        }
         return {
           base_run_id: comparison.base_run_id,
           run_id: comparison.run_id,
@@ -159,6 +183,7 @@ export function runTools(deps) {
           notes: comparison.notes,
           resolved: comparison.resolved.slice(0, limit).map(compactFinding),
           added: comparison.added.slice(0, limit).map(compactFinding),
+          ...(pages === undefined ? {} : { pages }),
           _note: UNTRUSTED_NOTE,
         };
       },

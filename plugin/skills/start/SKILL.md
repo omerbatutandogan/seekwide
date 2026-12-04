@@ -3,7 +3,7 @@ name: start
 description: Guided start with Seekwide. Asks what the site is for and what the user wants from it (goals, platform, whose site it is, data they have), proposes an audit plan and runs it after a yes, then walks through the findings like a consultant, ordered by the user's goals, with where to make each fix in their platform, and offers the next steps.
 when_to_use: Use when the user is new to Seekwide, asks where to start, asks for help or advice with their site's SEO without naming a check, wants to be guided step by step, or runs the command without knowing which audit they need. Use basic, all or a module skill directly when the user names one.
 argument-hint: "[url]"
-allowed-tools: mcp__plugin_seekwide_seekwide__profile_get, mcp__plugin_seekwide_seekwide__profile_set, mcp__plugin_seekwide_seekwide__runs_list, mcp__plugin_seekwide_seekwide__search_data_import, mcp__plugin_seekwide_seekwide__crawl_start, mcp__plugin_seekwide_seekwide__crawl_status, mcp__plugin_seekwide_seekwide__audit_run, mcp__plugin_seekwide_seekwide__findings_query, mcp__plugin_seekwide_seekwide__page_get, mcp__plugin_seekwide_seekwide__report_render, mcp__plugin_seekwide_seekwide__plan_get, mcp__plugin_seekwide_seekwide__plan_update, mcp__plugin_seekwide_seekwide__check_info
+allowed-tools: mcp__plugin_seekwide_seekwide__profile_get, mcp__plugin_seekwide_seekwide__profile_set, mcp__plugin_seekwide_seekwide__runs_list, mcp__plugin_seekwide_seekwide__search_data_import, mcp__plugin_seekwide_seekwide__crawl_start, mcp__plugin_seekwide_seekwide__crawl_status, mcp__plugin_seekwide_seekwide__audit_run, mcp__plugin_seekwide_seekwide__findings_query, mcp__plugin_seekwide_seekwide__page_get, mcp__plugin_seekwide_seekwide__report_render, mcp__plugin_seekwide_seekwide__plan_get, mcp__plugin_seekwide_seekwide__plan_update, mcp__plugin_seekwide_seekwide__check_info, mcp__plugin_seekwide_seekwide__runs_compare
 ---
 
 # Guided start
@@ -41,7 +41,7 @@ Answer in the user's language. Keep each message short: the user should always k
    - the site's server access logs (for AI crawlers);
    - a Google API key (Core Web Vitals; set in the plugin's options, never pasted in the chat).
    For each one they have and want to use, read its section of `${CLAUDE_PLUGIN_ROOT}/references/imports.md` and follow it. The audit can run first and the imports come after; most imports are matched against the latest audit, so offer that order when they have no file ready.
-4. **Propose a plan, and wait for a yes.** From the goals, pick one:
+4. **Propose a plan, and wait for a yes.** When a goal has a playbook in `${CLAUDE_PLUGIN_ROOT}/references/playbooks.md` (a move or redesign, customers nearby, an online store, AI readiness), read it and offer its order of work; for a move or redesign, ask whether the change has happened yet, since the old site must be audited first. Otherwise, from the goals, pick one:
    - **Quick look** (`seo` and `links`, 25 pages, about half a minute of crawling): when they want a first impression.
    - **Focused** (the modules guidance.md lists for their goals, 100 pages, under two minutes): the usual choice.
    - **Full** (every module, 200 pages, a little over three minutes): for a client report or a full health check.
