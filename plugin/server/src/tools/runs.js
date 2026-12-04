@@ -9,6 +9,24 @@ import { ToolError } from '../mcp/stdio.js';
 import { clip } from '../util/strings.js';
 import { PROJECT_DIR_SCHEMA, UNTRUSTED_NOTE, findingForModel, loadBaseRun, resolveProjectDir, runRefSchema, withStoreErrors } from './common.js';
 
+/** How findings_query can order its result. */
+export const FINDING_ORDERS = Object.freeze(['stored', 'priority', 'quick_wins']);
+
+/**
+ * Severity, then impact (high first), then effort (low first), then check id and URL: the report's order.
+ * @param {Finding} a @param {Finding} b
+ */
+export function byPriority(a, b) {
+  return SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || b.impact - a.impact || a.effort - b.effort
+    || (a.check_id < b.check_id ? -1 : a.check_id > b.check_id ? 1 : 0) || ((a.url ?? '') < (b.url ?? '') ? -1 : (a.url ?? '') > (b.url ?? '') ? 1 : 0);
+}
+
+/**
+ * Low effort, medium or high impact, and not information only.
+ * @param {Finding} finding
+ */
+export const isQuickWin = (finding) => finding.effort === 1 && finding.impact >= 2 && finding.severity !== 'info';
+
 const RUNS_LIST_MAX = 50;
 
 /** @param {Finding} finding */
@@ -52,6 +70,13 @@ export function runTools(deps) {
           severity: { type: 'string', enum: [...SEVERITIES] },
           check_id: { type: 'string', maxLength: 200, description: 'Exact check id, for example seo.title.missing.' },
           url_contains: { type: 'string', maxLength: 2048, description: 'Case-insensitive text the finding URL must contain.' },
+          order: {
+            type: 'string',
+            enum: [...FINDING_ORDERS],
+            description: 'stored (default): the order of the run. priority: severity, then impact (high first), then effort (low first), then check id and URL, ' +
+              'the order of the report. quick_wins: only findings of low effort and medium or high impact that are not info, in priority order. ' +
+              'Impact and effort are fixed per check; the order never changes a finding or a score.',
+          },
           limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
           offset: { type: 'integer', minimum: 0, default: 0 },
         },
@@ -61,13 +86,15 @@ export function runTools(deps) {
         const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
         const run = await load(projectDir, args.run_id ?? 'last');
         const needle = typeof args.url_contains === 'string' ? args.url_contains.toLowerCase() : null;
-        const matches = run.findings.filter(
+        const filtered = run.findings.filter(
           (finding) =>
+            (args.order !== 'quick_wins' || isQuickWin(finding)) &&
             (args.module === undefined || finding.module === args.module) &&
             (args.severity === undefined || finding.severity === args.severity) &&
             (args.check_id === undefined || finding.check_id === args.check_id) &&
             (needle === null || (finding.url !== null && finding.url.toLowerCase().includes(needle))),
         );
+        const matches = args.order === undefined || args.order === 'stored' ? filtered : [...filtered].sort(byPriority);
         const limit = args.limit ?? 50;
         const offset = args.offset ?? 0;
         // Evidence can quote page text at length, and a saved run can carry anything; results carry a clipped copy.

@@ -2,6 +2,13 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Added
+
+- **A saved work plan: `plan_get` and `plan_update`.** The findings the user chooses to fix are kept in `.seekwide/plan.json` with the status the user gives each one (to do, in progress, done, skipped) and a note in their words. `plan_get` shows, next to that status, what the newest audit measured: still found, gone from a complete audit whose check ran, not verifiable, or not audited since. A finding is never called fixed because the user said so. A plan file that does not have the form Seekwide writes is refused, naming the field. No finding or score changes.
+- **`findings_query` can order findings.** `order: "priority"` gives the report's order (severity, impact, effort, check, page); `order: "quick_wins"` keeps the findings of low effort and medium or high impact that are not information only. Impact and effort come from each check's definition.
+
 ## 0.13.0 (2026-12-04)
 
 A guided start (`/seekwide:start`) and consultant-style next steps in the skills, an opt-in table of search terms from social platforms besides YouTube, and one fix from a second review of real sites. Rule set 0.2.7: `links.internal.redirect` reports differently. No check is added or removed, so the audit still has 155 checks, 107 of them scored.

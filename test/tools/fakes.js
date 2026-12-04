@@ -7,6 +7,7 @@ import { attachSources, loadProjectSources } from '../../plugin/server/src/repo/
 import { loadAiImport, loadLinkImport, loadLogImport, loadSearchImport, saveAiImport, saveLinkImport, saveLogImport, saveSearchImport, saveReviewImport, loadReviewImport, saveYoutubeImport, loadYoutubeImport, saveSocialImport, loadSocialImport } from '../../plugin/server/src/store/imports.js';
 import { assertRunId, projectPaths } from '../../plugin/server/src/store/project.js';
 import { InputError } from '../../plugin/server/src/util/errors.js';
+import { planProblem } from '../../plugin/server/src/store/plan.js';
 import { makeCrawl, makeLink, makePage, makeVitals } from '../helpers/factories.js';
 
 // Built with path.resolve, so that it is the absolute path the tools return on Windows too (D:\projects\site).
@@ -103,7 +104,7 @@ function codedError(message, code) {
 
 /**
  * Fake dependencies with call logs. `jobs` and `results` seed the crawl manager.
- * @param {{jobs?: CrawlJob[], results?: CrawlResult[], runs?: Run[], profile?: object|null, env?: NodeJS.ProcessEnv,
+ * @param {{jobs?: CrawlJob[], results?: CrawlResult[], runs?: Run[], profile?: object|null, plan?: object|null, env?: NodeJS.ProcessEnv,
  *          projectDir?: string, outbound?: (url: string) => 'ok'|'broken'|'unverifiable',
  *          vitals?: VitalsData|Error, ads?: {ads: null, reason: string}|Error, imageFile?: (url: string) => ImageFileResult, llmsTxt?: (origin: string) => import('../../plugin/server/src/types.js').LlmsTxtResult}} [seed]  `vitals`: what the measurement returns,
  *   or the error it throws. `imageFile`: what the check of an image file finds; by default a small WebP that Google may fetch.
@@ -118,6 +119,8 @@ export function makeDeps(seed = {}) {
   /** @type {Run[]} */
   const runs = [...(seed.runs ?? [])];
   let profile = seed.profile ?? null;
+  /** @type {any} */
+  let plan = seed.plan ?? null;
   /** Core Web Vitals kept with a crawl, by crawl id and page count. @type {Map<string, {vitals: VitalsData, measured_at: string}>} */
   const storedVitals = new Map();
 
@@ -219,6 +222,20 @@ export function makeDeps(seed = {}) {
       if (!input.site_url) throw codedError('Invalid profile: site_url is required.', 'INVALID_PROFILE');
       profile = { schema_version: 1, ...input, updated_at: now.toISOString() };
       return profile;
+    },
+    /** @param {string} dir */
+    async readPlan(dir) {
+      record('readPlan', [dir]);
+      return plan;
+    },
+    /** @param {string} dir @param {any[]} items @param {Date} now */
+    async writePlan(dir, items, now) {
+      record('writePlan', [dir, items, now]);
+      const next = { schema_version: 1, items, updated_at: now.toISOString() };
+      const problem = planProblem(next);
+      if (problem !== null) throw codedError(`The work plan was not saved: ${problem}.`, 'PLAN_INVALID');
+      plan = next;
+      return plan;
     },
     /** @param {Run} base @param {Run} current */
     compareRuns(base, current) {

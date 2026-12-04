@@ -406,6 +406,7 @@ Run audits from the folder that belongs to the site. An agency keeps one folder 
 .seekwide/
   .gitignore              keeps audit data out of git
   profile.json            from /seekwide:setup
+  plan.json               the work plan: findings you chose to fix and their status
   runs/index.json         audit history
   runs/<run-id>/findings.json
   runs/<run-id>/report.md

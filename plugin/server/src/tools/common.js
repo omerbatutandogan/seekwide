@@ -77,6 +77,8 @@ const STORE_ERROR_ADVICE = {
   RUN_EXISTS: 'Call audit_run again; it picks a new run id.',
   RUN_CORRUPT: 'Call runs_list to pick another run.',
   INVALID_PROFILE: 'Fix these fields and call profile_set again.',
+  PLAN_CORRUPT: 'Tell the user. plan_update with clear: true replaces the file with an empty plan, after the user agrees.',
+  PLAN_INVALID: 'Nothing was saved. Tell the user; this is a bug in the plugin.',
   UNSAFE_STORE: 'Tell the user; do not remove anything yourself.',
   STORE_FILE_TOO_LARGE: 'Tell the user. For a run, audit the site again: this version saves only runs it can read back.',
   RUN_TOO_LARGE: 'Nothing was saved. Audit fewer modules, or crawl fewer pages (crawl_start max_pages) and audit that crawl.',

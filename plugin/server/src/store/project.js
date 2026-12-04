@@ -17,6 +17,7 @@ const RESERVED_RUN_IDS = new Set(['index.json', 'last', 'previous']);
  * @property {string} root         `<projectDir>/.seekwide`
  * @property {string} gitignore
  * @property {string} profile
+ * @property {string} plan         `plan.json`, the work plan (store/plan.js)
  * @property {string} runsDir
  * @property {string} index        `runs/index.json`
  * @property {(runId: string) => string} runDir
@@ -89,6 +90,7 @@ export function projectPaths(projectDir) {
     root,
     gitignore: path.join(root, '.gitignore'),
     profile: path.join(root, 'profile.json'),
+    plan: path.join(root, 'plan.json'),
     runsDir,
     index: path.join(runsDir, 'index.json'),
     runDir,

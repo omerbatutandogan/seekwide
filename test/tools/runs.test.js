@@ -47,6 +47,26 @@ const FINDINGS = [
 const tool = (fake, name) => toolNamed(createTools(fake.deps), name);
 
 describe('findings_query', () => {
+  it('orders by priority, or keeps only the quick wins, without changing what a finding says', async () => {
+    const findings = [
+      makeFinding('low', { severity: 'low', impact: 2, effort: 1 }),
+      makeFinding('hard', { severity: 'high', impact: 3, effort: 3 }),
+      makeFinding('easy', { severity: 'high', impact: 3, effort: 1, url: 'https://example.test/b' }),
+      makeFinding('easy2', { severity: 'high', impact: 3, effort: 1, url: 'https://example.test/a' }),
+      makeFinding('small', { severity: 'medium', impact: 1, effort: 1 }),
+      makeFinding('info', { severity: 'info', impact: 2, effort: 1, weight: 0 }),
+      makeFinding('crit', { severity: 'critical', impact: 2, effort: 2 }),
+    ];
+    const fake = makeDeps({ runs: [makeRun('r1', findings)] });
+    const ids = async (/** @type {object} */ args) => (await tool(fake, 'findings_query').handler(args)).findings.map((/** @type {Finding} */ f) => f.id);
+    assert.deepEqual(await ids({}), findings.map((f) => f.id));
+    assert.deepEqual(await ids({ order: 'stored' }), findings.map((f) => f.id));
+    assert.deepEqual(await ids({ order: 'priority' }), ['crit', 'easy2', 'easy', 'hard', 'small', 'low', 'info']);
+    assert.deepEqual(await ids({ order: 'quick_wins' }), ['easy2', 'easy', 'low']);
+    assert.deepEqual(await ids({ order: 'quick_wins', severity: 'low' }), ['low']);
+    assert.equal((await tool(fake, 'findings_query').handler({ order: 'quick_wins' })).total, 3);
+  });
+
   it('returns the last run with defaults and the untrusted-text note', async () => {
     const fake = makeDeps({ runs: [makeRun('r1', []), makeRun('r2', FINDINGS)] });
     const result = await tool(fake, 'findings_query').handler({});
