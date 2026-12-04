@@ -11,6 +11,10 @@ Six checks of Product markup, for Google's product snippets and merchant listing
 - **Product and offer markup (`seo.product.*`).** The JSON-LD of each page is read for Products: at the top level, in `@graph`, as a page's `mainEntity`, and the variants in a ProductGroup's `hasVariant`, which take the group's brand, description, rating and review as Google's variants page describes. `required_missing` (medium) fails a Product without a `name` or without one of `offers`, `review` and `aggregateRating`; `price_missing` (medium) an offer without `price` or `priceSpecification.price` (`lowPrice` for an AggregateOffer); `price_format` (low) a price written with a currency symbol, a comma or a separator; `currency_missing` (low) a priced offer without a three-letter `priceCurrency`; `rating_incomplete` (low) an `aggregateRating` without `ratingValue` or a count. `merchant_fields_missing` (information) names what merchant listings use and a Product lacks: an image, a price above zero, availability, a description, a brand name and an identifier; it is information because only pages where a shopper can buy are eligible, which the markup does not say. Rules from Google's product snippet, merchant listing, product variant and review snippet pages and schema.org's `price`, read on 2026-12-04. A crawl made before rule set 0.2.8 skips these checks; crawl again.
 - The online store playbook (`references/playbooks.md`) now lists the product checks.
 
+### Fixed
+
+- **The scaffolds of the eval cases `start-resumes-plan` and `plan-one-step` failed.** They committed `.seekwide/plan.json`, but `.seekwide/` is ignored by git in the eval workspace, so `git commit` found nothing to commit and the scaffold stopped. The plan is now copied without a commit. With that, the four guided-flow cases of 0.14.0 ran for the first time and all passed (`evals/README.md`, "Last run").
+
 ### Not verified before release
 
 - Microdata and RDFa product markup is not read, nor a variant that names its group only through `isVariantOf`; a site that uses them has no units.
