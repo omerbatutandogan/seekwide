@@ -41,6 +41,20 @@ test(`${MISSING} leaves out images that are named otherwise, captioned, hidden f
   assert.equal(findingsFor(unexcused, MISSING)[0].evidence.observed.without_alt, 2, 'another role, and a logo in the header, still need alt');
 });
 
+test(`${LAZY} passes a lazy copy of a main image that the page also loads eagerly`, () => {
+  // A store theme repeats the product image, still marked fetchpriority="high", lazily in its zoom dialog.
+  const hero = { src: '/hero.jpg', url: `${SITE}/hero.jpg`, fetchpriority: 'high' };
+  const result = audit([
+    mediaPage('/', { images: [mediaImage({ ...hero, line: 3 }), mediaImage({ ...hero, loading: 'lazy', line: 90 })] }),
+    mediaPage('/hidden-copy', { images: [mediaImage({ ...hero, hidden: true }), mediaImage({ ...hero, loading: 'lazy', line: 7 })] }),
+    mediaPage('/other-file', { images: [mediaImage({ src: '/other.jpg', url: `${SITE}/other.jpg` }), mediaImage({ ...hero, loading: 'lazy', line: 8 })] }),
+  ]);
+  const stat = statFor(result, LAZY);
+  assert.deepEqual([stat.applicable, stat.failed], [3, 2]);
+  assert.deepEqual(findingsFor(result, LAZY).map((finding) => [finding.url, finding.line]), [[`${SITE}/hidden-copy`, 7], [`${SITE}/other-file`, 8]],
+    'a hidden eager copy or an eager image of another file does not load this one');
+});
+
 test('records made before the media module are not units of its checks', () => {
   const old = makePage({ images: [mediaImage({ alt: null })] });
   delete old.videos;
