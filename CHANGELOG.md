@@ -2,6 +2,14 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+Rule set 0.2.8.
+
+### Fixed
+
+- **`media.image.lazy_priority` no longer reports a lazy copy of a main image that the page also loads eagerly.** A store theme repeated the product image, still marked `fetchpriority="high"`, with `loading="lazy"` inside its zoom dialog, while the visible copy of the same file loaded eagerly. The browser already fetches that file for the eager copy, so the lazy one delays nothing. A lazy main image is now reported only when no other rendered image of the page has the same URL and loads eagerly. `/seekwide:fix` finds the failing images by the same rule.
+
 ## 0.14.0 (2026-12-04)
 
 A work plan that keeps the findings the user chose to fix between sessions, step-by-step help to fix them on a live site, a progress table across audits, playbooks for four goals, and reach imports from TikTok and X. Rule set 0.2.7, unchanged: no check is added, removed or changed, so the audit still has 155 checks, 107 of them scored, and no finding or score changes.

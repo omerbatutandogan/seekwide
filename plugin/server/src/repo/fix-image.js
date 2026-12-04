@@ -11,7 +11,7 @@
 
 import { hasWrittenAlt, lacksAlt, placeholderReason } from '../checks/media/alt.js';
 import { isExposed, isRendered } from '../checks/media/helpers.js';
-import { contentImage, markedMain, reservesSpace } from '../checks/media/layout.js';
+import { contentImage, lazyMain, markedMain, reservesSpace } from '../checks/media/layout.js';
 import { clip } from '../util/strings.js';
 import { CURRENT_CLIP, resolvePageFile } from './fix-common.js';
 import { imageHow } from './fix-texts.js';
@@ -23,13 +23,13 @@ export const MAX_IMAGES = 20;
 /**
  * Which images of a page each image fix is about: the check's units and its
  * failing ones, by the check's own rules.
- * @type {Readonly<Record<string, {units: (page: PageRecord) => ImageRecord[], fails: (image: ImageRecord) => boolean}>>}
+ * @type {Readonly<Record<string, {units: (page: PageRecord) => ImageRecord[], fails: (image: ImageRecord, page: PageRecord) => boolean}>>}
  */
 export const IMAGE_UNITS = Object.freeze({
   'media.image.dimensions_missing': { units: (page) => page.images.filter(contentImage), fails: (image) => !reservesSpace(image) },
   'media.image.lazy_priority': {
     units: (page) => page.images.filter((image) => isRendered(image) && markedMain(image)),
-    fails: (image) => image.loading?.trim().toLowerCase() === 'lazy',
+    fails: lazyMain,
   },
   'media.image.alt_missing': { units: (page) => page.images.filter(isExposed), fails: lacksAlt },
   'media.image.alt_placeholder': { units: (page) => page.images.filter(hasWrittenAlt), fails: (image) => placeholderReason(image) !== null },
@@ -88,7 +88,7 @@ export function planImage(ctx, finding, fix) {
   }
   const page = pages.get(/** @type {string} */ (finding.url));
   const rule = IMAGE_UNITS[finding.check_id];
-  const failing = page ? rule.units(page).filter(rule.fails) : [];
+  const failing = page ? rule.units(page).filter((image) => rule.fails(image, page)) : [];
   if (failing.length === 0) {
     return refuse(finding, 'The stored crawl has no image on this page that matches the finding. Audit again, then plan the fixes from the new run.');
   }
