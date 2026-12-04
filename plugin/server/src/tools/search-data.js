@@ -18,6 +18,8 @@ import { YOUTUBE_SOURCES, youtubeTables } from '../imports/youtube-data.js';
 import { YOUTUBE_IMPORT_SCHEMA_VERSION } from '../imports/youtube-record.js';
 import { PLATFORM_NAMES, SOCIAL_SOURCES, socialTables } from '../imports/social-data.js';
 import { SOCIAL_IMPORT_SCHEMA_VERSION } from '../imports/social-record.js';
+import { REACH_PLATFORM, REACH_SOURCES, tiktokTables, xTables } from '../imports/reach-data.js';
+import { REACH_IMPORT_SCHEMA_VERSION } from '../imports/reach-record.js';
 import { ImportError } from '../imports/errors.js';
 import { matchPages, trafficOf } from '../imports/match.js';
 import { IMPORT_SOURCES, importExport, readTables } from '../imports/parse.js';
@@ -47,6 +49,8 @@ const LISTED = 10;
 /** @import { YoutubeSource } from '../imports/youtube-data.js' */
 /** @import { SocialImport } from '../imports/social-record.js' */
 /** @import { SocialPlatform, SocialSource } from '../imports/social-data.js' */
+/** @import { ReachImport } from '../imports/reach-record.js' */
+/** @import { ReachSource } from '../imports/reach-data.js' */
 
 /**
  * Import a table of Search Console's Links report: read, store, and say how its pages fared in the latest audit.
@@ -229,6 +233,69 @@ async function importSocialTerms(deps, projectDir, source, period, input) {
       const rows = record.rows.filter((row) => row.platform === platform);
       return { platform, terms: rows.length, top: rows.slice(0, LISTED).map((row) => ({ term: row.term, views: row.views, share: row.share })) };
     }),
+    counts: record.counts,
+    notes,
+    _note: IMPORT_NOTE,
+  };
+}
+
+/**
+ * Import an analytics export of a social platform (reach, not search): read, store, and say what it holds.
+ * @param {ToolDeps} deps
+ * @param {string} projectDir
+ * @param {ReachSource} source
+ * @param {{start: string, end: string}|undefined} period
+ * @param {unknown} input
+ */
+async function importReach(deps, projectDir, source, period, input) {
+  /** @type {ReachImport} */
+  let record;
+  try {
+    const file = await readImportFile(projectDir, /** @type {string} */ (input));
+    const { format, tables } = await readTables(file.bytes);
+    const base = {
+      schema_version: /** @type {1} */ (REACH_IMPORT_SCHEMA_VERSION),
+      imported_at: deps.now().toISOString(),
+      file: { path: clip(collapseWhitespace(file.relative), 300), format, bytes: file.bytes.length, sha256: createHash('sha256').update(file.bytes).digest('hex') },
+    };
+    if (source === 'tiktok_overview') {
+      record = { ...base, source, ...tiktokTables(tables, file.relative, period) };
+    } else {
+      if (period !== undefined) throw new ImportError('UNSUPPORTED', 'X\'s export states its dates in each post and in its file name. Leave period_start and period_end out.');
+      record = { ...base, source, ...xTables(tables, file.relative) };
+    }
+  } catch (error) {
+    if (!(error instanceof ImportError)) throw error;
+    throw new ToolError(error.message);
+  }
+  /** @type {string[]} */
+  const notes = [];
+  let previous = null;
+  try {
+    previous = await deps.loadReachImport(projectDir, source);
+  } catch (error) {
+    const code = /** @type {{code?: unknown}} */ (error)?.code;
+    if (code !== 'IMPORT_CORRUPT' && code !== 'STORE_FILE_TOO_LARGE') await withStoreErrors(() => Promise.reject(error));
+    notes.push('The earlier import from this source could not be read, so it was replaced without being compared.');
+  }
+  const saved = await withStoreErrors(() => deps.saveReachImport(projectDir, record));
+  notes.push('This is reach on the platform (views, visits, clicks), not search: the file holds no search terms. It changes no finding or score.');
+  if (record.source === 'tiktok_overview') {
+    if (record.counts.negative_values > 0) notes.push(`TikTok wrote ${record.counts.negative_values} negative daily count${record.counts.negative_values === 1 ? '' : 's'} (a correction, such as removed comments); they are kept as written.`);
+  } else {
+    if (record.counts.skipped_rows > 0) notes.push(`${record.counts.skipped_rows} row${record.counts.skipped_rows === 1 ? ' has' : 's have'} no date Seekwide can read and ${record.counts.skipped_rows === 1 ? 'was' : 'were'} left out.`);
+    notes.push('The text of the posts is not stored. URL clicks are clicks on links in the posts, to any address, not only to the site.');
+  }
+  const chosen = (await withStoreErrors(() => deps.readProfile(projectDir)))?.social_platforms ?? null;
+  if (chosen !== null && !chosen.includes(REACH_PLATFORM[source])) notes.push(`The project profile does not list ${PLATFORM_NAMES[REACH_PLATFORM[source]]} among its social platforms.`);
+  return {
+    source,
+    saved_to: saved.relative,
+    replaced: previous === null ? null : { imported_at: previous.imported_at, period: previous.period },
+    file: { path: record.file.path, format: record.file.format, bytes: record.file.bytes },
+    period: record.period,
+    totals: record.totals,
+    ...(record.source === 'tiktok_overview' ? { days: record.days.length } : { top_posts: record.top.slice(0, LISTED) }),
     counts: record.counts,
     notes,
     _note: IMPORT_NOTE,
@@ -450,16 +517,17 @@ export function searchDataTools(deps) {
         'source google_play_reviews); or an export of YouTube Studio\'s Advanced mode ("Export current view", the zip): the Traffic source tab ' +
         '(youtube_traffic_sources) or its YouTube search terms (youtube_search_terms); or a table of search terms on social platforms the user filled in from ' +
         'what TikTok, Instagram, Facebook, Pinterest and others show in their analytics (CSV or Excel, header "Platform,Search term,Views,Share (%)"; ' +
-        'source social_search_terms). The file must be inside the project folder. It is stored in ' +
+        'source social_search_terms); or an analytics export of reach on a social platform, not search: TikTok Studio\'s Overview download ' +
+        '(the zip; tiktok_overview) or X\'s content export (CSV; x_post_analytics). The file must be inside the project folder. It is stored in ' +
         '.seekwide/imports/ (replacing the previous import from the same source) and used by report_render. The result says how its pages match the latest audit. ' +
         'Nothing is sent anywhere.',
       inputSchema: {
         type: 'object',
         properties: {
           path: { type: 'string', maxLength: 4096, description: 'The export file, absolute or relative to project_dir. It must be inside the project folder.' },
-          source: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES, ...SOCIAL_SOURCES], description: 'Where the user exported the file from, and which report.' },
+          source: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES, ...SOCIAL_SOURCES, ...REACH_SOURCES], description: 'Where the user exported the file from, and which report.' },
           project_dir: PROJECT_DIR_SCHEMA,
-          period_start: { ...DATE_SCHEMA, description: 'YYYY-MM-DD: the first day the export covers, as chosen in the report. Only for a file without a table of dates (Bing\'s Pages tables, social search terms).' },
+          period_start: { ...DATE_SCHEMA, description: 'YYYY-MM-DD: the first day the export covers, as chosen in the report. Only for a file without a table of dates (Bing\'s Pages tables, social search terms), or for a TikTok download renamed from Overview_<first day>_....' },
           period_end: { ...DATE_SCHEMA, description: 'YYYY-MM-DD: the last day the export covers. Only together with period_start.' },
           run_id: runRefSchema('The audit to match the pages with: a run id, or "last" (the default). Without saved runs nothing is matched.'),
         },
@@ -473,6 +541,7 @@ export function searchDataTools(deps) {
           if (period !== undefined) throw new ToolError('A YouTube Studio export states its days. Leave period_start and period_end out.');
           return importYoutubeReport(deps, projectDir, /** @type {YoutubeSource} */ (args.source), args.path);
         }
+        if (REACH_SOURCES.includes(/** @type {ReachSource} */ (args.source))) return importReach(deps, projectDir, /** @type {ReachSource} */ (args.source), period, args.path);
         if (SOCIAL_SOURCES.includes(/** @type {SocialSource} */ (args.source))) return importSocialTerms(deps, projectDir, /** @type {SocialSource} */ (args.source), period, args.path);
         if (REVIEW_SOURCES.includes(/** @type {ReviewSource} */ (args.source))) {
           if (period !== undefined) throw new ToolError('The reviews report states its months. Leave period_start and period_end out.');

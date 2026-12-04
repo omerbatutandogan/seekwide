@@ -30,14 +30,14 @@ Arguments: `$ARGUMENTS` (optionally the site URL)
    - **Goals**: what they want from the site now, one or more of `organic_traffic` (more visitors from search), `sales_leads` (more sales or enquiries), `local_customers` (customers nearby), `ai_readiness` (readiness for AI search and assistants), `health_check` (find what is broken) and `migration` (a redesign or a move to a new address).
    - **Platform**: what the site is built with: `wordpress`, `shopify`, `wix`, `squarespace`, `webflow`, `nextjs`, `static_html` or `other`. Ask; do not guess it. When the user does not know, an audit's `platform_signs` can suggest one for them to confirm.
    - **Guidance**: whether the skills should guide them step by step and offer next steps (`guided`, the default) or ask only what they cannot do without (`brief`).
-   - **Social platforms** (opt-in; ask only when the user mentions social media or wants social search): the platforms besides YouTube whose search terms they want in the reports, from `tiktok`, `instagram`, `facebook`, `pinterest`, `threads`, `x`, `linkedin`, `reddit` and `snapchat`. Saved as `social_platforms`; absent or empty means off. The import is `social_search_terms` in imports.md.
+   - **Social platforms** (opt-in; ask only when the user mentions social media or wants social search): the platforms besides YouTube whose search terms they want in the reports, from `tiktok`, `instagram`, `facebook`, `pinterest`, `threads`, `x`, `linkedin`, `reddit` and `snapchat`. Saved as `social_platforms`; absent or empty means off. The imports are `social_search_terms`, and for TikTok and X also `tiktok_overview` and `x_post_analytics` (reach, not search), in imports.md.
    - **Report branding** (ask when the site is a client's): the name to show as "Prepared by" on reports and the absolute path of a logo file (PNG, JPEG, WebP or SVG, 200 KB or less). This is the agency's brand, not the client's.
 3. Call `profile_set` with the result. If it reports invalid fields, fix them with the user and call it again.
 4. Tell the user what was saved and where, and what to do next: `/seekwide:start` for a guided audit, `/seekwide:basic <url>` for a quick one or `/seekwide:all` for a full one. Offer the imports from `${CLAUDE_PLUGIN_ROOT}/references/imports.md` that serve their goals.
 
 ## Search Console, Bing and other data
 
-When the user wants search, AI, link, review, YouTube or social search figures in the reports, or says they have an export, read `${CLAUDE_PLUGIN_ROOT}/references/imports.md` and follow it: it says, for each source, where to download the file, which dates to pass and what to tell the user afterwards. It needs no account connection and sends nothing anywhere. Server access logs are imported by `/seekwide:ai`, which asks for them.
+When the user wants search, AI, link, review, YouTube, social search or social reach figures in the reports, or says they have an export, read `${CLAUDE_PLUGIN_ROOT}/references/imports.md` and follow it: it says, for each source, where to download the file, which dates to pass and what to tell the user afterwards. It needs no account connection and sends nothing anywhere. Server access logs are imported by `/seekwide:ai`, which asks for them.
 
 ## What to tell the user about the files
 

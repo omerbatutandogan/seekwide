@@ -14,6 +14,8 @@
 /** @import { YoutubeSource } from '../imports/youtube-data.js' */
 /** @import { SocialImport } from '../imports/social-record.js' */
 /** @import { SocialSource } from '../imports/social-data.js' */
+/** @import { ReachImport } from '../imports/reach-record.js' */
+/** @import { ReachSource } from '../imports/reach-data.js' */
 
 import path from 'node:path';
 import { IMPORT_SOURCES } from '../imports/parse.js';
@@ -31,6 +33,8 @@ import { youtubeImportProblem } from '../imports/youtube-record.js';
 import { YOUTUBE_SOURCES } from '../imports/youtube-data.js';
 import { socialImportProblem } from '../imports/social-record.js';
 import { SOCIAL_SOURCES } from '../imports/social-data.js';
+import { reachImportProblem } from '../imports/reach-record.js';
+import { REACH_SOURCES } from '../imports/reach-data.js';
 import { ensureProject, projectPaths } from './project.js';
 
 /** The largest import file the plugin writes or reads: 50,000 pages and dates at most. */
@@ -431,4 +435,56 @@ export async function loadSocialImport(projectDir, source) {
   const problem = socialImportProblem(value, source);
   if (problem !== null) throw corrupt(relative, problem);
   return /** @type {SocialImport} */ (value);
+}
+/** @param {string} projectDir @param {ReachSource} source */
+function reachPaths(projectDir, source) {
+  if (!REACH_SOURCES.includes(source)) throw new TypeError(`Unknown social reach source ${JSON.stringify(source)}.`);
+  const paths = projectPaths(projectDir);
+  const dir = path.join(paths.root, 'imports');
+  return { dir, file: path.join(dir, `${source}.json`), relative: `.seekwide/imports/${source}.json`, paths };
+}
+
+/**
+ * Store an import of social reach, replacing the one from the same source, with the guarantees of `saveSearchImport`.
+ * @param {string} projectDir
+ * @param {ReachImport} record
+ * @returns {Promise<{file: string, relative: string}>}
+ */
+export async function saveReachImport(projectDir, record) {
+  const { dir, file, relative, paths } = reachPaths(projectDir, record.source);
+  const problem = reachImportProblem(record, record.source);
+  if (problem !== null) throw storeError('IMPORT_INVALID', `The import could not be saved: ${problem}.`);
+  const text = `${JSON.stringify(record)}\n`;
+  if (Buffer.byteLength(text, 'utf8') > IMPORT_STORE_BYTES) throw storeError('IMPORT_TOO_LARGE', `The import would take more than ${IMPORT_STORE_BYTES / 1048576} MB, the most Seekwide stores.`);
+  await ensureProject(projectDir);
+  await makeRealDirs([paths.root, dir], paths.projectDir);
+  await writeFileAtomic(file, text);
+  return { file, relative };
+}
+
+/**
+ * The stored import of social reach from one source, or null, with the guarantees of `loadSearchImport`.
+ * @param {string} projectDir
+ * @param {ReachSource} source
+ * @returns {Promise<ReachImport|null>}
+ */
+export async function loadReachImport(projectDir, source) {
+  const { dir, file, relative, paths } = reachPaths(projectDir, source);
+  if (!(await assertRealDir(paths.root, paths.projectDir)) || !(await assertRealDir(dir, paths.projectDir))) return null;
+  let text;
+  try {
+    text = await readStoreFile(file, IMPORT_STORE_BYTES, paths.projectDir);
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return null;
+    throw error;
+  }
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw corrupt(relative, 'it is not JSON');
+  }
+  const problem = reachImportProblem(value, source);
+  if (problem !== null) throw corrupt(relative, problem);
+  return /** @type {ReachImport} */ (value);
 }

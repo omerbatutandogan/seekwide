@@ -389,6 +389,8 @@ Search on YouTube comes from YouTube Studio: open Analytics, Advanced mode, the 
 
 Search on other social platforms is opt-in. No platform exports the searches that led people to a post, so you copy the terms TikTok, Instagram, Facebook, Pinterest and the others show in their analytics into a table, `Platform,Search term,Views,Share (%)` (Views and Share optional), as CSV or Excel, and import it as `social_search_terms`, with the dates it covers. The platforms you choose are saved in the profile (`social_platforms`); without them the commands do not offer it. The report gets a "Search on social platforms (entered by the user)" section, by platform. Seekwide sends no request to any of them. See [docs/IMPORTS.md](docs/IMPORTS.md).
 
+Reach on TikTok and X comes from their analytics exports: TikTok Studio's Overview download (the zip as downloaded; `tiktok_overview`) and X's content export (`x_post_analytics`, from an interface in Turkish for now). The report gets a "Reach on social platforms (imported)" section: TikTok's views and profile views by month, and X's impressions, profile visits and URL clicks with the posts that got the most clicks. Neither export holds search terms, so this is reach, not search. The text of the posts is not stored.
+
 ## Server logs
 
 Which AI crawlers really asked your server for pages is in its access logs, not in robots.txt. `/seekwide:ai` asks whether you can copy them into the project folder; it then reads them on your machine with `log_import`.
