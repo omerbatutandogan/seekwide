@@ -1,6 +1,6 @@
 // JSON-LD blocks: validity and the schema.org types they declare. Pure.
 
-/** @import { ArticleSummary, JsonLdBlock, LocalBusinessFields, ProfileEntity, VideoObjectSummary } from '../types.js' */
+/** @import { ArticleSummary, JsonLdBlock, LocalBusinessFields, OfferSummary, ProductSummary, ProfileEntity, VideoObjectSummary } from '../types.js' */
 
 import { LIMITS } from '../config.js';
 import { clip } from '../util/strings.js';
@@ -11,6 +11,16 @@ const MAX_TYPES = 50;
 const MAX_VIDEOS = 20;
 const MAX_PROFILES = 20;
 const MAX_ARTICLES = 20;
+const MAX_PRODUCTS = 20;
+const MAX_OFFERS = 20;
+/** schema.org's `Product`, also as `schema:Product` or a full URL; `ProductGroup` is not one. */
+const PRODUCT_TYPE = /(?:^|[:/])Product$/;
+const PRODUCT_GROUP_TYPE = /(?:^|[:/])ProductGroup$/;
+const AGGREGATE_OFFER_TYPE = /(?:^|[:/])AggregateOffer$/;
+/** A price as schema.org asks it to be written: digits, and a full stop with digits after it for a fraction. */
+const PLAIN_PRICE = /^\d+(?:\.\d+)?$/;
+/** The product identifiers Google's merchant listing page names. */
+const IDENTIFIERS = ['sku', 'mpn', 'gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14', 'isbn'];
 /** The schema.org types Google's Article structured data is based on, also as `schema:BlogPosting` or a full URL. */
 const ARTICLE_TYPE = /(?:^|[:/])(?:Article|NewsArticle|BlogPosting)$/;
 const MAX_DEPTH = 16;
@@ -298,12 +308,149 @@ function articles(data) {
 }
 
 /**
+ * True when a `@type` value is or includes a type that `pattern` matches.
+ * @param {unknown} type
+ * @param {RegExp} pattern
+ */
+function hasType(type, pattern) {
+  return (Array.isArray(type) ? type : [type]).some((value) => typeof value === 'string' && pattern.test(value.trim()));
+}
+
+/** @param {unknown} value @returns {boolean} A non-empty string, or a finite number. */
+const given = (value) => filled(value) || (typeof value === 'number' && Number.isFinite(value));
+
+/**
+ * The objects a property gives: the object, or the objects of an array. An object that holds only an `@id` naming an
+ * object of the block is read as that object.
+ * @param {unknown} value
+ * @param {Map<string, Record<string, unknown>>} byId
+ * @returns {Record<string, unknown>[]}
+ */
+function objectsOf(value, byId) {
+  return (Array.isArray(value) ? value : [value]).filter(isObject).map((item) => {
+    const keys = Object.keys(item).filter((key) => key !== '@type');
+    if (keys.length !== 1 || keys[0] !== '@id' || typeof item['@id'] !== 'string') return item;
+    return byId.get(item['@id'].trim()) ?? item;
+  });
+}
+
+/**
+ * A price as written, whether it is a plain number, and its value.
+ * @param {unknown} value
+ * @returns {{price: string|null, price_number: boolean, price_value: number|null}}
+ */
+function priceOf(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return { price: String(value), price_number: value >= 0, price_value: value };
+  if (!filled(value)) return { price: null, price_number: false, price_value: null };
+  const text = String(value).trim();
+  const plain = PLAIN_PRICE.test(text);
+  return { price: clip(text, LIMITS.maxStringLength), price_number: plain, price_value: plain ? Number(text) : null };
+}
+
+/**
+ * What Google's product rules read of one object of `offers` (rule set 0.2.8).
+ * @param {Record<string, unknown>} offer
+ * @param {Map<string, Record<string, unknown>>} byId
+ * @returns {OfferSummary}
+ */
+function offerSummary(offer, byId) {
+  const availability = given(offer.availability) || (Array.isArray(offer.availability) && offer.availability.some(given));
+  if (hasType(offer['@type'], AGGREGATE_OFFER_TYPE)) {
+    return { kind: 'AggregateOffer', ...priceOf(offer.lowPrice), currency: firstText(offer.priceCurrency), availability };
+  }
+  if (given(offer.price)) return { kind: 'Offer', ...priceOf(offer.price), currency: firstText(offer.priceCurrency), availability };
+  const spec = objectsOf(offer.priceSpecification, byId).find((item) => given(item.price));
+  if (spec !== undefined) return { kind: 'Offer', ...priceOf(spec.price), currency: firstText(spec.priceCurrency), availability };
+  return { kind: 'Offer', price: null, price_number: false, price_value: null, currency: firstText(offer.priceCurrency), availability };
+}
+
+/**
+ * What Google's product snippet and merchant listing rules read of a Product (rule set 0.2.8). A variant without its own
+ * `aggregateRating`, `review`, `brand` or `description` takes its group's, as Google's variants page describes them.
+ * @param {Record<string, unknown>} value
+ * @param {Map<string, Record<string, unknown>>} byId
+ * @param {Record<string, unknown>|null} group  The ProductGroup of a variant.
+ * @returns {ProductSummary}
+ */
+function productSummary(value, byId, group) {
+  /** @param {string} key */
+  const shared = (key) => (value[key] === undefined || value[key] === null) && group !== null ? group[key] : value[key];
+  const brand = shared('brand');
+  const description = shared('description');
+  const rating = objectsOf(shared('aggregateRating'), byId)[0];
+  return {
+    variant: group !== null,
+    name: filled(value.name),
+    image: firstImage(value.image) !== null,
+    description: filled(description) || (isObject(description) && filled(description.text)),
+    brand: (Array.isArray(brand) ? brand : [brand]).some(filled) || objectsOf(brand, byId).some((item) => filled(item.name)),
+    identifier: IDENTIFIERS.some((key) => given(value[key])),
+    review: objectsOf(shared('review'), byId).length > 0,
+    rating: rating === undefined ? null : {
+      rating_value: given(rating.ratingValue),
+      count: given(rating.ratingCount) || given(rating.reviewCount),
+    },
+    offers: objectsOf(value.offers, byId).slice(0, MAX_OFFERS).map((offer) => offerSummary(offer, byId)),
+  };
+}
+
+/**
+ * Every Product at the top level of a block, in its `@graph` or as the `mainEntity` of an object there, and every
+ * variant in the `hasVariant` of a ProductGroup in those places, in document order (rule set 0.2.8). A Product nested
+ * elsewhere (in an ItemList, an `isRelatedTo`, an `itemOffered`) is not read. At most `MAX_PRODUCTS`.
+ * @param {unknown} data
+ * @returns {ProductSummary[]}
+ */
+function products(data) {
+  /** @type {ProductSummary[]} */
+  const out = [];
+  const tops = topNodes(data);
+  /** @type {Map<string, Record<string, unknown>>} */
+  const byId = new Map();
+  for (const node of tops) {
+    const id = typeof node['@id'] === 'string' ? node['@id'].trim() : '';
+    if (id !== '' && !byId.has(id)) byId.set(id, node);
+  }
+  /** @type {Record<string, unknown>[]} */
+  const candidates = [];
+  for (const node of tops) {
+    candidates.push(node);
+    for (const main of objectsOf(node.mainEntity, byId)) if (!tops.includes(main)) candidates.push(main);
+  }
+  /** @type {Map<Record<string, unknown>, Record<string, unknown>>} each variant and its group */
+  const groupOf = new Map();
+  for (const node of candidates) {
+    if (!hasType(node['@type'], PRODUCT_GROUP_TYPE)) continue;
+    for (const variant of objectsOf(node.hasVariant, byId)) {
+      if (hasType(variant['@type'], PRODUCT_TYPE) && !groupOf.has(variant)) groupOf.set(variant, node);
+    }
+  }
+  /** @type {Set<Record<string, unknown>>} */
+  const seen = new Set();
+  for (const node of candidates) {
+    // A variant given at the top level and referred to from its group's hasVariant is read with its group.
+    if (out.length >= MAX_PRODUCTS || seen.has(node) || groupOf.has(node)) continue;
+    seen.add(node);
+    if (hasType(node['@type'], PRODUCT_TYPE)) out.push(productSummary(node, byId, null));
+    else if (hasType(node['@type'], PRODUCT_GROUP_TYPE)) {
+      for (const variant of objectsOf(node.hasVariant, byId)) {
+        if (out.length >= MAX_PRODUCTS || seen.has(variant) || groupOf.get(variant) !== node) continue;
+        seen.add(variant);
+        out.push(productSummary(variant, byId, node));
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Parse the text of one `<script type="application/ld+json">`.
  * `types` holds `@type` values of the top-level object (or of each object in a
  * top-level array) and of the objects in their `@graph`, in order, once each.
  * `videos` holds every `VideoObject` in the block, at any depth, and
  * `profiles` every Organization, business or Person at the top level and in `@graph`, with its `sameAs` count, and
- * `articles` every Article, NewsArticle or BlogPosting there.
+ * `articles` every Article, NewsArticle or BlogPosting there, and `products` every Product there or in their `mainEntity`
+ * and every variant of a ProductGroup there.
  * Empty content is not valid JSON and is reported as such.
  * @param {string} text
  * @param {number|null} line
@@ -316,7 +463,7 @@ export function parseJsonLd(text, line) {
     data = JSON.parse(text);
   } catch (error) {
     const message = text.trim() === '' ? 'Empty JSON-LD script' : /** @type {Error} */ (error).message;
-    return { valid: false, types: [], error: clip(message, LIMITS.maxStringLength), line, videos: [], profiles: [], articles: [] };
+    return { valid: false, types: [], error: clip(message, LIMITS.maxStringLength), line, videos: [], profiles: [], articles: [], products: [] };
   }
   /** @type {string[]} */
   const types = [];
@@ -328,5 +475,5 @@ export function parseJsonLd(text, line) {
       if (isObject(node)) addTypes(node['@type'], types);
     }
   }
-  return { valid: true, types, error: null, line, videos: videoObjects(data), profiles: profileEntities(data, text), articles: articles(data) };
+  return { valid: true, types, error: null, line, videos: videoObjects(data), profiles: profileEntities(data, text), articles: articles(data), products: products(data) };
 }

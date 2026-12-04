@@ -2,6 +2,19 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+Six checks of Product markup, for Google's product snippets and merchant listings. Rule set 0.2.8: the checks are new and no existing check changes, so the audit has 161 checks, 112 of them scored.
+
+### Added
+
+- **Product and offer markup (`seo.product.*`).** The JSON-LD of each page is read for Products: at the top level, in `@graph`, as a page's `mainEntity`, and the variants in a ProductGroup's `hasVariant`, which take the group's brand, description, rating and review as Google's variants page describes. `required_missing` (medium) fails a Product without a `name` or without one of `offers`, `review` and `aggregateRating`; `price_missing` (medium) an offer without `price` or `priceSpecification.price` (`lowPrice` for an AggregateOffer); `price_format` (low) a price written with a currency symbol, a comma or a separator; `currency_missing` (low) a priced offer without a three-letter `priceCurrency`; `rating_incomplete` (low) an `aggregateRating` without `ratingValue` or a count. `merchant_fields_missing` (information) names what merchant listings use and a Product lacks: an image, a price above zero, availability, a description, a brand name and an identifier; it is information because only pages where a shopper can buy are eligible, which the markup does not say. Rules from Google's product snippet, merchant listing, product variant and review snippet pages and schema.org's `price`, read on 2026-12-04. A crawl made before rule set 0.2.8 skips these checks; crawl again.
+- The online store playbook (`references/playbooks.md`) now lists the product checks.
+
+### Not verified before release
+
+- Microdata and RDFa product markup is not read, nor a variant that names its group only through `isVariantOf`; a site that uses them has no units.
+
 ## 0.14.0 (2026-12-04)
 
 A work plan that keeps the findings the user chose to fix between sessions, step-by-step help to fix them on a live site, a progress table across audits, playbooks for four goals, and reach imports from TikTok and X. Rule set 0.2.7, unchanged: no check is added, removed or changed, so the audit still has 155 checks, 107 of them scored, and no finding or score changes.
