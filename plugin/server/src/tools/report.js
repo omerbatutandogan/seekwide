@@ -19,6 +19,7 @@ import { REACH_SOURCES } from '../imports/reach-data.js';
 import { matchPages } from '../imports/match.js';
 import { loadLogo } from './logo.js';
 import { crawlOfRun } from './search-data.js';
+import { MAX_PROGRESS_RUNS, progressRun, siteOf } from '../report/progress.js';
 
 const FORMATS = /** @type {const} */ (['markdown', 'html']);
 const FILE_FORMATS = /** @type {const} */ ({ markdown: 'md', html: 'html' });
@@ -35,6 +36,33 @@ function pickLogo(fromArguments, fromProfile, fromSettings) {
   if (fromProfile) return { path: fromProfile, source: 'profile' };
   if (fromSettings) return { path: fromSettings, source: 'settings' };
   return null;
+}
+
+/**
+ * The saved runs of the rendered run's site up to and including it, oldest
+ * first: the newest `MAX_PROGRESS_RUNS` that can be read. A run that cannot be
+ * read is counted and left out rather than failing the report.
+ * @param {ToolDeps} deps
+ * @param {string} projectDir
+ * @param {import('../types.js').Run} run
+ */
+async function progressHistory(deps, projectDir, run) {
+  const entries = await withStoreErrors(() => deps.listRuns(projectDir));
+  const end = entries.findIndex((entry) => entry.run_id === run.run_id);
+  const site = siteOf(run.start_url);
+  const older = (end < 0 ? entries : entries.slice(0, end)).filter((entry) => siteOf(entry.start_url) === site);
+  const runs = [progressRun(run)];
+  let unreadable = 0;
+  for (let i = older.length - 1; i >= 0 && runs.length < MAX_PROGRESS_RUNS; i--) {
+    try {
+      runs.unshift(progressRun(await deps.loadRun(projectDir, older[i].run_id)));
+    } catch (error) {
+      const code = /** @type {{code?: unknown}} */ (error).code;
+      if (code !== 'RUN_CORRUPT' && code !== 'RUN_NOT_FOUND') throw error;
+      unreadable += 1;
+    }
+  }
+  return { runs, total: older.length + 1, unreadable };
 }
 
 /**
@@ -71,6 +99,10 @@ export function reportTools(deps) {
           },
           brand_name: { type: 'string', maxLength: 200, description: 'Shown as "Prepared by".' },
           logo_path: { type: 'string', maxLength: 4096, description: 'Logo file, absolute or relative to project_dir.' },
+          progress: {
+            type: 'boolean',
+            description: `Add a "Progress over time" section: the scores and number of findings of up to ${MAX_PROGRESS_RUNS} saved audits of the same site (same host), oldest first, ending with the run rendered. Defaults to false.`,
+          },
           compare_to: runRefSchema('Run id, or "previous" for the newest run older than the one rendered, to include a "changes since" section.'),
           search_data: {
             type: 'array',
@@ -93,6 +125,8 @@ export function reportTools(deps) {
           }
           comparison = deps.compareRuns(base, run);
         }
+
+        const progress = args.progress === true ? await progressHistory(deps, projectDir, run) : null;
 
         const profile = await withStoreErrors(() => deps.readProfile(projectDir));
         const brandName = settingValue(args.brand_name) ?? settingValue(profile?.report?.brand_name) ?? settingValue(deps.env.SEEKWIDE_REPORT_BRAND);
@@ -181,6 +215,7 @@ export function reportTools(deps) {
           ...(youtube.length > 0 ? { youtube } : {}),
           ...(social !== null ? { social } : {}),
           ...(reach.length > 0 ? { reach } : {}),
+          ...(progress !== null ? { progress } : {}),
         };
 
         const formats = args.formats && args.formats.length > 0 ? [...new Set(/** @type {('markdown'|'html')[]} */ (args.formats))] : [...FORMATS];
@@ -204,7 +239,7 @@ export function reportTools(deps) {
           files[format] = file;
           bytes[format] = Buffer.byteLength(content, 'utf8');
         }
-        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source)], server_logs: logs !== null };
+        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source)], server_logs: logs !== null, ...(progress !== null ? { progress_runs: progress.runs.length } : {}) };
       },
     },
   ];

@@ -9,6 +9,7 @@ export const STORE_LIMITS = Object.freeze({
   runBytes: 20 * 1024 * 1024,
   indexBytes: 2 * 1024 * 1024,
   profileBytes: 1024 * 1024,
+  planBytes: 1024 * 1024,
 });
 
 /**

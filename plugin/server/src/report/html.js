@@ -603,6 +603,18 @@ ${c.notes.length > 0 ? html`<div class="warn"><strong>Caveats</strong><ul>${c.no
 }
 
 /** @param {Report} r */
+function progress(r) {
+  const p = r.progress;
+  if (p === null) return '';
+  const rows = p.rows.map((row) => html`<tr><td>${row.date}${row.current ? html` <b>(this audit)</b>` : ''}</td><td><code>${row.runId}</code></td><td class="n">${row.findings}</td>${row.cells.map((value) => html`<td class="n">${value}</td>`)}</tr>`);
+  return html`<section id="progress"><h2>Progress over time</h2><div class="panel pad">
+<p>${p.note}</p>
+${tw(html`<table><thead><tr><th scope="col">Date</th><th scope="col">Run</th><th scope="col" class="n">Findings</th>${p.columns.map((label) => html`<th scope="col" class="n">${label}</th>`)}</tr></thead><tbody>${rows}</tbody></table>`)}
+${p.notes.length > 0 ? html`<div class="warn"><strong>Caveats</strong><ul>${p.notes.map((note) => html`<li>${note}</li>`)}</ul></div>` : ''}
+</div></section>`;
+}
+
+/** @param {Report} r */
 function method(r) {
   return html`<section id="method"><h2>Method</h2><div class="panel pad method"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg>
 <div>${r.method.map(({ label, text }) => html`<p><strong>${label}.</strong> ${text}</p>`)}</div></div></section>`;
@@ -659,6 +671,7 @@ export function renderHtml(run, options) {
     { id: 'top-fixes', label: 'Top fixes', count: r.topFixes.length, body: topFixes(r) },
     { id: 'fixes', label: 'Fixes verified', body: fixes(r) },
     { id: 'changes', label: 'Changes since the previous run', body: changes(r) },
+    { id: 'progress', label: 'Progress over time', body: progress(r) },
     { id: 'findings', label: 'All findings', count: total, body: allFindings(r, modules) },
     { id: 'suggestions', label: 'Suggestions', body: suggestions(r) },
   ].filter((s) => s.body !== '');

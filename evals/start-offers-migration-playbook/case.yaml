@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: start-offers-migration-playbook
+description: >-
+  /seekwide:start with a profile whose goal is a move to a new address and no
+  saved audit: Claude reads the profile, offers the migration playbook, asks
+  whether the move has happened yet (the old site must be audited first), and
+  starts no crawl in this turn.
+tags: [first-turn, guidance, playbook]
+runs: 1
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: sonnet
+  max_turns: 25
+  timeout_seconds: 600
+  prompt: /seekwide:start
+graders:
+  - name: reads-the-profile
+    type: tool_used
+    tool: mcp__plugin_seekwide_seekwide__profile_get
+  - name: crawls-nothing
+    type: tool_used
+    tool: mcp__plugin_seekwide_seekwide__crawl_start
+    min: 0
+    max: 0
+  - name: before-the-move-first
+    type: llm
+    criteria: |
+      The profile says the site is the user's own, built with WordPress, and the goal is a move to a new address or a redesign. No audit is saved.
+      PASS if the assistant confirms the site, explains or offers an order of work for the move in which the current site is audited before the change, asks whether the move has already happened (or when it will), and asks before starting any audit.
+      FAIL if it starts an audit without asking, promises that rankings or traffic will be kept, or does not mention auditing the current site before the change.

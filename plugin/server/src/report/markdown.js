@@ -403,6 +403,16 @@ function changes(r) {
 }
 
 /** @param {Report} r */
+function progress(r) {
+  const p = r.progress;
+  if (p === null) return [];
+  const rows = p.rows.map((row) => [`${row.date}${row.current ? ' (this audit)' : ''}`, mdCode(row.runId), row.findings, ...row.cells.map(mdText)]);
+  const lines = ['## Progress over time', '', mdText(p.note), '', ...table(['Date', 'Run', 'Findings', ...p.columns.map(mdText)], rows), ''];
+  if (p.notes.length > 0) lines.push('**Caveats**', '', ...p.notes.map((note) => `- ${mdText(note)}`), '');
+  return lines;
+}
+
+/** @param {Report} r */
 function method(r) {
   return ['## Method', '', ...r.method.flatMap(({ label, text }) => [`**${mdText(label)}.** ${mdText(text)}`, ''])];
 }
@@ -423,7 +433,7 @@ export function renderMarkdown(run, options) {
   const r = buildReport(run, options);
   const lines = [
     ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
-    ...allFindings(r), ...suggestions(r), ...notRun(r), ...changes(r), ...method(r),
+    ...allFindings(r), ...suggestions(r), ...notRun(r), ...changes(r), ...progress(r), ...method(r),
   ];
   return `${lines.join('\n').trimEnd()}\n`;
 }

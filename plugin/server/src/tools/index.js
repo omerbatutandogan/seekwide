@@ -16,6 +16,8 @@ import { auditTools } from './audit.js';
 import { projectTools } from './project.js';
 import { crawlTools } from './crawl.js';
 import { fixTools } from './fix.js';
+import { checkTools } from './checks.js';
+import { planTools } from './plan.js';
 import { profileTools } from './profile.js';
 import { reportTools } from './report.js';
 import { runTools } from './runs.js';
@@ -53,6 +55,8 @@ import { searchDataTools } from './search-data.js';
  * @property {(projectDir: string) => Promise<RunIndexEntry[]>} listRuns
  * @property {(projectDir: string) => Promise<Profile|null>} readProfile
  * @property {(projectDir: string, input: unknown, now: Date) => Promise<Profile>} writeProfile
+ * @property {(projectDir: string) => Promise<import('../store/plan.js').Plan|null>} readPlan
+ * @property {(projectDir: string, items: import('../store/plan.js').PlanItem[], now: Date) => Promise<import('../store/plan.js').Plan>} writePlan
  * @property {(base: Run, current: Run) => Comparison} compareRuns
  * @property {(run: Run, options: object) => string} renderMarkdown
  * @property {(run: Run, options: object) => string} renderHtml
@@ -104,5 +108,5 @@ import { searchDataTools } from './search-data.js';
  * @returns {ToolDef[]}
  */
 export function createTools(deps) {
-  return [...crawlTools(deps), ...projectTools(deps), ...auditTools(deps), ...fixTools(deps), ...runTools(deps), ...searchDataTools(deps), ...logTools(deps), ...reportTools(deps), ...profileTools(deps)];
+  return [...crawlTools(deps), ...projectTools(deps), ...auditTools(deps), ...fixTools(deps), ...runTools(deps), ...searchDataTools(deps), ...logTools(deps), ...reportTools(deps), ...profileTools(deps), ...planTools(deps), ...checkTools(deps)];
 }
