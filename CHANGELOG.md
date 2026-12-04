@@ -6,6 +6,9 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ### Added
 
+- **`/seekwide:plan`, the work plan step by step.** It says where the plan stands, first goes through what the newest audit settled (an item marked done that is still found, an item still to do that closed), then walks through the fix of one item at a time in the user's platform, one step per message, waiting for the user after each. It records the status the user gives, offers an audit once the fixes are live, says which items that audit measured as closed, and reads the progress across audits with the user. It never asks for access to the user's admin. `references/guidance.md` adds "Walking through a fix", and `/seekwide:start` hands over to it when a plan exists.
+- **A "Progress over time" section in the report.** `report_render` with `progress: true` adds a table of the saved audits of the same site (same host), oldest first and the rendered run last, at most 10: date, run, number of findings and the result of each module the rendered run scored. Caveats name a change of rule set between two audits, different page budgets, another start URL, older audits not shown and saved runs that could not be read. It is built from the saved runs only and changes no finding or score.
+- **Eval case `plan-one-step`.**
 - **`/seekwide:explain`.** Explains a finding of the latest audit from the rule behind it: what was found and its evidence, why it matters, how much it counts, the official page the rule rests on and when it was read, and the fix, with where to make it in the user's platform as a suggestion. It offers to add the finding to the work plan.
 - **The guided flow keeps a work plan.** `/seekwide:start` reads the plan first and offers to go on with it; after presenting findings it asks which to put in the plan. `/seekwide:fix` says which plan items its re-audit measured as closed. The skills set an item's status only from the user's words and call it fixed only when an audit measured it closed. `references/guidance.md` adds rules for short messages, three findings at a time, progress lines during a crawl, picking findings with `order: "priority"` and offering quick wins.
 - **Eval cases `explain-from-rule` and `start-resumes-plan`.**
@@ -16,7 +19,7 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ### Not verified before release
 
-- The skill-flow evals, the two new cases included, were not run for the guided-flow changes: they drive real Claude sessions and cost tokens.
+- The skill-flow evals, the three new cases included, were not run for the guided-flow changes: they drive real Claude sessions and cost tokens.
 - The readers were built from one real download of each (a TikTok Overview of a year and an X content export of three months, from an interface in Turkish whose TikTok export had English headers); the tests use made-up files of the same form. X's export from an interface in English, and TikTok's from another language, were not seen, and are refused with a message.
 - Instagram's insights export was looked at too: it held only the number of stories and posts, so it is not read.
 

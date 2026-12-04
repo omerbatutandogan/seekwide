@@ -135,6 +135,7 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 |---|---|---|
 | `/seekwide:start [url]` | Guided start: asks about your goals, platform and data, proposes an audit plan, runs it after your yes and walks you through the findings with next steps | 25, 100 or 200, as you choose |
 | `/seekwide:explain [check-id or page]` | Explain a finding from the rule behind it: why it matters, how much it counts, the official source, how to fix it in your platform | — |
+| `/seekwide:plan [check-id or page] [--check-again]` | Work through your fix list one item at a time: step-by-step help in your platform, the status you give each item, then a new audit that measures which items closed and a table of progress across audits | — |
 | `/seekwide:basic [url]` | Quick SEO and link audit | 25 |
 | `/seekwide:seo [url]` | Technical and on-page SEO audit, with suggested titles and descriptions | 100 |
 | `/seekwide:links [url]` | Link audit, including external links | 100 |

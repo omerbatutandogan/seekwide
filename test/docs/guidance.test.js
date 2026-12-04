@@ -74,7 +74,7 @@ test('every skill that can change the work plan or explain a check follows guida
     const line = text.split('\n').find((l) => l.startsWith('allowed-tools:')) ?? '';
     if (/__plan_update\b|__check_info\b/.test(line)) assert.match(text, /\$\{CLAUDE_PLUGIN_ROOT\}\/references\/guidance\.md/, skill);
   }
-  for (const skill of ['start', 'explain', 'fix']) assert.match(read(`plugin/skills/${skill}/SKILL.md`), /plan_get/, skill);
+  for (const skill of ['start', 'plan', 'explain', 'fix']) assert.match(read(`plugin/skills/${skill}/SKILL.md`), /plan_get/, skill);
 });
 
 test('the findings_query orders the guidance names exist', async () => {
@@ -84,4 +84,13 @@ test('the findings_query orders the guidance names exist', async () => {
     assert.ok(FINDING_ORDERS.includes(order));
     assert.match(text, new RegExp(`order: "${order}"`));
   }
+});
+
+test('the guidance and the plan skill ask for the progress section by the argument report_render accepts', () => {
+  const tool = tools.find((t) => t.name === 'report_render');
+  assert.equal(/** @type {any} */ (tool?.inputSchema).properties.progress.type, 'boolean');
+  for (const file of ['plugin/references/guidance.md', 'plugin/skills/plan/SKILL.md', 'plugin/skills/start/SKILL.md']) assert.match(read(file), /`progress: true`/, file);
+  const plan = read('plugin/skills/plan/SKILL.md');
+  assert.match(plan, /allowed-tools:.*__report_render/);
+  assert.match(read('plugin/references/guidance.md'), /^## Walking through a fix$/m);
 });

@@ -70,11 +70,21 @@ When `platform` is set, add after the fix of each finding you present one senten
 
 The plan keeps, between sessions, the findings the user chose to fix (`plan_get`, `plan_update`, saved in `.seekwide/plan.json`).
 
-- **Read it first.** At the start of `/seekwide:start`, `/seekwide:fix` and `/seekwide:explain`, call `plan_get`. When it has items, say in one or two sentences where things stand: how many are to do, and what the newest audit measured.
+- **Read it first.** At the start of `/seekwide:start`, `/seekwide:plan`, `/seekwide:fix` and `/seekwide:explain`, call `plan_get`. When it has items, say in one or two sentences where things stand: how many are to do, and what the newest audit measured.
 - **Add only what the user chose.** After presenting findings, ask which ones to put in the plan; add them with `plan_update` `add`, by the ids `findings_query` returned. Never add findings the user did not pick.
 - **Status is the user's word.** Set `in_progress`, `done` or `skipped` only when the user says so, with their words as the `note` when they give a reason. Never set `done` because you think a fix was made.
 - **Measured is the audit's word.** Call an item fixed only when `measured` is `closed`. When the user says done and the newest audit still finds it (`open`), say so and show the evidence with `findings_query`. When it is `closed` but still `todo`, ask whether to mark it done. `not_verified` comes with a reason; `not_rechecked` means no audit ran since: offer one.
 - **Keep it short.** Offer to remove done and skipped items when the plan is long; a plan holds 200 items.
+
+## Walking through a fix
+
+On a live site the user makes the change in their own admin; you guide. `/seekwide:plan` does this for the items of the work plan.
+
+- **One step per message.** Say where to go (labelled as a suggestion: menus differ by version, theme and plugins), what to change, and give the text to paste when there is one (a title, a description, alt text you drafted from `page_get`). Then wait for the user.
+- **Check the step, not the site.** Ask what they see when something does not match ("Is there an SEO section under the editor?"), and adjust. When the system's menus are not documented, describe the change and say where its own help explains it.
+- **Never ask for access.** No password, API key or admin login in the chat, and no screen of their admin pasted with secrets in it.
+- **Done is the user's word, closed is the audit's.** When the user says the step is done, set the item `done` with their words as the note and say that the next audit will measure it. Offer an audit once the fixes are live; an audit that stopped at its page limit cannot measure an item closed, so give it a page budget the site fits in.
+- **Show the progress.** With two or more audits of the site, `report_render` with `progress: true` adds a table of every audit's scores and findings, oldest first, with caveats where the rule set or the page budget changed. Read it with the user; the numbers are measured, your reading is a suggestion.
 
 ## Explaining a finding
 
@@ -84,12 +94,12 @@ When the user asks what a finding means, why it matters or whether it is right, 
 
 End the answer of every audit with a **Next steps** heading and two or three offers drawn from this result, then ask which one the user wants. Do not start any of them before the answer. Choose from:
 
-- **Fix**: for a project in this folder, `/seekwide:fix`; for a live site, drafts you write now (titles, descriptions, alt text) for the pages the findings name.
+- **Fix**: for a project in this folder, `/seekwide:fix`; for a live site, drafts you write now (titles, descriptions, alt text) for the pages the findings name, or `/seekwide:plan` to walk through the plan's items one step at a time.
 - **Data**: an import that would add to a finding of this audit, from `${CLAUDE_PLUGIN_ROOT}/references/imports.md`, such as Search Console data to rank the pages with title findings by impressions. Say that it is optional and needs no account connection.
 - **Another module** that serves the user's goals and was not run, with its command.
 - **Plan**: put the findings the user picks into the work plan, or go on with the plan's open items.
 - **Explain**: `/seekwide:explain` for a finding the user did not understand or doubts.
-- **Check again**: after changes ship, the same command with `--compare`; the plan then shows which items closed.
+- **Check again**: after changes ship, the same command with `--compare`, or `/seekwide:plan --check-again`; the plan then shows which items closed, and the report can show the progress across audits.
 
 Offer only what fits this result: no import the user already made, no module that already ran.
 

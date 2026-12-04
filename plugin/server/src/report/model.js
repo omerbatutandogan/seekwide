@@ -14,6 +14,7 @@ import { viewReviews } from './reviews.js';
 import { viewYoutube } from './youtube.js';
 import { viewSocial } from './social.js';
 import { viewReach } from './reach.js';
+import { viewProgress } from './progress.js';
 import { viewObservations } from './observations.js';
 import { aiAccessNotJudged } from '../util/ai-summary.js';
 import { methodSections, reportTitle } from './copy.js';
@@ -86,6 +87,17 @@ function readOptions(run, options) {
   if (comparison !== null && obj(comparison).run_id !== run.run_id) {
     throw new TypeError(`The comparison belongs to run ${String(obj(comparison).run_id)}, not to run ${run.run_id}.`);
   }
+  const progress = o.progress ?? null;
+  if (progress !== null) {
+    const p = obj(progress);
+    const runs = p.runs;
+    if (!Array.isArray(runs) || !runs.every((entry) => typeof obj(entry).run_id === 'string') || !Number.isSafeInteger(p.total) || !Number.isSafeInteger(p.unreadable)) {
+      throw new TypeError('progress must be {runs, total, unreadable}.');
+    }
+    if (runs.length > 0 && obj(runs[runs.length - 1]).run_id !== run.run_id) {
+      throw new TypeError(`The progress history must end with run ${run.run_id}.`);
+    }
+  }
   return {
     maxUrls: /** @type {number} */ (maxUrls),
     summary: str(o.executiveSummary).trim(),
@@ -99,6 +111,7 @@ function readOptions(run, options) {
     youtube: /** @type {import('../imports/youtube-record.js').YoutubeImport[]} */ (youtube),
     social: /** @type {import('../imports/social-record.js').SocialImport|null} */ (social),
     reach: /** @type {import('../imports/reach-record.js').ReachImport[]} */ (reach),
+    progress: /** @type {{runs: import('./progress.js').ProgressRun[], total: number, unreadable: number}|null} */ (progress),
     reviews: /** @type {{data: import('../imports/reviews-record.js').ReviewImport, declared: string[]|null}|null} */ (reviews),
     recommendations: recommendations.map((item, index) => {
       const entry = obj(item);
@@ -301,6 +314,7 @@ export function buildReport(run, options = {}) {
       .map((check) => ({ id: str(check.id), status: check.status === 'error' ? 'error' : 'skipped', reason: text(check.skip_reason, 'No reason recorded.') }))
       .sort((a, b) => compareText(a.id, b.id)),
     comparison: opts.comparison ? viewComparison(opts.comparison) : null,
+    progress: opts.progress === null ? null : viewProgress(opts.progress.runs, opts.progress),
     method: methodSections({
       pluginVersion: text(run.plugin_version, 'unknown'), rulesVersion: text(run.rules_version, 'unknown'), vitals: vitals !== null,
       repo: REPO_FRAMEWORKS.includes(str(obj(run.repo).framework)), security: Array.isArray(run.modules_requested) && run.modules_requested.includes('security'),
