@@ -89,6 +89,8 @@ import { searchDataTools } from './search-data.js';
  * @property {(projectDir: string, source: import('../imports/youtube-data.js').YoutubeSource) => Promise<import('../imports/youtube-record.js').YoutubeImport|null>} loadYoutubeImport
  * @property {(projectDir: string, record: import('../imports/social-record.js').SocialImport) => Promise<{file: string, relative: string}>} saveSocialImport
  * @property {(projectDir: string, source: import('../imports/social-data.js').SocialSource) => Promise<import('../imports/social-record.js').SocialImport|null>} loadSocialImport
+ * @property {(projectDir: string, record: import('../imports/reach-record.js').ReachImport) => Promise<{file: string, relative: string}>} saveReachImport
+ * @property {(projectDir: string, source: import('../imports/reach-data.js').ReachSource) => Promise<import('../imports/reach-record.js').ReachImport|null>} loadReachImport
  *   The stored AI report import from one source; null when there is none.
  * @property {() => Date} now
  * @property {() => string} defaultProjectDir

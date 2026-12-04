@@ -36,7 +36,7 @@ Answer in the user's language. Keep each message short: the user should always k
 3. **Take stock of their data.** Ask which of these they have; each is optional:
    - Google Search Console or Bing Webmaster Tools access (search and AI figures, links);
    - a YouTube channel, or an Android app in Google Play;
-   - search terms from social platforms besides YouTube (TikTok, Instagram, Facebook, Pinterest and others). This is off by default: mention it once as an option, and turn it on only when they say yes, by saving the platforms they use in `social_platforms`;
+   - search terms from social platforms besides YouTube (TikTok, Instagram, Facebook, Pinterest and others). This is off by default: mention it once as an option, and turn it on only when they say yes, by saving the platforms they use in `social_platforms`. With TikTok or X, their analytics exports can also add reach (views, visits, clicks), which is not search;
    - the site's server access logs (for AI crawlers);
    - a Google API key (Core Web Vitals; set in the plugin's options, never pasted in the chat).
    For each one they have and want to use, read its section of `${CLAUDE_PLUGIN_ROOT}/references/imports.md` and follow it. The audit can run first and the imports come after; most imports are matched against the latest audit, so offer that order when they have no file ready.
