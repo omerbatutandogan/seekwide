@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "finding_id": "ae4712328bbcfa2b",
+      "check_id": "seo.title.duplicate",
+      "module": "seo",
+      "title": "Title is shared with other pages",
+      "url": "http://localhost:47320/about",
+      "severity": "medium",
+      "impact": 2,
+      "effort": 2,
+      "added_run_id": "2026-11-12T04-10-54Z",
+      "added_at": "2026-11-12T05:00:00.000Z",
+      "status": "done",
+      "status_at": "2026-11-12T05:00:00.000Z",
+      "note": "Changed the titles in layout.tsx."
+    },
+    {
+      "finding_id": "b9fad6db70407a6b",
+      "check_id": "links.internal.broken",
+      "module": "links",
+      "title": "Internal link to a broken page",
+      "url": "http://localhost:47320/blog",
+      "severity": "high",
+      "impact": 3,
+      "effort": 1,
+      "added_run_id": "2026-11-12T04-10-54Z",
+      "added_at": "2026-11-12T05:00:00.000Z",
+      "status": "todo",
+      "status_at": "2026-11-12T05:00:00.000Z",
+      "note": null
+    },
+    {
+      "finding_id": "365a572c5c454b60",
+      "check_id": "seo.sitemap.missing",
+      "module": "seo",
+      "title": "No XML sitemap found",
+      "url": null,
+      "severity": "low",
+      "impact": 1,
+      "effort": 1,
+      "added_run_id": "2026-11-12T04-10-54Z",
+      "added_at": "2026-11-12T05:00:00.000Z",
+      "status": "skipped",
+      "status_at": "2026-11-12T05:00:00.000Z",
+      "note": null
+    }
+  ],
+  "updated_at": "2026-11-12T05:00:00.000Z"
+}

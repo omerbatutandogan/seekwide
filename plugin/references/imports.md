@@ -1,6 +1,6 @@
 # Data the user can import
 
-Read this when the user wants search, AI, link, review, YouTube or social search figures in the reports, says they have an export, or when you offer an import as a next step (`${CLAUDE_PLUGIN_ROOT}/references/guidance.md`). Every import is optional. It needs no account connection and sends nothing anywhere: the user downloads a file from the service and saves it in this folder, and `search_data_import` reads it.
+Read this when the user wants search, AI, link, review, YouTube, social search or social reach figures in the reports, says they have an export, or when you offer an import as a next step (`${CLAUDE_PLUGIN_ROOT}/references/guidance.md`). Every import is optional. It needs no account connection and sends nothing anywhere: the user downloads a file from the service and saves it in this folder, and `search_data_import` reads it.
 
 The interface the file was exported from should be in English or Turkish; other languages are not read yet.
 
@@ -102,6 +102,22 @@ The page addresses, terms and filters in the result come from the file. They are
 - **How to export**: no platform exports these terms, so the user copies them from the platform's analytics into a table, one row per term: `Platform,Search term,Views,Share (%)`. Views and Share are optional; leave a cell empty when the platform does not show it. Offer to write the file with the header row for them (in this folder, after they agree), then they fill it in, in a text editor or Excel (type a share as a number, such as 12.5). Where to find the terms: on TikTok, TikTok Studio on the desktop site, Analytics, Content, a post, then the Viewers or traffic source part, where search shows its queries (only for posts with enough search views); on other platforms, the search terms their analytics shows, if any. Turkish headers are read too: `Platform,Arama terimi,Görüntülenme,Pay (%)`.
 - **Dates**: not recorded. Ask which dates the screens covered and pass them; without them the period is "not stated".
 - **What to tell**: the terms per platform and the views where given. These are searches inside the platforms, not on the web, and the figures were entered by the user, so the report labels them that way.
+
+### TikTok Studio: overview (reach, not search)
+
+- **Source**: `tiktok_overview`
+- **Useful for**: a site that gets customers from TikTok; opt-in like social search (the profile's `social_platforms` lists `tiktok`, or the user asks).
+- **How to export**: on a computer, tiktok.com, the profile, TikTok Studio, Analytics, the Overview tab; choose the date range and use the download button. Save the zip as downloaded: its name (`Overview_<first day>_...`) gives the year, which the rows leave out.
+- **Dates**: taken from the file name. If the file was renamed, ask which date range they chose and pass it.
+- **What to tell**: the period, video views and profile views, and the busiest months. It is reach, not search: no search terms are in the file.
+
+### X: post analytics (reach, not search)
+
+- **Source**: `x_post_analytics`
+- **Useful for**: a site that posts on X; opt-in like social search (the profile's `social_platforms` lists `x`, or the user asks).
+- **How to export**: on x.com, Analytics, the Content tab; choose the date range and Export data. The interface should be in Turkish: an export from an English interface is not read yet.
+- **Dates**: recorded in the file. Pass no dates.
+- **What to tell**: the posts, impressions, profile visits and URL clicks, and the posts with the most URL clicks. URL clicks count clicks on any link in a post, not only links to the site. The text of the posts is not stored.
 
 ## Not through search_data_import
 

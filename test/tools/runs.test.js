@@ -6,6 +6,7 @@ import { LIMITS } from '../../plugin/server/src/config.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
 import { UNTRUSTED_NOTE } from '../../plugin/server/src/tools/common.js';
 import { PROJECT, makeDeps, toolNamed } from './fakes.js';
+import { SITE, makeCrawl, makePage, makeRedirect } from '../helpers/factories.js';
 
 /** @import { Finding, Run } from '../../plugin/server/src/types.js' */
 
@@ -47,6 +48,26 @@ const FINDINGS = [
 const tool = (fake, name) => toolNamed(createTools(fake.deps), name);
 
 describe('findings_query', () => {
+  it('orders by priority, or keeps only the quick wins, without changing what a finding says', async () => {
+    const findings = [
+      makeFinding('low', { severity: 'low', impact: 2, effort: 1 }),
+      makeFinding('hard', { severity: 'high', impact: 3, effort: 3 }),
+      makeFinding('easy', { severity: 'high', impact: 3, effort: 1, url: 'https://example.test/b' }),
+      makeFinding('easy2', { severity: 'high', impact: 3, effort: 1, url: 'https://example.test/a' }),
+      makeFinding('small', { severity: 'medium', impact: 1, effort: 1 }),
+      makeFinding('info', { severity: 'info', impact: 2, effort: 1, weight: 0 }),
+      makeFinding('crit', { severity: 'critical', impact: 2, effort: 2 }),
+    ];
+    const fake = makeDeps({ runs: [makeRun('r1', findings)] });
+    const ids = async (/** @type {object} */ args) => (await tool(fake, 'findings_query').handler(args)).findings.map((/** @type {Finding} */ f) => f.id);
+    assert.deepEqual(await ids({}), findings.map((f) => f.id));
+    assert.deepEqual(await ids({ order: 'stored' }), findings.map((f) => f.id));
+    assert.deepEqual(await ids({ order: 'priority' }), ['crit', 'easy2', 'easy', 'hard', 'small', 'low', 'info']);
+    assert.deepEqual(await ids({ order: 'quick_wins' }), ['easy2', 'easy', 'low']);
+    assert.deepEqual(await ids({ order: 'quick_wins', severity: 'low' }), ['low']);
+    assert.equal((await tool(fake, 'findings_query').handler({ order: 'quick_wins' })).total, 3);
+  });
+
   it('returns the last run with defaults and the untrusted-text note', async () => {
     const fake = makeDeps({ runs: [makeRun('r1', []), makeRun('r2', FINDINGS)] });
     const result = await tool(fake, 'findings_query').handler({});
@@ -135,6 +156,27 @@ describe('runs_compare', () => {
     assert.equal(result.resolved.length, 1);
     assert.deepEqual(result.added, [{ id: 'new1', check_id: 'seo.title.missing', severity: 'high', title: 'Title is missing', url: 'https://example.test/new1', selector: null }]);
     assert.equal(result._note, UNTRUSTED_NOTE);
+  });
+
+  it('pages: true compares the pages of the two stored crawls by path, and says when a crawl is no longer stored', async () => {
+    const baseCrawl = makeCrawl({ id: 'c-old', pages: [makePage({ url: `${SITE}/` }), makePage({ url: `${SITE}/a` }), makePage({ url: `${SITE}/b` }), makePage({ url: `${SITE}/c` })] });
+    const currentCrawl = makeCrawl({ id: 'c-new', pages: [makePage({ url: `${SITE}/` }), makeRedirect(`${SITE}/a`, `${SITE}/new-a`), makePage({ url: `${SITE}/new-a` })] });
+    const withCrawl = (/** @type {Run} */ run, /** @type {string} */ id) => /** @type {Run} */ ({ ...run, crawl: /** @type {any} */ ({ id }) });
+    const fake = makeDeps({ runs: [withCrawl(makeRun('r1', []), 'c-old'), withCrawl(makeRun('r2', []), 'c-new')], results: [baseCrawl, currentCrawl] });
+    const result = await tool(fake, 'runs_compare').handler({ pages: true, limit: 1 });
+    assert.deepEqual(result.pages, {
+      compared: true, base_pages: 4, current_pages: 2, kept: 1,
+      redirected_total: 1, failing_total: 0, not_reached_total: 2, added_total: 1,
+      redirected: [{ path: '/a', to: `${SITE}/new-a` }], failing: [], not_reached: ['/b'], added: ['/new-a'],
+      notes: [result.pages.notes[0]],
+    });
+    assert.match(result.pages.notes[0], /A page not reached was not requested/);
+    assert.equal((await tool(fake, 'runs_compare').handler({})).pages, undefined);
+
+    const forgotten = makeDeps({ runs: [withCrawl(makeRun('r1', []), 'c-old'), withCrawl(makeRun('r2', []), 'c-new')], results: [currentCrawl] });
+    const missing = await tool(forgotten, 'runs_compare').handler({ pages: true });
+    assert.equal(missing.pages.compared, false);
+    assert.match(missing.pages.reason, /^The crawl behind run r1 is no longer stored \(the 20 newest crawls are kept\)/);
   });
 
   it('defaults the limit to 20', async () => {

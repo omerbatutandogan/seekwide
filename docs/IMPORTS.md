@@ -132,3 +132,13 @@ No social platform documents an export that holds the searches that led people t
 
 The report labels the section "entered by the user". When a platform's own export turns out to hold the terms, it gets a reader of its own, built from a real download.
 
+### TikTok Studio Overview and X content (2026-12-03)
+
+One real download of each was read; none is kept in the repository, and `tiktokOverviewZip` and `xContentCsv` in `test/helpers/exports.js` copy their shapes with made-up values. Neither holds search terms: they are read as reach (`tiktok_overview`, `x_post_analytics`), not search.
+
+- **TikTok Studio, Analytics, Overview, download** (`tiktok_overview`): a zip named `Overview_<first day>_<numbers>_<account>.zip` holding `Overview.csv`, UTF-8 with a byte order mark, every cell quoted, English headers from a Turkish interface: `"Date","Video Views","Profile Views","Likes","Comments","Shares"`. One row per day, in order, 365 for a year, the day written `4 December` without its year. A count can be negative (`-1` comments on a day, 47 negative values in a year), read as a correction and kept. The first day is taken from the file name or, for a renamed file, from `period_start` and `period_end`, and every row must be the next day.
+- **X, Analytics, Content, export** (`x_post_analytics`): `account_analytics_content_<first day>_<last day>.csv`, UTF-8 without a byte order mark, headers in the interface's language (Turkish seen): `Gönderi kimliği, Tarih, Metni gönderi olarak yayınla, Gönderi Bağlantısı, Görüntülenmeler, Beğeni, Etkileşimler, Yer İşaretleri, Paylaşımlar, Yeni takip sayısı, Yanıtlar, Yeniden gönderiler, Profil ziyaretleri, Ayrıntılar Genişletiliyor, URL Tıklanma Sayısı, Hashtag Tıklanma Sayısı, Kalıcı Bağlantı Tıklanma Sayısı, Medya görüntülemeleri, Video görüntülenmeleri`. One row per post; the date is written in English (`Wed, Nov 25, 2026`) even in a Turkish interface; the post id has 19 digits, more than a JavaScript number holds exactly, so only the link is kept (an https address of a post on x.com or twitter.com). Media and video views are empty for a post without them; an empty count is read as 0. The text of the posts is read past and never stored.
+- **Instagram (Meta Business Suite)**: the one download seen, `Başlıca içerik formatları.csv`, UTF-16 with a `sep=,` line, held only the number of stories and of posts. It is not read.
+
+Not seen: X's export from an interface in English, and TikTok's from another language.
+

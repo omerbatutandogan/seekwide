@@ -239,6 +239,33 @@ function socialSection(r) {
 }
 
 /** @param {Report} r */
+function reachSection(r) {
+  const v = r.reach;
+  if (v === null) return [];
+  const lines = ['## Reach on social platforms (imported)', '', `*${mdText(v.supplied)}*`, ''];
+  /** @param {string} heading @param {NonNullable<typeof v.tiktok>|NonNullable<typeof v.x>} part */
+  const head = (heading, part) => {
+    lines.push(`### ${heading}`, '', `- **File:** ${mdCode(part.file)}, imported on ${mdText(part.imported)}.`, `- **Period:** ${mdText(part.period)}`);
+    lines.push(`- **Totals:** ${part.figures.map((f) => `${mdText(f.label)}: ${mdText(f.value)}`).join(' · ')}`, '');
+  };
+  /** @param {string[]} notes */
+  const tail = (notes) => {
+    if (notes.length > 0) lines.push(...notes.map((note) => `- ${mdText(note)}`), '');
+  };
+  if (v.tiktok !== null) {
+    head('TikTok', v.tiktok);
+    lines.push(...table(['Month', 'Days', 'Video views', 'Profile views'], v.tiktok.months.map((m) => [mdText(m.month), m.days, m.video_views, m.profile_views])), '');
+    tail(v.tiktok.notes);
+  }
+  if (v.x !== null) {
+    head('X', v.x);
+    lines.push(...table(['Date', 'Impressions', 'Engagements', 'URL clicks', 'Profile visits', 'Post'], v.x.posts.map((p) => [mdText(p.date), p.impressions, p.engagements, p.url_clicks, p.profile_visits, p.url === null ? '—' : mdUrl(p.url, true)])), '');
+    tail(v.x.notes);
+  }
+  return lines;
+}
+
+/** @param {Report} r */
 function aiSection(r) {
   const a = r.ai;
   if (a === null) return [];
@@ -376,6 +403,16 @@ function changes(r) {
 }
 
 /** @param {Report} r */
+function progress(r) {
+  const p = r.progress;
+  if (p === null) return [];
+  const rows = p.rows.map((row) => [`${row.date}${row.current ? ' (this audit)' : ''}`, mdCode(row.runId), row.findings, ...row.cells.map(mdText)]);
+  const lines = ['## Progress over time', '', mdText(p.note), '', ...table(['Date', 'Run', 'Findings', ...p.columns.map(mdText)], rows), ''];
+  if (p.notes.length > 0) lines.push('**Caveats**', '', ...p.notes.map((note) => `- ${mdText(note)}`), '');
+  return lines;
+}
+
+/** @param {Report} r */
 function method(r) {
   return ['## Method', '', ...r.method.flatMap(({ label, text }) => [`**${mdText(label)}.** ${mdText(text)}`, ''])];
 }
@@ -395,8 +432,8 @@ function method(r) {
 export function renderMarkdown(run, options) {
   const r = buildReport(run, options);
   const lines = [
-    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
-    ...allFindings(r), ...suggestions(r), ...notRun(r), ...changes(r), ...method(r),
+    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
+    ...allFindings(r), ...suggestions(r), ...notRun(r), ...changes(r), ...progress(r), ...method(r),
   ];
   return `${lines.join('\n').trimEnd()}\n`;
 }

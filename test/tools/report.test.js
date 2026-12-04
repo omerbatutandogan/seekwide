@@ -7,6 +7,8 @@ import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
 import { LOGO_MAX_BYTES, detectImageType, hasSvgRoot } from '../../plugin/server/src/tools/logo.js';
 import { makeDeps, toolNamed } from './fakes.js';
+import { makeRun as makeFullRun } from '../helpers/run-factory.js';
+import { MAX_PROGRESS_RUNS } from '../../plugin/server/src/report/progress.js';
 
 /** @import { Run } from '../../plugin/server/src/types.js' */
 
@@ -86,6 +88,40 @@ describe('report_render', () => {
     assert.equal(options.brandName, 'Acme Agency');
     assert.equal(options.comparison.base_run_id, 'r1');
     assert.equal(options.comparison.run_id, 'r3');
+  });
+
+  it('progress passes the saved runs of the same host up to the rendered one, oldest first, and leaves out runs that cannot be read', async () => {
+    /** @param {number} n @param {string} [url] */
+    const full = (n, url = 'https://example.test/') => makeFullRun({ run_id: `r${String(n).padStart(2, '0')}`, created_at: `2026-11-${String(n).padStart(2, '0')}T09:00:00.000Z`, start_url: url });
+    const runs = [full(1), full(2, 'https://other.test/'), full(3, 'https://example.test/shop/'), full(4), full(5)];
+    const { fake, render } = setup({ runs });
+    const result = await render({ formats: ['html'], run_id: 'r04', progress: true });
+    const progress = /** @type {any} */ (fake.calls.renderHtml[0][1]).progress;
+    assert.deepEqual(progress.runs.map((/** @type {any} */ entry) => entry.run_id), ['r01', 'r03', 'r04']);
+    assert.deepEqual([progress.total, progress.unreadable], [3, 0]);
+    assert.equal(progress.runs[0].max_pages, 25);
+    assert.equal(result.progress_runs, 3);
+
+    const many = setup({ runs: Array.from({ length: MAX_PROGRESS_RUNS + 3 }, (_, i) => full(i + 1)) });
+    await many.render({ formats: ['html'], progress: true });
+    const shown = /** @type {any} */ (many.fake.calls.renderHtml[0][1]).progress;
+    assert.equal(shown.runs.length, MAX_PROGRESS_RUNS);
+    assert.equal(shown.runs.at(-1).run_id, `r${MAX_PROGRESS_RUNS + 3}`);
+    assert.equal(shown.total, MAX_PROGRESS_RUNS + 3);
+
+    const broken = makeDeps({ runs, projectDir: dir });
+    const loadRun = broken.deps.loadRun;
+    broken.deps.loadRun = async (projectDir, ref) => {
+      if (ref === 'r03') throw Object.assign(new Error('Run r03 is damaged.'), { code: 'RUN_CORRUPT' });
+      return loadRun(projectDir, ref);
+    };
+    await toolNamed(createTools(broken.deps), 'report_render').handler({ formats: ['html'], run_id: 'r04', progress: true });
+    const partial = /** @type {any} */ (broken.calls.renderHtml[0][1]).progress;
+    assert.deepEqual(partial.runs.map((/** @type {any} */ entry) => entry.run_id), ['r01', 'r04']);
+    assert.equal(partial.unreadable, 1);
+
+    await render({ formats: ['html'] });
+    assert.equal(/** @type {any} */ (fake.calls.renderHtml[1][1]).progress, undefined);
   });
 
   it('compare_to "previous" means the newest run older than the rendered one', async () => {

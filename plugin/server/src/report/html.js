@@ -518,6 +518,23 @@ ${notes(p.notes)}</div>`);
 }
 
 /** @param {Report} r */
+function reachSection(r) {
+  const v = r.reach;
+  if (v === null) return '';
+  const link = (/** @type {string|null} */ url) => {
+    const href = url === null ? null : safeHttpUrl(url);
+    return href === null ? '—' : html`<a href="${href}" rel="noopener noreferrer nofollow">Post</a>`;
+  };
+  const tiktok = v.tiktok === null ? '' : html`<div class="panel pad"><h3>TikTok</h3><p class="meta-p">From the file <code>${v.tiktok.file}</code>, imported on ${v.tiktok.imported}. Period: ${v.tiktok.period}.</p>${figs(v.tiktok.figures)}
+${tw(html`<table><thead><tr><th scope="col">Month</th><th scope="col" class="n">Days</th><th scope="col" class="n">Video views</th><th scope="col" class="n">Profile views</th></tr></thead><tbody>${v.tiktok.months.map((m) => html`<tr><td>${m.month}</td><td class="n">${m.days}</td><td class="n">${m.video_views}</td><td class="n">${m.profile_views}</td></tr>`)}</tbody></table>`)}
+${notes(v.tiktok.notes)}</div>`;
+  const x = v.x === null ? '' : html`<div class="panel pad"><h3>X</h3><p class="meta-p">From the file <code>${v.x.file}</code>, imported on ${v.x.imported}. Period: ${v.x.period}.</p>${figs(v.x.figures)}
+${tw(html`<table><thead><tr><th scope="col">Date</th><th scope="col" class="n">Impressions</th><th scope="col" class="n">Engagements</th><th scope="col" class="n">URL clicks</th><th scope="col" class="n">Profile visits</th><th scope="col">Post</th></tr></thead><tbody>${v.x.posts.map((p) => html`<tr><td>${p.date}</td><td class="n">${p.impressions}</td><td class="n">${p.engagements}</td><td class="n">${p.url_clicks}</td><td class="n">${p.profile_visits}</td><td>${link(p.url)}</td></tr>`)}</tbody></table>`)}
+${notes(v.x.notes)}</div>`;
+  return html`<section id="social-reach"><h2>Reach on social platforms (imported)</h2><p class="note">${v.supplied}</p>${tiktok}${x}</section>`;
+}
+
+/** @param {Report} r */
 function youtubeSection(r) {
   const y = r.youtube;
   if (y === null) return '';
@@ -586,6 +603,18 @@ ${c.notes.length > 0 ? html`<div class="warn"><strong>Caveats</strong><ul>${c.no
 }
 
 /** @param {Report} r */
+function progress(r) {
+  const p = r.progress;
+  if (p === null) return '';
+  const rows = p.rows.map((row) => html`<tr><td>${row.date}${row.current ? html` <b>(this audit)</b>` : ''}</td><td><code>${row.runId}</code></td><td class="n">${row.findings}</td>${row.cells.map((value) => html`<td class="n">${value}</td>`)}</tr>`);
+  return html`<section id="progress"><h2>Progress over time</h2><div class="panel pad">
+<p>${p.note}</p>
+${tw(html`<table><thead><tr><th scope="col">Date</th><th scope="col">Run</th><th scope="col" class="n">Findings</th>${p.columns.map((label) => html`<th scope="col" class="n">${label}</th>`)}</tr></thead><tbody>${rows}</tbody></table>`)}
+${p.notes.length > 0 ? html`<div class="warn"><strong>Caveats</strong><ul>${p.notes.map((note) => html`<li>${note}</li>`)}</ul></div>` : ''}
+</div></section>`;
+}
+
+/** @param {Report} r */
 function method(r) {
   return html`<section id="method"><h2>Method</h2><div class="panel pad method"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg>
 <div>${r.method.map(({ label, text }) => html`<p><strong>${label}.</strong> ${text}</p>`)}</div></div></section>`;
@@ -642,6 +671,7 @@ export function renderHtml(run, options) {
     { id: 'top-fixes', label: 'Top fixes', count: r.topFixes.length, body: topFixes(r) },
     { id: 'fixes', label: 'Fixes verified', body: fixes(r) },
     { id: 'changes', label: 'Changes since the previous run', body: changes(r) },
+    { id: 'progress', label: 'Progress over time', body: progress(r) },
     { id: 'findings', label: 'All findings', count: total, body: allFindings(r, modules) },
     { id: 'suggestions', label: 'Suggestions', body: suggestions(r) },
   ].filter((s) => s.body !== '');
@@ -654,6 +684,7 @@ export function renderHtml(run, options) {
     { id: 'play-reviews', label: 'Google Play reviews', body: reviewsSection(r) },
     { id: 'search-on-youtube', label: 'Search on YouTube', body: youtubeSection(r) },
     { id: 'search-on-social', label: 'Search on social platforms', body: socialSection(r) },
+    { id: 'social-reach', label: 'Reach on social platforms', body: reachSection(r) },
     { id: 'ai-search-performance', label: 'AI search performance', body: aiVisibilitySection(r) },
     { id: 'ai-readiness', label: 'AI search readiness', body: aiSection(r) },
     { id: 'server-logs', label: 'AI crawlers in the logs', body: logsSection(r) },

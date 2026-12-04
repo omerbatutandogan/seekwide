@@ -7,7 +7,27 @@
 import { LIMITS, MODULES, SEVERITIES } from '../config.js';
 import { ToolError } from '../mcp/stdio.js';
 import { clip } from '../util/strings.js';
+import { comparePages } from '../store/compare-pages.js';
+import { crawlOfRun } from './search-data.js';
 import { PROJECT_DIR_SCHEMA, UNTRUSTED_NOTE, findingForModel, loadBaseRun, resolveProjectDir, runRefSchema, withStoreErrors } from './common.js';
+
+/** How findings_query can order its result. */
+export const FINDING_ORDERS = Object.freeze(['stored', 'priority', 'quick_wins']);
+
+/**
+ * Severity, then impact (high first), then effort (low first), then check id and URL: the report's order.
+ * @param {Finding} a @param {Finding} b
+ */
+export function byPriority(a, b) {
+  return SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || b.impact - a.impact || a.effort - b.effort
+    || (a.check_id < b.check_id ? -1 : a.check_id > b.check_id ? 1 : 0) || ((a.url ?? '') < (b.url ?? '') ? -1 : (a.url ?? '') > (b.url ?? '') ? 1 : 0);
+}
+
+/**
+ * Low effort, medium or high impact, and not information only.
+ * @param {Finding} finding
+ */
+export const isQuickWin = (finding) => finding.effort === 1 && finding.impact >= 2 && finding.severity !== 'info';
 
 const RUNS_LIST_MAX = 50;
 
@@ -52,6 +72,13 @@ export function runTools(deps) {
           severity: { type: 'string', enum: [...SEVERITIES] },
           check_id: { type: 'string', maxLength: 200, description: 'Exact check id, for example seo.title.missing.' },
           url_contains: { type: 'string', maxLength: 2048, description: 'Case-insensitive text the finding URL must contain.' },
+          order: {
+            type: 'string',
+            enum: [...FINDING_ORDERS],
+            description: 'stored (default): the order of the run. priority: severity, then impact (high first), then effort (low first), then check id and URL, ' +
+              'the order of the report. quick_wins: only findings of low effort and medium or high impact that are not info, in priority order. ' +
+              'Impact and effort are fixed per check; the order never changes a finding or a score.',
+          },
           limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
           offset: { type: 'integer', minimum: 0, default: 0 },
         },
@@ -61,13 +88,15 @@ export function runTools(deps) {
         const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
         const run = await load(projectDir, args.run_id ?? 'last');
         const needle = typeof args.url_contains === 'string' ? args.url_contains.toLowerCase() : null;
-        const matches = run.findings.filter(
+        const filtered = run.findings.filter(
           (finding) =>
+            (args.order !== 'quick_wins' || isQuickWin(finding)) &&
             (args.module === undefined || finding.module === args.module) &&
             (args.severity === undefined || finding.severity === args.severity) &&
             (args.check_id === undefined || finding.check_id === args.check_id) &&
             (needle === null || (finding.url !== null && finding.url.toLowerCase().includes(needle))),
         );
+        const matches = args.order === undefined || args.order === 'stored' ? filtered : [...filtered].sort(byPriority);
         const limit = args.limit ?? 50;
         const offset = args.offset ?? 0;
         // Evidence can quote page text at length, and a saved run can carry anything; results carry a clipped copy.
@@ -102,14 +131,16 @@ export function runTools(deps) {
       title: 'Compare two runs',
       description:
         'Compare two saved runs: findings resolved and added, score changes, and notes on anything that makes the ' +
-        'comparison unreliable. Lists are clipped to limit.',
+        'comparison unreliable. Lists are clipped to limit. With pages: true, also compares the pages of the two crawls by path ' +
+        '(for a redesign or a move to a new address): kept, redirected, failing, not reached by the newer crawl, and new.',
       inputSchema: {
         type: 'object',
         properties: {
           run_id: runRefSchema('The newer run: run id or "last" (default).'),
           base_run_id: runRefSchema('The older run: run id, or "previous" (default) for the newest run older than run_id.'),
           project_dir: PROJECT_DIR_SCHEMA,
-          limit: { type: 'integer', minimum: 1, maximum: 200, default: 20, description: 'Maximum findings listed in resolved and in added.' },
+          limit: { type: 'integer', minimum: 1, maximum: 200, default: 20, description: 'Maximum findings listed in resolved and in added, and pages in each list of pages.' },
+          pages: { type: 'boolean', description: 'Also compare the pages of the two crawls by path. Needs both crawls still stored (the 20 newest are kept). Defaults to false.' },
         },
         additionalProperties: false,
       },
@@ -122,6 +153,26 @@ export function runTools(deps) {
         }
         const comparison = deps.compareRuns(base, current);
         const limit = args.limit ?? 20;
+        let pages;
+        if (args.pages === true) {
+          const [baseCrawl, currentCrawl] = await Promise.all([crawlOfRun(deps, base), crawlOfRun(deps, current)]);
+          const gone = [[base, baseCrawl], [current, currentCrawl]].filter(([, crawl]) => crawl === null).map(([run]) => /** @type {import('../types.js').Run} */ (run).run_id);
+          if (gone.length > 0) {
+            pages = { compared: false, reason: `The crawl behind run ${gone.join(' and run ')} is no longer stored (the 20 newest crawls are kept), so the pages cannot be compared. Audit again to compare the next run with this one.` };
+          } else {
+            const result = comparePages(/** @type {import('../types.js').CrawlResult} */ (baseCrawl), /** @type {import('../types.js').CrawlResult} */ (currentCrawl), { base: base.run_id, current: current.run_id });
+            pages = {
+              compared: true,
+              base_pages: result.base_pages, current_pages: result.current_pages, kept: result.kept,
+              redirected_total: result.redirected.length, failing_total: result.failing.length, not_reached_total: result.not_reached.length, added_total: result.added.length,
+              redirected: result.redirected.slice(0, limit).map((entry) => ({ path: clip(entry.path, LIMITS.maxStringLength), to: clip(entry.to, LIMITS.maxStringLength) })),
+              failing: result.failing.slice(0, limit).map((entry) => ({ path: clip(entry.path, LIMITS.maxStringLength), status: entry.status })),
+              not_reached: result.not_reached.slice(0, limit).map((path) => clip(path, LIMITS.maxStringLength)),
+              added: result.added.slice(0, limit).map((path) => clip(path, LIMITS.maxStringLength)),
+              notes: result.notes,
+            };
+          }
+        }
         return {
           base_run_id: comparison.base_run_id,
           run_id: comparison.run_id,
@@ -132,6 +183,7 @@ export function runTools(deps) {
           notes: comparison.notes,
           resolved: comparison.resolved.slice(0, limit).map(compactFinding),
           added: comparison.added.slice(0, limit).map(compactFinding),
+          ...(pages === undefined ? {} : { pages }),
           _note: UNTRUSTED_NOTE,
         };
       },
