@@ -15,6 +15,7 @@ import { linkStates } from '../report/links.js';
 import { REVIEW_SOURCES } from '../imports/reviews-data.js';
 import { YOUTUBE_SOURCES } from '../imports/youtube-data.js';
 import { SOCIAL_SOURCES } from '../imports/social-data.js';
+import { REACH_SOURCES } from '../imports/reach-data.js';
 import { matchPages } from '../imports/match.js';
 import { loadLogo } from './logo.js';
 import { crawlOfRun } from './search-data.js';
@@ -73,9 +74,9 @@ export function reportTools(deps) {
           compare_to: runRefSchema('Run id, or "previous" for the newest run older than the one rendered, to include a "changes since" section.'),
           search_data: {
             type: 'array',
-            items: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES, ...SOCIAL_SOURCES] },
-            maxItems: IMPORT_SOURCES.length + AI_SOURCES.length + LINK_SOURCES.length + REVIEW_SOURCES.length + YOUTUBE_SOURCES.length + SOCIAL_SOURCES.length,
-            description: 'Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports and social search terms to show (search_data_import). Defaults to every source imported into the project; [] leaves them out.',
+            items: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES, ...SOCIAL_SOURCES, ...REACH_SOURCES] },
+            maxItems: IMPORT_SOURCES.length + AI_SOURCES.length + LINK_SOURCES.length + REVIEW_SOURCES.length + YOUTUBE_SOURCES.length + SOCIAL_SOURCES.length + REACH_SOURCES.length,
+            description: 'Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms and social reach exports to show (search_data_import). Defaults to every source imported into the project; [] leaves them out.',
           },
         },
         additionalProperties: false,
@@ -155,6 +156,15 @@ export function reportTools(deps) {
           }
           social = data;
         }
+        const reach = [];
+        for (const source of named === null ? REACH_SOURCES : REACH_SOURCES.filter((item) => named.has(item))) {
+          const data = await withStoreErrors(() => deps.loadReachImport(projectDir, source));
+          if (data === null) {
+            if (named === null) continue;
+            throw new ToolError(`No export from ${source} was imported into this project. Import it with search_data_import, or leave it out of search_data.`);
+          }
+          reach.push(data);
+        }
         const logs = await withStoreErrors(() => deps.loadLogImport(projectDir));
 
         const options = {
@@ -170,6 +180,7 @@ export function reportTools(deps) {
           ...(reviews !== null ? { reviews } : {}),
           ...(youtube.length > 0 ? { youtube } : {}),
           ...(social !== null ? { social } : {}),
+          ...(reach.length > 0 ? { reach } : {}),
         };
 
         const formats = args.formats && args.formats.length > 0 ? [...new Set(/** @type {('markdown'|'html')[]} */ (args.formats))] : [...FORMATS];
@@ -193,7 +204,7 @@ export function reportTools(deps) {
           files[format] = file;
           bytes[format] = Buffer.byteLength(content, 'utf8');
         }
-        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source])], server_logs: logs !== null };
+        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source)], server_logs: logs !== null };
       },
     },
   ];

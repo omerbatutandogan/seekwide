@@ -2,6 +2,17 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Added
+
+- **Reach on TikTok and X, from their analytics exports.** `search_data_import` reads TikTok Studio's Overview download (the zip; source `tiktok_overview`), one row per day of video views, profile views, likes, comments and shares, and X's content export (CSV; `x_post_analytics`), per post impressions, engagements, profile visits, URL clicks and new follows. TikTok writes the days without their year, so the first day comes from the file name as downloaded (`Overview_<first day>_...`) or from the dates the user gives. The text of the posts is never stored. `report_render` adds a "Reach on social platforms (imported)" section: TikTok by month, and X's totals with the 10 posts with the most URL clicks. Neither file holds search terms, so the section says it is reach, not search; it changes no finding or score, and no request goes to TikTok or X. The import notes a platform the profile's `social_platforms` does not list.
+
+### Not verified before release
+
+- The readers were built from one real download of each (a TikTok Overview of a year and an X content export of three months, from an interface in Turkish whose TikTok export had English headers); the tests use made-up files of the same form. X's export from an interface in English, and TikTok's from another language, were not seen, and are refused with a message.
+- Instagram's insights export was looked at too: it held only the number of stories and posts, so it is not read.
+
 ## 0.13.0 (2026-12-04)
 
 A guided start (`/seekwide:start`) and consultant-style next steps in the skills, an opt-in table of search terms from social platforms besides YouTube, and one fix from a second review of real sites. Rule set 0.2.7: `links.internal.redirect` reports differently. No check is added or removed, so the audit still has 155 checks, 107 of them scored.
