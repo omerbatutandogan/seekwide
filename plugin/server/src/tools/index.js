@@ -16,6 +16,7 @@ import { auditTools } from './audit.js';
 import { projectTools } from './project.js';
 import { crawlTools } from './crawl.js';
 import { fixTools } from './fix.js';
+import { checkTools } from './checks.js';
 import { planTools } from './plan.js';
 import { profileTools } from './profile.js';
 import { reportTools } from './report.js';
@@ -105,5 +106,5 @@ import { searchDataTools } from './search-data.js';
  * @returns {ToolDef[]}
  */
 export function createTools(deps) {
-  return [...crawlTools(deps), ...projectTools(deps), ...auditTools(deps), ...fixTools(deps), ...runTools(deps), ...searchDataTools(deps), ...logTools(deps), ...reportTools(deps), ...profileTools(deps), ...planTools(deps)];
+  return [...crawlTools(deps), ...projectTools(deps), ...auditTools(deps), ...fixTools(deps), ...runTools(deps), ...searchDataTools(deps), ...logTools(deps), ...reportTools(deps), ...profileTools(deps), ...planTools(deps), ...checkTools(deps)];
 }

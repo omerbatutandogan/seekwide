@@ -466,6 +466,7 @@ export class ToolError extends Error {}
 | `profile_set` | `project_dir`, `profile` | `{project_dir, profile}` |
 | `plan_get` | `project_dir` | `{project_dir, exists, newest_run_id, counts: {status, measured}, items}` |
 | `plan_update` | `project_dir`, `clear`, `remove` (finding ids), `add: {run_id ('last'), finding_ids ≤ 100}`, `set: [{finding_id, status, note}]` | as `plan_get` |
+| `check_info` | `check_ids` (≤ 20) | `{checks: [{id, module, title, description, severity, weight, impact, effort, confidence, scope, doc_ref, last_verified, recommendation, score_group?}]}` |
 
 - `project_dir` defaults to `defaultProjectDir()` and must be absolute.
 - `audit_run` accepts jobs that are `done` or `blocked` (site-level checks still say something about a blocked site) and rejects `running` and `failed` ones with a `ToolError` that says what to do next.

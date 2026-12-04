@@ -7,6 +7,7 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 ### Added
 
 - **A saved work plan: `plan_get` and `plan_update`.** The findings the user chooses to fix are kept in `.seekwide/plan.json` with the status the user gives each one (to do, in progress, done, skipped) and a note in their words. `plan_get` shows, next to that status, what the newest audit measured: still found, gone from a complete audit whose check ran, not verifiable, or not audited since. A finding is never called fixed because the user said so. A plan file that does not have the form Seekwide writes is refused, naming the field. No finding or score changes.
+- **`check_info`.** Returns a check's definition by id: what it looks at and why, severity, weight, impact, effort, confidence, the official page it rests on and when that page was last read, and the recommendation. The skills explain a finding from its rule instead of from memory.
 - **`findings_query` can order findings.** `order: "priority"` gives the report's order (severity, impact, effort, check, page); `order: "quick_wins"` keeps the findings of low effort and medium or high impact that are not information only. Impact and effort come from each check's definition.
 
 ## 0.13.0 (2026-12-04)
