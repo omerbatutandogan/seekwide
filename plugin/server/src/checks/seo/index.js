@@ -4,6 +4,7 @@ import { canonicalChecks } from './canonical.js';
 import { contentChecks } from './content.js';
 import { templateChecks } from './template.js';
 import { articleChecks } from './article.js';
+import { productChecks } from './product.js';
 import { cwvChecks } from './cwv.js';
 import { headingChecks } from './headings.js';
 import { htmlChecks } from './html.js';
@@ -44,6 +45,7 @@ export const checks = [
   ...structuredDataChecks,
   ...localChecks,
   ...articleChecks,
+  ...productChecks,
   ...socialChecks,
   ...cwvChecks,
 ];

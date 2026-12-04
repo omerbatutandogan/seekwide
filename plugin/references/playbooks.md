@@ -45,12 +45,12 @@ Follow a playbook only after the user chose the goal, and offer it, do not impos
 **Order of work**:
 
 1. Audit with the `seo`, `links`, `media`, `cro` and `sxo` modules.
-2. Look first at what blocks indexing of product and category pages, then duplicate titles and descriptions (stores repeat them across variants and filters), then near-duplicate pages from templates, then forms and tap targets on the paths that sell, then image weight and alt text.
+2. Look first at what blocks indexing of product and category pages, then the product markup (a Product without a name or offer, offers without a price or currency), then duplicate titles and descriptions (stores repeat them across variants and filters), then near-duplicate pages from templates, then forms and tap targets on the paths that sell, then image weight and alt text.
 3. With Search Console data, rank these by impressions, and use the position report to find pages with a low click rate for their position.
 
-**Checks that matter**: `seo.indexing.noindex_in_sitemap`, `seo.title.duplicate`, `seo.meta_description.duplicate`, `seo.content.template_near_duplicate`, `seo.canonical.missing`, `seo.canonical.target_not_ok`, `sxo.title.no_heading_overlap`, `cro.form.autocomplete_missing`, `cro.form.input_type_generic`, `cro.form.action_insecure`, `cro.lab.target_size`, `media.image.alt_missing`, `media.image.large_file`.
+**Checks that matter**: `seo.indexing.noindex_in_sitemap`, `seo.product.required_missing`, `seo.product.price_missing`, `seo.product.currency_missing`, `seo.product.merchant_fields_missing`, `seo.title.duplicate`, `seo.meta_description.duplicate`, `seo.content.template_near_duplicate`, `seo.canonical.missing`, `seo.canonical.target_not_ok`, `sxo.title.no_heading_overlap`, `cro.form.autocomplete_missing`, `cro.form.input_type_generic`, `cro.form.action_insecure`, `cro.lab.target_size`, `media.image.alt_missing`, `media.image.large_file`.
 
-**Not measured, suggestions only**: Product and Offer structured data (no check reads it in this version), Merchant Center and shopping listings, prices, stock and shipping information, checkout steps, and conversion rates. Never promise sales.
+**Not measured, suggestions only**: whether the product markup matches the price and stock the page shows, shipping and return policies, Merchant Center and shopping listings, checkout steps, and conversion rates. Never promise sales.
 
 ## Readiness for AI search and assistants (`ai_readiness`)
 
