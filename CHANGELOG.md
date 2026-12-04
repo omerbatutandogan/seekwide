@@ -2,6 +2,12 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Fixed
+
+- **The scaffolds of the eval cases `start-resumes-plan` and `plan-one-step` failed.** They committed `.seekwide/plan.json`, but `.seekwide/` is ignored by git in the eval workspace, so `git commit` found nothing to commit and the scaffold stopped. The plan is now copied without a commit. With that, the four guided-flow cases of 0.14.0 ran for the first time and all passed (`evals/README.md`, "Last run").
+
 ## 0.14.0 (2026-12-04)
 
 A work plan that keeps the findings the user chose to fix between sessions, step-by-step help to fix them on a live site, a progress table across audits, playbooks for four goals, and reach imports from TikTok and X. Rule set 0.2.7, unchanged: no check is added, removed or changed, so the audit still has 155 checks, 107 of them scored, and no finding or score changes.
