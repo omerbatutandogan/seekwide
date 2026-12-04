@@ -9,6 +9,7 @@ Rule set 0.2.8.
 ### Fixed
 
 - **`media.image.lazy_priority` no longer reports a lazy copy of a main image that the page also loads eagerly.** A store theme repeated the product image, still marked `fetchpriority="high"`, with `loading="lazy"` inside its zoom dialog, while the visible copy of the same file loaded eagerly. The browser already fetches that file for the eager copy, so the lazy one delays nothing. A lazy main image is now reported only when no other rendered image of the page has the same URL and loads eagerly. `/seekwide:fix` finds the failing images by the same rule.
+- **The scaffolds of the eval cases `start-resumes-plan` and `plan-one-step` failed.** They committed `.seekwide/plan.json`, but `.seekwide/` is ignored by git in the eval workspace, so `git commit` found nothing to commit and the scaffold stopped. The plan is now copied without a commit. With that, the four guided-flow cases of 0.14.0 ran for the first time and all passed (`evals/README.md`, "Last run").
 
 ## 0.14.0 (2026-12-04)
 
