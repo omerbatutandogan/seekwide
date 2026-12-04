@@ -32,6 +32,8 @@ The task numbers in each case's `description` refer to the brief the suite was w
 
 ## Running it
 
+The cases grant Bash, so `claude plugin eval` refuses to start a session it cannot confine. On Linux the sandbox needs `bubblewrap` and `socat` (`apt install bubblewrap socat`); without them every case ends at once with "sandbox required but unavailable".
+
 Once, to install Next.js for the fix cases in a cache outside the repository:
 
 ```bash
@@ -77,6 +79,19 @@ Each flag of that call:
 The scaffolds' static servers stop by themselves after 25 minutes; one left on a case's port by an earlier run is stopped by the next run of that case, and anything else on the port makes that case fail at its scaffold.
 
 ### Last run
+
+On 2026-12-04 with Claude Code 2.1.336, through `evals/run.sh`, the four guided-flow cases added in 0.14.0 ran once each, on Linux: all four passed with a score of 1.00, 0.50 US dollars in all (Sonnet for the sessions, Haiku for the judges), in 60 seconds. The first attempt stopped at the scaffolds of `start-resumes-plan` and `plan-one-step`, which committed `.seekwide/plan.json` although `.seekwide/` is ignored by git, so `git commit` found nothing to commit; the scaffolds now copy the plan without committing it.
+
+| Case | Score | Cost (USD) |
+|---|---|---|
+| `explain-from-rule` | 1.00 | 0.14 |
+| `start-resumes-plan` | 1.00 | 0.11 |
+| `plan-one-step` | 1.00 | 0.12 |
+| `start-offers-migration-playbook` | 1.00 | 0.12 |
+
+`start-asks-first` and the twelve older cases were not run again then.
+
+#### 2026-11-15
 
 On 2026-11-15 with Claude Code 2.1.322 (`claude --version`), through `evals/run.sh`, each case once: all twelve passed with a score of 1.00. The recording of `basic-asks-first` was out of date (`references/repo-mode.md` had changed), so that case ran first with `--keep-temp`, its turn was recorded again from that run, and the three follow-up cases ran after it.
 
