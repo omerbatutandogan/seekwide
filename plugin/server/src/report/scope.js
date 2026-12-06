@@ -6,7 +6,7 @@
 import { MODULES } from '../config.js';
 import { clip } from '../util/strings.js';
 import { ROBOTS_STATUS } from './copy.js';
-import { describeBlock, describeUnreadable, moduleLabel, plural } from './facts.js';
+import { describeBlock, describeSocialImagesLeftOut, describeUnreadable, moduleLabel, plural } from './facts.js';
 import { compareText, num, obj, str, text } from './values.js';
 
 /**
@@ -94,10 +94,11 @@ function viewSharing(run) {
     const outcomes = obj(files.outcomes);
     const answered = Math.min(selected, Math.max(0, Math.floor(num(outcomes.ok))) + Math.max(0, Math.floor(num(outcomes.broken))));
     const sized = Math.min(answered, Math.max(0, Math.floor(num(files.sized))));
+    const leftOut = describeSocialImagesLeftOut(files);
     rows.push({
       label: 'Sharing images',
       value: images === 0 ? 'The crawled pages give no sharing image (og:image or twitter:image).'
-        : `${selected} of ${plural(images, 'distinct sharing image')} checked (robots.txt first, then one GET of at most 64 KiB each); ${answered} answered, and the pixel size of ${sized} was read from the file.`,
+        : `${selected} of ${plural(images, 'distinct sharing image')} checked (robots.txt first, then one GET of at most 64 KiB each); ${answered} answered, and the pixel size of ${sized} was read from the file.${leftOut === '' ? '' : ` ${leftOut}`}`,
     });
   }
   const apps = run.app_files;

@@ -47,7 +47,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/repo-mode.md` first and follow it. In sho
 - Call `project_detect`. When it reports `supported: false`, say why in plain words and carry on as an ordinary audit of a URL.
 - The plugin starts nothing. Starting the server runs the project's own code, so ask the user first: show `dev_server.command` and what it runs, and wait for a clear yes in the conversation, whatever permission mode the session is in. When the user declines, do not start it another way. Run nothing else from the project.
 - Crawl the address the server prints with `allow_localhost: true`, then pass `source_dir` and `check_core_web_vitals: false` to `audit_run`.
-- Only sharing images on the local server's own address are read; an `og:image` on the deployed site or a CDN is not. Say so when the pages use one.
+- Only sharing images on the local server's own address are read. An `og:image` on exactly the deployed address given to `crawl_start` as `site_url` is read at the same path on the local server; one on a CDN, or on the deployed host in another scheme, with or without `www` or on another port, is not. The notes say why an image was not read; pass that on when the pages use one.
 - Missing Open Graph tags can be fixed with `/seekwide:fix` (it covers `og:title` and `og:image`); everything else here only reports. Do not edit the project from this command.
 - Stop the server when you are done, if you started it.
 

@@ -12,6 +12,10 @@ export {};
  * @property {Record<string, number>} outcomes  Count per outcome.
  * @property {number} sized           Files whose pixel size their first bytes gave.
  * @property {boolean} local          The crawl was of a site on this machine, so only images on its origin were requested.
+ * @property {number} [localized]     Chosen images on the deployed address of a local crawl, requested at the same path on
+ *   the local server. Only when there were any.
+ * @property {Partial<Record<import('../checks/smo/select.js').NotChosenReason, number>>} [not_chosen]  Distinct images
+ *   not chosen for the check, per reason. Only when there were any; runs stored before it was recorded say no reason.
  */
 
 /**

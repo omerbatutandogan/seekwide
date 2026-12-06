@@ -9,6 +9,7 @@
 import { LIMITS } from '../config.js';
 import { notRequestedHosts, selectSocialImages } from '../checks/smo/select.js';
 import { log } from '../log.js';
+import { describeSocialImagesLeftOut } from '../report/facts.js';
 import { isStoredHost } from '../store/run-validate.js';
 import { profileSite } from '../util/profile-site.js';
 import { crawlIdentity } from '../util/site-identity.js';
@@ -69,13 +70,15 @@ const refusedAll = (crawl) => crawl.blocked !== null && REFUSALS.has(crawl.block
  */
 export async function collectSocialImages(deps, crawl, { requested, check, signal }) {
   if (!requested) return { files: null, summary: null, reason: undefined, notRequested: [] };
-  const { urls, images, notRequested } = selectSocialImages(crawl, LIMITS.maxSocialImageChecks, refusedSome(crawl));
+  const { urls, images, notRequested, localAt, notChosen } = selectSocialImages(crawl, LIMITS.maxSocialImageChecks, refusedSome(crawl));
   if (!check) return { files: null, summary: null, reason: SOCIAL_IMAGES_NOT_ASKED, notRequested };
   if (refusedAll(crawl)) return { files: null, summary: null, reason: `Sharing images were not checked: ${REFUSED}`, notRequested };
   const local = crawl.options.local === true;
   const rate = crawl.options.rate_per_sec;
+  // An image the page names at the deployed address is requested at the same path on the local server.
+  const requests = [...new Set(urls.map((url) => localAt.get(url) ?? url))];
   try {
-    const files = urls.length === 0 ? new Map() : await deps.checkImageFiles(urls, {
+    const answers = requests.length === 0 ? new Map() : await deps.checkImageFiles(requests, {
       maxImages: LIMITS.maxSocialImageChecks,
       concurrency: LIMITS.imageCheckConcurrency,
       perHostDelayMs: Number.isFinite(rate) && rate > 0 ? 1000 / rate : 1000 / LIMITS.ratePerSecDefault,
@@ -84,11 +87,22 @@ export async function collectSocialImages(deps, crawl, { requested, check, signa
       fetchOptions: local ? { allowLoopback: crawl.site_origin } : {},
       ...(signal ? { signal } : {}),
     });
+    // The checks and their evidence know each image by the address the page wrote.
+    /** @type {Map<string, ImageFileResult>} */
+    const files = new Map();
+    for (const url of urls) {
+      const at = localAt.get(url);
+      const file = answers.get(at ?? url);
+      if (file) files.set(url, at === undefined ? file : { ...file, url, checked_url: at });
+    }
     const results = [...files.values()];
+    const localized = results.filter((file) => file.checked_url !== undefined).length;
     /** @type {SocialImagesSummary} */
     const summary = {
       images, selected: urls.length, outcomes: countBy(results, (file) => file.outcome),
       sized: results.filter((file) => file.size).length, local,
+      ...(localized > 0 ? { localized } : {}),
+      ...(Object.keys(notChosen).length > 0 ? { not_chosen: notChosen } : {}),
     };
     return { files, summary, reason: undefined, notRequested };
   } catch (error) {
@@ -112,6 +126,8 @@ export function socialImagesNotes(collected) {
     `The pages give ${images} distinct sharing ${images === 1 ? 'image' : 'images'}; ${selected} ${selected === 1 ? 'was' : 'were'} chosen for the check, ${answered} answered and the pixel size of ${sized} was read from the file.`,
   ];
   if (local) notes.push('This is a site on this machine, so only sharing images on its own address were requested.');
+  const leftOut = describeSocialImagesLeftOut(collected.summary);
+  if (leftOut !== '') notes.push(`Sharing images: ${leftOut}`);
   return notes;
 }
 
