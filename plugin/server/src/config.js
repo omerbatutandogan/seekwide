@@ -10,7 +10,7 @@ const pkg = JSON.parse(readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf
 export const VERSION = /** @type {string} */ (pkg.version);
 
 /** Version of the rule set. Bump it whenever a check changes what it reports. */
-export const RULES_VERSION = '0.2.8';
+export const RULES_VERSION = '0.2.9';
 
 /** Version of the JSON written under `.seekwide/`. */
 export const SCHEMA_VERSION = 1;
@@ -112,8 +112,8 @@ export const SEVERITIES = Object.freeze(['critical', 'high', 'medium', 'low', 'i
  * when its page records carry the ai module's page signals (rule set 0.2.0 and later), and `form_pages` when they carry the
  * cro module's reading of forms (rule set 0.2.1 and later). The Core Web Vitals measurement provides `lab_audits` when its
  * lab tests carry Lighthouse's accessibility and best-practices audits (cro module). `live_site` is provided for
- * a crawl of a site that is not on this machine: the response headers of a local development server say nothing about the
- * deployed site.
+ * a crawl of a site that is not on this machine: the responses of a local development server (its headers, scheme and
+ * redirects) say nothing about the deployed site.
  */
 export const CAPABILITIES = Object.freeze(['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'product_pages', 'lab_audits']);
 
