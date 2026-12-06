@@ -288,7 +288,7 @@ export {};
  * @property {boolean} [video_markup]  An element whose `itemtype` (microdata) or `typeof` (RDFa) names `VideoObject`.
  * @property {MicrodataProduct[]} [microdata_products]  Every Product in the page's microdata that the JSON-LD reader would
  *   read in a block, at most 20, without those a JSON-LD Product of the page gives by the same name or `url` (seo module's
- *   product checks). Absent when the page has none, and in records made by plugin version 0.15.0 and earlier.
+ *   product checks). Absent when the page has none, and in records made before rule set 0.2.9.
  * @property {SocialRecord} [social]  Meta tag places, the end of the head, Smart App Banners and rel="me" links (smo and aso
  *   modules). Absent in records made before rule set 0.1.9.
  * @property {AiPageRecord} [ai]  What the ai module reads on the page: Bing's directives, data-nosnippet, scripts and an empty

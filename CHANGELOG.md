@@ -2,6 +2,33 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## 0.16.0 (2026-12-06)
+
+Product markup in microdata and product variants named through `isVariantOf` are read; a local audit no longer reports the dev server's scheme as a site problem and now checks sharing images at the deployed address; the preview crawler check is medium; the printed report shows every finding at full size in Firefox and Chrome; and the repository has issue forms and a guide to a first contribution. Rule set 0.2.9: the checks named below report differently. No check is added or removed, so the audit still has 161 checks, 112 of them scored.
+
+### Added
+
+- **Product markup in microdata is checked.** Product, Offer, AggregateOffer, AggregateRating, Review, Brand and ProductGroup written with `itemscope`, `itemtype` and `itemprop` are read the same way as JSON-LD, so the six `seo.product.*` checks run on them. Their findings use the selector `[itemtype="https://schema.org/Product"] product[n]`. A property written twice (a `<meta>` and the visible text) counts once. A product also given in JSON-LD, as a Product or as the ProductGroup of its variants, with the same name or url, is counted once, from the JSON-LD. The reading is bounded per page (200 items, nesting of 16 levels, 200,000 nodes and attribute tokens, the first 32 tokens of each `itemprop`, `itemref` or `itemtype`), and a page past the bound is named in the audit's notes. RDFa is still not read. Saved records audit as before; pages crawled again can gain product units, which changes counts and scores for sites that use microdata.
+- **Sharing images at the deployed address are checked in a local audit.** When `crawl_start` is given the deployed address (`site_url`), an `og:image` or `twitter:image` on exactly that address is requested at the same path on the local server, the same way canonical links are; the deployed site is never contacted. One file named at the deployed address on some pages and at the local address on others counts as one image. Findings name the image as the page wrote it and the local address it was checked at. In any audit, the notes and the report's "Sharing images" row now say why an image was not checked, or not fully checked: another address of the deployed host, another host, the site refusing the crawler, the 20-image limit, robots.txt, or the time limit. smo image findings (`smo.og.image_broken`, `smo.og.image_heavy`, `smo.og.image_preview_shape`, `smo.og.image_too_small`) can now appear in local audits that skipped these images before.
+- **Issue forms, a pull request template and "Your first contribution".** Forms for a wrong finding, a new check proposal and a bug; a pull request template with what CONTRIBUTING asks; and a walk-through in `CONTRIBUTING.md` of adding a check end to end. Nothing the plugin does changes.
+
+### Changed
+
+- **Product variants that name their group through `isVariantOf` are read with their group.** Google's variants page offers `isVariantOf` as the alternative to listing variants in the group's `hasVariant`. Such a Product, whether it names the group by `@id` or holds it inline, now takes the group's brand, description, rating and review like a `hasVariant` variant, and is counted once when the group lists it too. `seo.product.merchant_fields_missing` therefore no longer reports a brand or description the group gives. A variant that gives only a `url` pointing to another page, the way Google's multi-page examples link to variants described elsewhere, is no longer a unit; one whose url is the page itself, or that gives nothing, is still checked. Results change only for pages crawled again.
+- **The origin's HTTPS checks are skipped on a server on this machine.** On an audit of a local server (repo mode or a localhost URL), `seo.https.site_not_https` and `seo.https.not_enforced` are skipped with the "Needs the deployed site" reason, like the security header checks: a dev server's scheme and redirects say nothing about the live site, so "Site is not served over HTTPS" no longer appears as a high, confirmed top fix there. The skip reason now says the local server's responses, not only its headers, say nothing about the live site. Local audits get lower seo coverage, and a plain-http local server a higher seo score. Live audits are unchanged.
+- **`smo.robots.preview_bot_blocked` is medium** (weight 3, impact 2) instead of high (weight 4, impact 3). High rested on a blocked crawler costing the link preview, which Meta's crawler page does not state. smo scores change for sites whose robots.txt blocks facebookexternalhit.
+
+### Fixed
+
+- **The HTML report's tables no longer break words in the middle** ("Perplexit y", "Replace d"): words and codes stay whole and a wide table scrolls sideways, while addresses, source file paths and URL-valued evidence still wrap. With search data imported, the short list of top fixes no longer widens the page on a phone. Imported sections look alike: the server logs note sits above its panel, long figures such as a period wrap between words, and notes after a panel have room.
+- **The printed report shows every finding at full size.** A report with a wide table (progress over time with many modules, the server logs) prints at full size instead of shrunk to fit, wide tables no longer lose their last columns, a table taller than a page no longer leaves a blank page before it, and score tiles no longer crush their names. Checked by printing to PDF in Firefox 132 and Chrome 159: every finding of low and above prints with its evidence. Firefox, which has no `::details-content`, prints Info rows as their summary lines with a note that now says a row opened before printing prints its evidence.
+
+### Not verified before release
+
+- Microdata on real shop themes: the reader was tried on synthetic pages, fixtures and hostile inputs only.
+- Printing in Safari, Edge and Firefox newer than 132, and dark mode in most imported sections.
+- The skill-flow evals were not run for the changed skill texts (`smo`, `sxo`, `references/repo-mode.md`).
+
 ## 0.15.0 (2026-12-06)
 
 Six checks of Product markup, for Google's product snippets and merchant listings, and one fix of `media.image.lazy_priority`. Rule set 0.2.8: `media.image.lazy_priority` reports differently and the product checks are new, so the audit has 161 checks, 112 of them scored.
