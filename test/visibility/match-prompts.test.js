@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { brandMatcher, foldText, siteMatcher } from '../../plugin/server/src/visibility/match.js';
+import { brandMatcher, citationUrl, foldText, siteMatcher } from '../../plugin/server/src/visibility/match.js';
 import { cleanPrompts, promptSetId, samplePlan } from '../../plugin/server/src/visibility/prompts.js';
 import { InputError } from '../../plugin/server/src/util/errors.js';
 
@@ -81,4 +81,19 @@ test('links and URLs in an answer are not mentions: OpenAI writes each citation 
   assert.equal(match('([www.acme.com](https://www.acme.com/))').matched, false);
   const wiki = match('[Zed](https://en.wikipedia.org/wiki/Acme_(company)) is another.');
   assert.equal(wiki.matched, false, 'a URL with parentheses is removed whole');
+  assert.equal(match('Read more ([Acme Pricing | Acme](https://acme.com/pricing)).').matched, false, 'a citation titled with the page title is not a mention');
+  assert.equal(brandMatcher(['Booking.com'])('Try [Booking.com](https://www.booking.com/) for hotels.').matched, true, 'a linked brand that looks like a domain still counts');
+  const window = brandMatcher(['Acme'])(`Acme\u0001 is ${'very '.repeat(20)}good`).window ?? '';
+  assert.ok(!/[\u0000-\u001f]/.test(window) && window.length <= 200);
+  assert.ok((brandMatcher(['x'.repeat(250)])('x'.repeat(250)).window ?? '').length <= 200, 'a long brand name gives a window the record accepts');
+});
+
+test('a cited URL is stored as parsed, without its fragment and utm parameters', () => {
+  assert.equal(citationUrl('https://a.com/x\u0001y'), 'https://a.com/x%01y');
+  assert.equal(citationUrl('https://acme.com/p?utm_source=openai&id=2#top'), 'https://acme.com/p?id=2');
+  assert.equal(citationUrl('https://acme.com/p?utm_source=openai'), 'https://acme.com/p');
+  assert.equal(citationUrl('https://x.com/?q=a%20b&utm_source=openai'), citationUrl('https://x.com/?q=a%20b'), 'the rest of the query stays as written');
+  assert.equal(citationUrl('https://x.com/?a/b&utm_medium=x'), 'https://x.com/?a/b');
+  assert.equal(citationUrl('javascript:alert(1)'), null);
+  assert.equal(citationUrl(`https://a.com/${'x'.repeat(2100)}`), null);
 });

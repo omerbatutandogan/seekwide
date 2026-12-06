@@ -58,7 +58,9 @@ describe('ai_visibility_run, dry run', () => {
     assert.equal(result.keep_answers, true);
     assert.equal(result._note, VISIBILITY_NOTE);
     assert.match(result.notes[0], /Only the prompts/);
-    assert.equal(result.notes.length, 1);
+    assert.match(result.notes[1], /Only 9 prompts do not name the brand, giving 45 answers/, 'the mention rate needs 50 answers to unbranded prompts');
+    assert.match(result.notes[2], /worst case is an assumption/);
+    assert.equal(result.notes.length, 3);
     const saved = JSON.parse(await readFile(path.join(project, result.saved_to), 'utf8'));
     assert.deepEqual(saved.prompts, QUERIES);
   });
@@ -99,7 +101,7 @@ describe('ai_visibility_run, real run', () => {
   });
 
   it('runs as a job, saves every answer and ends with the summary; report_render shows the sample', async () => {
-    const { fake, tool, report } = setup({ runs: [makeRun({ run_id: 'r1', start_url: 'https://acme.com/' })] });
+    const { fake, tool, report } = setup({ runs: [makeRun({ run_id: 'r1', start_url: 'https://acme.com/', modules_requested: ['seo', 'ai'] })] });
     const { prompt_set_id: id } = /** @type {any} */ (await tool.handler({}));
     const started = /** @type {any} */ (await tool.handler({ dry_run: false, prompt_set_id: id }));
     assert.equal(started.status, 'running');
@@ -126,6 +128,42 @@ describe('ai_visibility_run, real run', () => {
     const without = /** @type {any} */ (await report.handler({ formats: ['markdown'], ai_answers: false }));
     assert.equal(without.ai_answers, null);
     assert.equal(/** @type {any} */ (fake.calls.renderMarkdown[1][1]).aiAnswers, undefined);
+  });
+
+  it('runs with the cap and keep_answers of its dry run, and refuses other values', async () => {
+    const { tool } = setup();
+    const { prompt_set_id: id } = /** @type {any} */ (await tool.handler({ max_cost_usd: 2, keep_answers: false }));
+    await refused(tool.handler({ dry_run: false, prompt_set_id: id, max_cost_usd: 10 }), /differs from the cap of the dry run/);
+    await refused(tool.handler({ dry_run: false, prompt_set_id: id, keep_answers: true }), /keep_answers differs from the dry run/);
+    const started = /** @type {any} */ (await tool.handler({ dry_run: false, prompt_set_id: id }));
+    assert.equal(started.cap_usd, 2);
+    const done = /** @type {any} */ (await tool.handler({ job_id: started.job_id, wait_seconds: 5 }));
+    const stored = JSON.parse(await readFile(path.join(project, done.saved_to), 'utf8'));
+    assert.deepEqual([stored.cap_usd, stored.keep_answers], [2, false]);
+    assert.ok(stored.answers.every((/** @type {any} */ a) => a.raw === null));
+  });
+
+  it('refuses a real run of a prompt set no dry run of this server showed, such as one that came with a repository', async () => {
+    const { tool, fake } = setup();
+    const saved = await fake.deps.savePromptSet(project, { prompts: QUERIES, source: 'profile', created_at: '2026-12-06T10:00:00.000Z' });
+    await refused(tool.handler({ dry_run: false, prompt_set_id: saved.set.id }), /No dry run of this prompt set/);
+    assert.equal(fake.calls.askOpenAi, undefined);
+  });
+
+  it('says when too few prompts leave the brand out for a mention rate', async () => {
+    const { tool } = setup();
+    const prompts = Array.from({ length: 10 }, (_, i) => (i < 2 ? `widgets ${i}` : `acme widgets ${i}`));
+    const result = /** @type {any} */ (await tool.handler({ prompts }));
+    assert.ok(result.notes.some((/** @type {string} */ note) => /Only 2 prompts do not name the brand, giving 10 answers/.test(note)));
+  });
+
+  it('shows the sample only in a report of an audit with the ai module', async () => {
+    const { tool, report } = setup({ runs: [makeRun({ run_id: 'r1', start_url: 'https://acme.com/' })] });
+    const { prompt_set_id: id } = /** @type {any} */ (await tool.handler({}));
+    const started = /** @type {any} */ (await tool.handler({ dry_run: false, prompt_set_id: id }));
+    await tool.handler({ job_id: started.job_id, wait_seconds: 5 });
+    const rendered = /** @type {any} */ (await report.handler({ formats: ['markdown'] }));
+    assert.equal(rendered.ai_answers, null);
   });
 
   it('keeps metrics only when the setting says so, and stops with the reason when OpenAI refuses', async () => {
@@ -156,7 +194,7 @@ describe('ai_visibility_run, real run', () => {
     const cancelled = /** @type {any} */ (await cancelling);
     assert.equal(cancelled.status, 'stopped');
     assert.equal(cancelled.stop_reason, 'cancelled');
-    assert.equal(cancelled.answers_done, 3);
+    assert.equal(cancelled.answers_done, 1, 'the first request goes alone, and nothing is sent after the cancel');
     await refused(tool.handler({ job_id: 'nope' }), /No AI answer sample with this job_id/);
   });
 

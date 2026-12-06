@@ -3,7 +3,7 @@
 // again from the stored prompts and citations; whether an answer mentions the
 // brand is the stored result, as the answer text may not be kept. Pure.
 
-import { brandMatcher, siteMatcher } from './match.js';
+import { brandMatcher, citationUrl, siteMatcher } from './match.js';
 import { MIN_ANSWERS } from './prompts.js';
 import { wilson } from './stats.js';
 
@@ -59,7 +59,7 @@ export function summarizeRun(record) {
   /** @type {Map<string, number>} */
   const all = new Map();
   for (const answer of ok) {
-    for (const url of new Set(answer.citations)) {
+    for (const url of new Set(answer.citations.map((cited) => citationUrl(cited) ?? cited))) {
       all.set(url, (all.get(url) ?? 0) + 1);
       if (matchSite(url)) site.set(url, (site.get(url) ?? 0) + 1);
     }

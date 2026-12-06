@@ -409,9 +409,9 @@ Which AI crawlers really asked your server for pages is in its access logs, not 
 
 - **Prompts:** the target queries of your project profile, which you can edit before the run; 1 to 50 prompts. Only the prompts and the market's country are sent.
 - **Sample:** each prompt is asked 5 times, in a shuffled order, with one model and `tool_choice: "auto"`, so the share of answers that searched the web is reported too. A rate is shown only when it rests on at least 50 answers, with a 95 % Wilson interval.
-- **Cost:** a dry run comes first. It shows the estimated cost, the assumed worst case, the date of the price table and the cap (10 dollars by default, at most 100), and nothing is sent until you say yes. The run stops before a request that could take it past the cap.
+- **Cost:** a dry run comes first. It shows the estimated cost, the assumed worst case, the date of the price table and the cap (10 dollars by default, at most 100), and nothing is sent until you say yes. The run uses that cap and stops before a request whose assumed worst case could take it past the cap. Input tokens cannot be limited, so a run can end above the cap, by what the answers under way cost beyond the worst case known when they were sent (one answer near the cap, at most three otherwise); the first request goes alone and the assumed worst case rises to the dearest answer seen, which keeps this small.
 - **Kept:** each run in `.seekwide/ai-visibility/`, with the cited URLs and each answer's figures, and also the answers themselves unless you turn off the `ai_visibility_keep_answers` setting.
-- **Shown:** an "AI answers (API sample)" section in the report, with the cited URLs as links. It changes no score, finding or severity.
+- **Shown:** an "AI answers (API sample)" section in the report of an audit that includes the `ai` module (`/seekwide:ai`, `/seekwide:all`), with the cited URLs as links. It changes no score, finding or severity.
 - **What it is not:** a measurement of a sample of API answers on those dates. ChatGPT's own answers, other assistants and what a given user sees can differ, and two runs whose intervals overlap may differ by chance alone.
 
 ## Files it writes

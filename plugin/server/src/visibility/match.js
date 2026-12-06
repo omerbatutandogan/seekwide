@@ -4,31 +4,33 @@
 import { registrableDomain } from '../util/public-suffix.js';
 import { hostName } from '../util/site-identity.js';
 import { collapseWhitespace } from '../util/strings.js';
+import { isHttpUrl } from './record.js';
 
 /** Changes whenever matching changes what it reports; stored with every run so old runs can be re-scored. */
 export const MATCHER_VERSION = '1';
 
 /** Characters kept around a mention, the mention included, so a person can check it. */
 const WINDOW = 60;
+/** The longest window kept, for a brand name longer than `WINDOW`. */
+const WINDOW_MAX = 200;
 /** A Markdown link, with the parentheses OpenAI puts around an inline citation; its URL may hold one level of parentheses. */
-const MARKDOWN_LINK = /\(?\[([^\]\n]{0,500})\]\((?:[^()\s]|\([^()\s]{0,200}\)){0,2100}\)\)?/g;
-/** Link text that is only a host name, as in OpenAI's citation links ("acme.com"). */
-const HOST_TEXT = /^\s*(?:www\.)?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+\s*$/u;
+const MARKDOWN_LINK = /(\()?\[([^\]\n]{0,500})\]\((?:[^()\s]|\([^()\s]{0,200}\)){0,2100}\)(\))?/g;
 /** A bare http(s) URL. */
 const BARE_URL = /https?:\/\/[^\s()<>]+/gi;
 
 /**
  * The prose of an answer: its text without link targets and bare URLs, and
- * without the text of a link that is only a host name. The Responses API
- * writes each citation into the text as a link such as
- * "([acme.com](https://acme.com/…))", so a cited site would otherwise read as
- * a mention of a brand named like its domain; a link whose text names
- * something ("[Acme CRM](…)") keeps that text.
+ * without citations. The Responses API writes each citation into the text as
+ * a link wrapped in parentheses, "([acme.com](https://acme.com/…))" or with a
+ * page title as its text, so a cited site would otherwise read as a mention
+ * of the brand; such a link is removed whole. Any other link keeps its text,
+ * so "[Acme CRM](…)" or "[Booking.com](…)" written in the prose still names
+ * the brand.
  * @param {string} text
  * @returns {string}
  */
 export function answerProse(text) {
-  return text.replace(MARKDOWN_LINK, (_, label) => (HOST_TEXT.test(label) ? ' ' : ` ${label} `)).replace(BARE_URL, ' ');
+  return text.replace(MARKDOWN_LINK, (_, open, label, close) => (open !== undefined && close !== undefined ? ' ' : `${open ?? ''} ${label} ${close ?? ''}`)).replace(BARE_URL, ' ');
 }
 
 /**
@@ -63,7 +65,8 @@ export function brandMatcher(names) {
     const side = Math.max(0, Math.floor((WINDOW - match[0].length) / 2));
     const start = Math.max(0, match.index - side);
     const end = Math.min(subject.length, match.index + match[0].length + side);
-    return { matched: true, window: collapseWhitespace(subject.slice(start, end)) };
+    // Control characters removed and the length bounded, as the run record requires of a window.
+    return { matched: true, window: collapseWhitespace(subject.slice(start, end).replace(/[\u0000-\u001f\u007f]/g, ' ')).slice(0, WINDOW_MAX) };
   };
 }
 
@@ -99,4 +102,29 @@ function httpHost(url) {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
   return hostName(parsed.hostname);
+}
+
+/**
+ * A cited URL as it is stored and counted: parsed and written out again (so
+ * control characters are percent-encoded), without its fragment and its
+ * `utm_*` parameters (OpenAI adds `utm_source=openai`), so one page cited in
+ * two forms counts once. Null unless an http(s) URL of at most 2,048
+ * characters that the run record accepts.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+export function citationUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  url.hash = '';
+  // The query is filtered as written, never re-serialized, so the rest of it stays as cited.
+  const kept = url.search.slice(1).split('&').filter((part) => part !== '' && !/^utm_[^=]*(=|$)/i.test(part));
+  url.search = kept.length === 0 ? '' : `?${kept.join('&')}`;
+  return isHttpUrl(url.href) ? url.href : null;
 }

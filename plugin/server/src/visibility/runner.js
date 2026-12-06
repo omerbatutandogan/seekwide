@@ -4,6 +4,7 @@
 
 import { readResponse, responseRequest } from './openai.js';
 import { answerCost, worstAnswerCost } from './prices.js';
+import { answerProblem, isHttpUrl } from './record.js';
 
 /** @import { OpenAiFailure } from './openai.js' */
 /** @import { Prices } from './prices.js' */
@@ -15,6 +16,13 @@ export const CONCURRENCY = 3;
 const STOPPING = new Set(['key_invalid', 'permission', 'quota', 'bad_request']);
 /** Failures after which the request may have run and been billed. */
 const MAYBE_BILLED = new Set(['timeout', 'network', 'bad_response']);
+/**
+ * Whether a failure may have been billed: those of `MAYBE_BILLED`, and a server
+ * error other than 503 (OpenAI's "server is overloaded", sent before any work),
+ * since a 500, or a 502 or 504 from a gateway, can come after the model ran.
+ * @param {{kind: string, status: number}} failure
+ */
+const maybeBilled = (failure) => MAYBE_BILLED.has(failure.kind) || (failure.kind === 'server_error' && failure.status !== 503);
 const RATE_LIMIT_RETRIES = 2;
 const RETRY_MAX_SEC = 20;
 const RETRY_DEFAULT_SEC = 5;
@@ -74,7 +82,17 @@ function keptResponse(data, limit) {
  * Guarantees: a request starts only while the known cost plus the worst case
  * of every answer whose cost is not known and of every request under way, the
  * new one included, stays within `record.cap_usd` (while requests are under
- * way, the next waits for one to come back before the run stops at the cap); a `rate_limit` answer is
+ * way, the next waits for one to come back before the run stops at the cap).
+ * The worst case is assumed (`ASSUMPTIONS.worst`) and raised to the dearest
+ * answer of the run once one costs more; the first request goes alone until an
+ * answer with a known cost is back, and when three worst cases would pass the
+ * cap only one request is under way. Input tokens cannot be limited, so a run
+ * can still pass the cap by what the answers under way cost beyond the worst
+ * case known when they were sent: one answer near the cap, at most three
+ * otherwise. A failure that may have been billed (a time-out, a
+ * network failure, an unreadable answer, a server error other than 503) has
+ * no known cost and counts as the worst case. An answer with a value the
+ * record refuses is cleaned (`fit`) rather than failing every save. A `rate_limit` answer is
  * asked again at most twice, after `retry-after` (at most 20 s); a failure of
  * the key, the account or the request stops the run; five failed answers in a
  * row stop it; a 2xx response that is not `completed` or has no text is a
@@ -92,7 +110,10 @@ function keptResponse(data, limit) {
  */
 export async function runSample(options) {
   const { record, plan, ask, matchBrand, matchSite, branded, save, sleep, now, signal, prices, onAnswer } = options;
-  const worst = worstAnswerCost(prices);
+  // The assumed worst case of an answer, raised to the dearest answer of this run when one costs more.
+  let worst = worstAnswerCost(prices);
+  // Whether an answer priced from its token usage came back yet.
+  let priced = false;
   let next = 0;
   let inFlight = 0;
   let unknownCost = 0;
@@ -156,7 +177,7 @@ export async function runSample(options) {
       failedInARow += 1;
       if (STOPPING.has(kind)) stop ??= kind;
       else if (failedInARow >= FAILURES_IN_A_ROW) stop ??= 'repeated_failures';
-      return { ...base, failure: { kind, status, code }, cost_usd: MAYBE_BILLED.has(kind) ? null : 0 };
+      return { ...base, failure: { kind, status, code }, cost_usd: maybeBilled(result.failure) ? null : 0 };
     }
     const answer = readResponse(result.data);
     if (answer.model !== null && !record.models_returned.includes(answer.model) && record.models_returned.length < 20) record.models_returned.push(answer.model);
@@ -181,13 +202,42 @@ export async function runSample(options) {
     };
   };
 
+  /**
+   * The answer as the run record accepts it: an odd value OpenAI sent (a
+   * citation, a model name, a window) is dropped rather than failing every save.
+   * @param {VisibilityAnswer} answer
+   * @returns {VisibilityAnswer}
+   */
+  const fit = (answer) => {
+    if (answerProblem(answer, record.prompts.length, record.samples) === null) return answer;
+    const citations = answer.citations.filter(isHttpUrl);
+    /** @type {VisibilityAnswer} */
+    const cleaned = {
+      ...answer, model: null, citations, mention_window: null, raw: null, raw_reduced: answer.raw !== null || answer.raw_reduced,
+      cited_site: answer.status === 'ok' ? citations.some((url) => matchSite(url)) : null,
+    };
+    if (answerProblem(cleaned, record.prompts.length, record.samples) === null) return cleaned;
+    // Still refused (a count or a cost out of range): a failed answer with no known cost, which counts as the worst case.
+    /** @type {VisibilityAnswer} */
+    const failed = {
+      ...cleaned, status: 'failed', failure: { kind: 'bad_response', status: 200, code: null }, mentioned: null, cited_site: null, citations: [],
+      searches: Math.min(cleaned.searches, 1000), usage: null, cost_usd: null,
+    };
+    if (answerProblem(failed, record.prompts.length, record.samples) === null) return failed;
+    return {
+      prompt_index: answer.prompt_index, sample: answer.sample, status: 'failed', failure: { kind: 'bad_response', status: 200, code: null }, model: null, searched: false, searches: 0,
+      branded: answer.branded, mentioned: null, cited_site: null, citations: [], usage: null, cost_usd: null, mention_window: null, raw: null, raw_reduced: false,
+    };
+  };
+
   const worker = async () => {
     while (next < plan.length && stop === null) {
       if (signal?.aborted) {
         stop = 'cancelled';
         break;
       }
-      if (record.spent_usd + (unknownCost + inFlight + 1) * worst > record.cap_usd) {
+      const over = (/** @type {number} */ answers) => record.spent_usd + answers * worst > record.cap_usd;
+      if (over(unknownCost + inFlight + 1)) {
         // An answer under way may cost less than its worst case: wait for one before deciding.
         if (inFlight > 0) {
           await settled;
@@ -196,11 +246,18 @@ export async function runSample(options) {
         stop = 'cap';
         break;
       }
+      // The first request goes alone, so the worst case is checked against a real answer before three are under way;
+      // near the cap, one request at a time.
+      if (inFlight > 0 && (!priced || over(unknownCost + CONCURRENCY))) {
+        await settled;
+        continue;
+      }
       const item = plan[next];
       next += 1;
       inFlight += 1;
-      const answer = await answerOf(item);
+      const asked = await answerOf(item);
       inFlight -= 1;
+      const answer = asked === null ? null : fit(asked);
       if (answer === null) {
         stop ??= 'cancelled';
         wake();
@@ -208,7 +265,12 @@ export async function runSample(options) {
       }
       record.answers.push(answer);
       if (answer.cost_usd === null) unknownCost += 1;
-      else record.spent_usd = dollars(record.spent_usd + answer.cost_usd);
+      else {
+        record.spent_usd = dollars(record.spent_usd + answer.cost_usd);
+        worst = Math.max(worst, answer.cost_usd);
+        // Only a cost measured from token usage checks the worst case; a failure that cost nothing says nothing.
+        if (answer.usage !== null) priced = true;
+      }
       onAnswer?.(answer);
       // Saved before a worker waiting at the cap is woken, so a failed save stops it before it sends anything.
       await persist();

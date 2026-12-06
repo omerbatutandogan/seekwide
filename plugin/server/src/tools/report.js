@@ -112,7 +112,7 @@ export function reportTools(deps) {
           },
           ai_answers: {
             type: 'boolean',
-            description: 'Show the newest AI answer sample of the audited site (ai_visibility_run) in its own section. Defaults to true; false leaves it out.',
+            description: 'Show the newest AI answer sample of the audited site (ai_visibility_run) in its own section, in the ai module\'s part of the report: only for an audit that includes the ai module. Defaults to true; false leaves it out.',
           },
         },
         additionalProperties: false,
@@ -204,7 +204,9 @@ export function reportTools(deps) {
           reach.push(data);
         }
         const logs = await withStoreErrors(() => deps.loadLogImport(projectDir));
-        const aiAnswers = args.ai_answers === false || typeof run.start_url !== 'string' ? null : (await withStoreErrors(() => deps.latestVisibilityRun(projectDir, run.start_url))).record;
+        // The sample belongs to the ai module's part of the report: an audit without the ai module shows none.
+        const withAi = Array.isArray(run.modules_requested) && run.modules_requested.includes('ai');
+        const aiAnswers = args.ai_answers === false || !withAi || typeof run.start_url !== 'string' ? null : (await withStoreErrors(() => deps.latestVisibilityRun(projectDir, run.start_url))).record;
 
         const options = {
           ...(args.executive_summary !== undefined ? { executiveSummary: args.executive_summary } : {}),

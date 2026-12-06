@@ -5,6 +5,7 @@
 
 import { safeFetch } from '../net/safe-fetch.js';
 import { ANSWER_LIMITS, OPENAI_PRICES } from './prices.js';
+import { citationUrl } from './match.js';
 
 /** @import { SafeFetchOptions } from '../net/safe-fetch.js' */
 
@@ -16,7 +17,6 @@ const TIMEOUT_MS = 180_000;
 /** A response with its source list stays far below this. */
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_CITATIONS = 50;
-const MAX_URL = 2048;
 /** OpenAI's machine-readable codes: lower-case words joined by underscores. */
 const CODE = /^[a-z][a-z0-9_]{1,63}$/;
 /** 429 codes that mean money or a spending limit, not a pace: asking again does not help. */
@@ -79,20 +79,6 @@ const list = (value) => (Array.isArray(value) ? value : []);
 const count = (value) => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null);
 
 /**
- * @param {unknown} value
- * @returns {string|null}  An http(s) URL of at most 2,048 characters, as given.
- */
-function httpUrl(value) {
-  if (typeof value !== 'string' || value.length > MAX_URL) return null;
-  try {
-    const { protocol } = new URL(value);
-    return protocol === 'http:' || protocol === 'https:' ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * What one response says. Pure; never throws, whatever the shape: a field that
  * is missing or of the wrong type reads as absent.
  * @param {unknown} data  The parsed response.
@@ -108,7 +94,8 @@ export function readResponse(data) {
   let searched = false;
   for (const item of list(response.output).map(asObject)) {
     if (item.type === 'web_search_call') {
-      searches += 1;
+      // At most 1,000, as the run record counts them; max_tool_calls asks for 5.
+      searches = Math.min(searches + 1, 1000);
       if (asObject(item.action).type === 'search') searched = true;
     }
     if (item.type !== 'message') continue;
@@ -116,7 +103,7 @@ export function readResponse(data) {
       if (part.type !== 'output_text' || typeof part.text !== 'string') continue;
       texts.push(part.text);
       for (const note of list(part.annotations).map(asObject)) {
-        const url = note.type === 'url_citation' ? httpUrl(note.url) : null;
+        const url = note.type === 'url_citation' ? citationUrl(note.url) : null;
         if (url !== null && !citations.has(url) && citations.size < MAX_CITATIONS) citations.set(url, typeof note.title === 'string' ? note.title : null);
       }
     }
@@ -129,7 +116,7 @@ export function readResponse(data) {
     citations: [...citations].map(([url, title]) => ({ url, title })),
     searches,
     searched,
-    model: typeof response.model === 'string' && response.model.length <= 100 ? response.model : null,
+    model: typeof response.model === 'string' && /^[\x20-\x7E]{1,100}$/.test(response.model) ? response.model : null,
     usage: input === null || output === null ? null : { input_tokens: input, output_tokens: output },
     status: typeof response.status === 'string' && response.status.length <= 40 ? response.status : null,
   };

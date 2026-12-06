@@ -81,7 +81,7 @@ const exactKeys = (v, keys) => Object.keys(v).length === keys.length && keys.eve
  * @param {unknown} v
  * @returns {boolean}  An http(s) URL of at most 2,048 characters.
  */
-function isHttpUrl(v) {
+export function isHttpUrl(v) {
   if (!isText(v, 2048)) return false;
   try {
     const { protocol } = new URL(/** @type {string} */ (v));
@@ -92,12 +92,13 @@ function isHttpUrl(v) {
 }
 
 /**
+ * The first problem of one answer of a run, as a field name, or null.
  * @param {unknown} a
  * @param {number} prompts
  * @param {number} samples
  * @returns {string|null}
  */
-function answerProblem(a, prompts, samples) {
+export function answerProblem(a, prompts, samples) {
   if (!isObject(a) || !exactKeys(a, ANSWER_KEYS)) return 'fields';
   if (!isCount(a.prompt_index, prompts - 1) || !isCount(a.sample, samples) || a.sample === 0) return 'prompt_index';
   if (a.status !== 'ok' && a.status !== 'failed') return 'status';

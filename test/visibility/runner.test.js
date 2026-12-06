@@ -199,3 +199,44 @@ test('a kept response is measured in bytes, so a long non-Latin answer is not ke
   assert.equal(record.answers[0].raw_reduced, true);
   assert.equal(record.answers[0].raw, null);
 });
+
+test('the first request goes alone, so answers dearer than assumed raise the worst case before three are under way', async () => {
+  // 120,000 input tokens: $0.255 an answer, above the assumed $0.15.
+  const dear = () => okAnswer({ usage: { input_tokens: 120_000, output_tokens: 500 } });
+  for (const cap of [0.5, 1, 2]) {
+    const { record, bodies } = await run(dear, { cap_usd: cap });
+    assert.equal(record.stop_reason, 'cap');
+    assert.ok(record.spent_usd <= cap, `cap ${cap}: spent ${record.spent_usd}`);
+    assert.equal(bodies.length, record.answers.length);
+  }
+  const afterFailure = await run((_, call) => (call === 1 ? failedAnswer('server_error', 503) : dear()), { cap_usd: 0.5 });
+  assert.ok(afterFailure.record.spent_usd <= 0.5, `a free failure first does not end the lone first request: spent ${afterFailure.record.spent_usd}`);
+  // Dearer still from the second answer on: near the cap one request is under way, so the run passes it by one answer's excess at most.
+  const rising = await run((_, call) => okAnswer({ usage: { input_tokens: call === 1 ? 10_000 : 300_000, output_tokens: 500 } }), { cap_usd: 1 });
+  assert.ok(rising.record.spent_usd <= 1 + 3 * (0.615 - 0.15), `spent ${rising.record.spent_usd}`);
+});
+
+test('an odd citation or model name from OpenAI is cleaned, so every save still works', async () => {
+  const odd = { ok: true, data: { ...openAiResponse({ text: 'Acme.', citations: ['https://acme.com/x\u0001y', 'https://zed.io/'] }), model: 'gpt\u0001x' } };
+  const { record } = await run(() => odd, { prompts: ['one prompt here'] });
+  assert.equal(record.status, 'complete');
+  assert.deepEqual(record.answers[0].citations, ['https://acme.com/x%01y', 'https://zed.io/']);
+  assert.equal(record.answers[0].cited_site, true);
+  assert.equal(record.answers[0].model, null);
+});
+
+test('an answer with counts out of range fails with no known cost instead of failing every save', async () => {
+  const huge = { ok: true, data: openAiResponse({ usage: { input_tokens: 9e14, output_tokens: 0 } }) };
+  const { record } = await run((_, call) => (call === 1 ? huge : okAnswer()), { prompts: ['one prompt here'] });
+  const failed = record.answers.filter((a) => a.status === 'failed');
+  assert.equal(failed.length, 1);
+  assert.deepEqual([failed[0].failure?.kind, failed[0].cost_usd, failed[0].usage], ['bad_response', null, null]);
+  assert.equal(record.status, 'complete');
+});
+
+test('a server error may have been billed unless OpenAI says it is overloaded (503)', async () => {
+  const gateway = await run(() => failedAnswer('server_error', 502), { prompts: ['one prompt here'] });
+  assert.ok(gateway.record.answers.every((a) => a.cost_usd === null));
+  const overloaded = await run(() => failedAnswer('server_error', 503), { prompts: ['one prompt here'] });
+  assert.ok(overloaded.record.answers.every((a) => a.cost_usd === 0));
+});

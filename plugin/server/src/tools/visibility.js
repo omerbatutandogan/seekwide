@@ -28,14 +28,14 @@ const MAX_CAP_USD = 100;
 const MIN_CAP_USD = 0.5;
 
 const STOP_NOTES = /** @type {Record<string, string>} */ ({
-  cap: 'The run stopped before the next answer could take it past the cost cap.',
+  cap: 'The run stopped before the next answer\'s assumed worst case could take it past the cost cap. An answer can cost more than assumed, so spent_usd can be above the cap, by what the answers under way cost beyond the worst case known when they were sent (one answer near the cap, at most three otherwise).',
   key_invalid: 'OpenAI refused the key (HTTP 401). The user should check the OpenAI API key in the plugin settings.',
   permission: 'OpenAI refused access (HTTP 403): the key\'s project may not be allowed to use this model or web search.',
   quota: 'OpenAI refused for billing or a spending limit (HTTP 429). The user should check the OpenAI account\'s credit and limits.',
   bad_request: 'OpenAI refused the request as invalid; the model or a parameter may have changed. Nothing more was sent.',
   repeated_failures: 'Five answers in a row failed (time-outs, server errors or answers cut short), so the run stopped.',
   cancelled: 'The run was cancelled.',
-  save_failed: 'The run file could not be saved, so the run stopped. The end save worked: the file holds every answer asked.',
+  save_failed: 'A save of the run file failed, so the run stopped.',
 });
 
 const KEY_NOTES = /** @type {Record<string, string>} */ ({
@@ -94,6 +94,13 @@ function runNotes(record) {
 export function visibilityTools(deps) {
   /** @type {Map<string, Job>} */
   const jobs = new Map();
+  /**
+   * What each dry run of this server process showed, by prompt set id: a real
+   * run takes its cap and keep_answers from here, never from a file, as a
+   * prompt set in `.seekwide/` can come with a repository.
+   * @type {Map<string, {cap_usd: number, keep_answers: boolean}>}
+   */
+  const agreed = new Map();
   // Set from the first check of a real run until its job is in `jobs` or the start failed, so two calls at once cannot both start one.
   let starting = false;
   /** Jobs that ended and are kept to be followed, newest last. */
@@ -144,16 +151,21 @@ export function visibilityTools(deps) {
       if (!(error instanceof InputError)) throw error;
       throw new ToolError(`${error.message} Fix the prompts and call ai_visibility_run again.`);
     }
-    const saved = await withStoreErrors(() => deps.savePromptSet(projectDir, { prompts, source: fromArguments ? 'arguments' : 'profile', created_at: deps.now().toISOString() }));
-    const answers = prompts.length * SAMPLES;
     const cap = args.max_cost_usd ?? DEFAULT_CAP_USD;
+    const keepAnswers = args.keep_answers ?? keepAnswersSetting(deps.env);
+    const saved = await withStoreErrors(() => deps.savePromptSet(projectDir, { prompts, source: fromArguments ? 'arguments' : 'profile', created_at: deps.now().toISOString() }));
+    agreed.set(saved.set.id, { cap_usd: cap, keep_answers: keepAnswers });
+    const answers = prompts.length * SAMPLES;
     const estimate = estimateRun(answers);
     const key = deps.openAiKey();
     const matchBrand = brandMatcher(names);
     const notes = ['Only the prompts, and the country when the profile names one, are sent to OpenAI (api.openai.com), with the user\'s key. The brand names and the site stay on this machine.'];
+    const unbranded = prompts.filter((prompt) => !matchBrand(prompt).matched).length;
     if (answers < MIN_ANSWERS) notes.push(`${prompts.length} prompts give ${answers} answers, fewer than ${MIN_ANSWERS}: no provider-level figure will be shown, only figures per prompt. At least ${Math.ceil(MIN_ANSWERS / SAMPLES)} prompts are needed.`);
+    else if (unbranded * SAMPLES < MIN_ANSWERS) notes.push(`Only ${unbranded} prompts do not name the brand, giving ${unbranded * SAMPLES} answers: the mention rate counts only those, so it will not be shown across prompts. At least ${Math.ceil(MIN_ANSWERS / SAMPLES)} prompts that do not name the brand are needed.`);
     if (country === null) notes.push('The profile names no market, so OpenAI assumes the United States.');
-    if (estimate.worst_total > cap) notes.push('The worst case is above the cap. The run stops before an answer could take it past the cap, so it may end incomplete.');
+    if (estimate.worst_total > cap) notes.push('The assumed worst case is above the cap. The run stops before an answer\'s assumed worst case could take it past the cap, so it may end incomplete.');
+    notes.push('The worst case is an assumption: an answer can read more search results than assumed, so a run can end above the cap, by what the answers under way cost beyond the worst case known when they were sent (one answer near the cap, at most three otherwise). The first request goes alone and the worst case rises to the dearest answer seen, which keeps this small.');
     if (key !== 'set') notes.push(KEY_NOTES[key]);
     return {
       dry_run: true,
@@ -167,7 +179,7 @@ export function visibilityTools(deps) {
       prices: OPENAI_PRICES,
       cap_usd: cap,
       key,
-      keep_answers: args.keep_answers ?? keepAnswersSetting(deps.env),
+      keep_answers: keepAnswers,
       saved_to: saved.relative,
       notes,
       _note: VISIBILITY_NOTE,
@@ -195,6 +207,11 @@ export function visibilityTools(deps) {
     if (key !== 'set') throw new ToolError(`${KEY_NOTES[key]} Nothing was sent.`);
     const set = await withStoreErrors(() => deps.loadPromptSet(projectDir, args.prompt_set_id));
     if (set === null) throw new ToolError(`No prompt set ${String(args.prompt_set_id).slice(0, 40)} is saved in this project. Make a dry run first and pass the prompt_set_id it returns.`);
+    // The real run does what this session's dry run showed: a different cap or keep_answers needs a new dry run, so the user sees it first.
+    const terms = agreed.get(set.id);
+    if (terms === undefined) throw new ToolError('No dry run of this prompt set was made since the server started. Make a dry run, show it to the user, and ask before the real run. Nothing was sent.');
+    if (args.max_cost_usd !== undefined && args.max_cost_usd !== terms.cap_usd) throw new ToolError(`max_cost_usd ${args.max_cost_usd} differs from the cap of the dry run (${terms.cap_usd}). Make a new dry run with it, show it to the user, and ask again. Nothing was sent.`);
+    if (args.keep_answers !== undefined && args.keep_answers !== terms.keep_answers) throw new ToolError(`keep_answers differs from the dry run (${terms.keep_answers}). Make a new dry run with it, show it to the user, and ask again. Nothing was sent.`);
     const { siteUrl, names, country } = await sampleProfile(deps, projectDir);
     const startedAt = deps.now();
     const runId = await withStoreErrors(() => deps.newVisibilityRunId(projectDir, startedAt));
@@ -204,8 +221,8 @@ export function visibilityTools(deps) {
     const record = {
       schema_version: VISIBILITY_SCHEMA_VERSION, run_id: runId, provider: 'openai', api: 'responses', tool: 'web_search', tool_choice: 'auto',
       model_requested: OPENAI_PRICES.model, models_returned: [], country, prompt_set_id: set.id, prompts: set.prompts, site_url: siteUrl, brand_names: names,
-      samples: SAMPLES, seed, cap_usd: args.max_cost_usd ?? DEFAULT_CAP_USD, spent_usd: 0, prices_verified: OPENAI_PRICES.last_verified, matcher_version: MATCHER_VERSION,
-      keep_answers: args.keep_answers ?? keepAnswersSetting(deps.env), started_at: startedAt.toISOString(), finished_at: null, status: 'running', stop_reason: null,
+      samples: SAMPLES, seed, cap_usd: terms.cap_usd, spent_usd: 0, prices_verified: OPENAI_PRICES.last_verified, matcher_version: MATCHER_VERSION,
+      keep_answers: terms.keep_answers, started_at: startedAt.toISOString(), finished_at: null, status: 'running', stop_reason: null,
       answers_planned: set.prompts.length * SAMPLES, answers: [],
     };
     const controller = new AbortController();
@@ -270,8 +287,8 @@ export function visibilityTools(deps) {
             description: `Dry run only: the prompts as the user approved them, ${PROMPT_LIMITS.minChars} to ${PROMPT_LIMITS.maxChars} characters each. Defaults to the profile's target_queries.`,
           },
           prompt_set_id: { type: 'string', maxLength: 40, description: 'A real run: the prompt_set_id the dry run returned.' },
-          max_cost_usd: { type: 'number', minimum: MIN_CAP_USD, maximum: MAX_CAP_USD, description: `The most the run may spend, in US dollars (default ${DEFAULT_CAP_USD}).` },
-          keep_answers: { type: 'boolean', description: 'Keep the raw answers next to the figures. Defaults to the plugin setting ai_visibility_keep_answers (on).' },
+          max_cost_usd: { type: 'number', minimum: MIN_CAP_USD, maximum: MAX_CAP_USD, description: `Dry run: the most the run may spend, in US dollars (default ${DEFAULT_CAP_USD}), remembered for the real run. A real run uses the cap of this session's dry run of the prompt set; a different value is refused.` },
+          keep_answers: { type: 'boolean', description: 'Dry run: keep the raw answers next to the figures, remembered for the real run. Defaults to the plugin setting ai_visibility_keep_answers (on). A real run uses the dry run\'s choice; a different value is refused.' },
           job_id: { type: 'string', maxLength: 100, description: 'Follow a running sample: the job_id a real run returned.' },
           wait_seconds: { type: 'integer', minimum: 0, maximum: 25, description: 'With job_id: wait up to this long for the sample to end.' },
           cancel: { type: 'boolean', description: 'With job_id: stop the sample. Answers already asked are kept.' },
