@@ -24,7 +24,7 @@ A release is tagged on `main` (`vX.Y.Z`) right after the merge that brings it th
 
 ## Reporting a wrong finding
 
-A finding that is wrong on your site is the most useful report you can send. Open an issue with:
+A finding that is wrong on your site is the most useful report you can send. Open an issue (the "Wrong finding" form asks for these) with:
 
 - the check id (for example `seo.canonical.multiple`),
 - the URL, or the HTML and response headers of the page,
@@ -42,6 +42,42 @@ A confirmed false finding gets a regression test from your example.
 6. Bump `RULES_VERSION` in `plugin/server/src/config.js` when an existing check changes what it reports.
 
 Rules of thumb without an official source can only be `info` checks with weight 0.
+
+## Your first contribution
+
+The smallest change that helps is a check. This walks through one that exists, `seo.html.lang_missing` (a page whose `<html>` has no `lang` attribute), because a new check has the same parts: a spec row, a definition, a test and a generated line in `docs/checks.md`. For something to work on, see the issues labelled [good first issue](https://github.com/omerbatutandogan/seekwide/labels/good%20first%20issue) and say in the issue that you take it. A rule you will not write yourself goes in the "New check proposal" form. If a rule needs data the crawl does not record yet, open an issue before you write code.
+
+Install the plugin's dependencies once (see "Before you start") and branch from `dev`.
+
+1. The spec row. Find the rule:
+
+   ```bash
+   grep -n "seo.html.lang_missing" docs/CHECKS-SPEC.md
+   ```
+
+   The row gives the unit (every html page), when it fails (`html_lang` is null), severity and weight (`low / 1`), confidence (`confirmed`) and the key of its official page (`LANG`). The reference list at the end of the file gives the URL of that key and the date the page was read. For a new check, read the official page first, write the row, and add the page and the date to the list.
+
+2. The definition. It is `langMissing` in `plugin/server/src/checks/seo/html.js`. `...SEO` supplies the module, the engine and `last_verified`; `doc_ref: DOCS.LANG` names the page (the URLs are in `common.js` next to it); `run(ctx)` returns one result per unit, `pass` or `fail` with the page's `url`, a `selector` and `evidence` (`observed`, `expected`), from fields of the page record such as `page.html_lang`. The checks of a new file are added to the list in `index.js` of the same folder. A check whose page you read on another day sets its own `last_verified`, as `article.js` there does.
+
+3. The test. It is `seo.html.lang_missing fails html pages without a lang attribute` in `test/checks/seo/page.test.js`. `makePage` (`test/helpers/factories.js`) builds a crawled page, and `audit` (`test/checks/seo/helpers.js`) runs the check through the real engine and returns the `units` it looked at, the pages that `failed` and the `findings`. The test has a page that passes, one that fails and one the check does not apply to (a 404 is not an html page). Run it alone:
+
+   ```bash
+   node --test test/checks/seo/page.test.js
+   ```
+
+4. The numbers other files state. A new check in the seo module changes the ids, the table of severities and the `last_verified` dates in `test/checks/seo/index.test.js`, `checks_total` in `test/integration/audit.test.js` and the counts of checks in the README ("What it does today"). `npm test` names the tests that fail; the README is yours to update.
+
+5. `docs/checks.md` is written from the definition (title, description, recommendation, documentation link, `last_verified`) and is never edited by hand:
+
+   ```bash
+   node scripts/gen-checks-doc.js
+   ```
+
+   Your check's row and the counts should be the only changes in `git diff docs/checks.md`. CI runs the same script with `--check`.
+
+6. Run the checks (see "Checks to run"). `npm run check` runs all of them.
+
+Then open the pull request into `dev` and fill in its template.
 
 ## Ground rules
 
