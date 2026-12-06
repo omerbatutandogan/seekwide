@@ -86,3 +86,17 @@ test('seo.sitemap.url_canonicalized fails listed pages whose canonical points el
   assert.deepEqual(findings[0].evidence.observed, [`${SITE}/main`]);
   assert.equal(findings[0].line, 6);
 });
+
+test('seo.sitemap.file_error passes for a valid text (.txt) sitemap', () => {
+  const { units, failed } = audit('seo.sitemap.file_error', {
+    pages: [makePage({ url: `${SITE}/` })],
+    sitemap: {
+      loaded: true,
+      files: [{ url: `${SITE}/sitemap.txt`, status: 200, type: 'urlset', count: 1, error: null }],
+      urls: [`${SITE}/`],
+      truncated: false,
+    },
+  });
+  assert.deepEqual(units, [`${SITE}/sitemap.txt`]);
+  assert.deepEqual(failed, []);
+});

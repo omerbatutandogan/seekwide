@@ -361,3 +361,43 @@ test('a listed file whose redirect is refused was requested, so it counts toward
   assert.equal(result.truncated, true);
   assert.deepEqual(calls.map((c) => c.url), [`${S}/a.xml`]);
 });
+
+test('reads a listed .txt text sitemap, ignores blank lines, normalizes and deduplicates', async () => {
+  const { fetch } = fakeFetch({
+    [`${S}/sitemap.txt`]: { text: `\n${S}/a\n\n${S}/a\n${S}/b/\n` },
+  });
+  const result = await loadSitemaps([`${S}/sitemap.txt`], { fetch });
+  assert.equal(result.files[0].type, 'urlset');
+  assert.equal(result.files[0].error, null);
+  assert.deepEqual(result.urls, [`${S}/a`, `${S}/b/`]);
+});
+
+test('a .txt sitemap with a non-URL line is invalid and names only the line number', async () => {
+  const secretToken = 'not-a-url-secret-value';
+  const { fetch } = fakeFetch({
+    [`${S}/sitemap.txt`]: { text: `${S}/ok\n${secretToken}\n` },
+  });
+  const result = await loadSitemaps([`${S}/sitemap.txt`], { fetch });
+  assert.equal(result.files[0].type, 'invalid');
+  assert.match(result.files[0].error ?? '', /line 2/);
+  assert.equal((result.files[0].error ?? '').includes(secretToken), false);
+});
+
+test('reads a .txt sitemap listed inside a sitemap index', async () => {
+  const { fetch } = fakeFetch({
+    [`${S}/index.xml`]: { text: `<?xml version="1.0"?><sitemapindex><sitemap><loc>${S}/pages.txt</loc></sitemap></sitemapindex>` },
+    [`${S}/pages.txt`]: { text: `${S}/one\n${S}/two\n` },
+  });
+  const result = await loadSitemaps([`${S}/index.xml`], { fetch });
+  assert.equal(result.files.length, 2);
+  assert.equal(result.files[1].type, 'urlset');
+  assert.deepEqual(result.urls, [`${S}/one`, `${S}/two`]);
+});
+
+test('plain text served without a .txt path remains invalid', async () => {
+  const { fetch } = fakeFetch({
+    [`${S}/sitemap.list`]: { text: `${S}/one\n` },
+  });
+  const result = await loadSitemaps([`${S}/sitemap.list`], { fetch });
+  assert.equal(result.files[0].type, 'invalid');
+});

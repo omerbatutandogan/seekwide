@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import zlib from 'node:zlib';
 
 import { loadSitemaps } from '../../plugin/server/src/net/sitemap.js';
-import { scanSitemap } from '../../plugin/server/src/net/sitemap-scan.js';
+import { scanSitemap, scanTextSitemap } from '../../plugin/server/src/net/sitemap-scan.js';
 import { fakeFetch } from './fake-fetch.js';
 
 const S = 'https://site.test';
@@ -75,5 +75,12 @@ test('an index with a few children is read as before', async () => {
 
 test('a loc too long to be a URL is dropped without keeping its text', () => {
   const scan = scanSitemap(`${HEAD}<urlset><url><loc>${S}/${'x'.repeat(1024 * 1024)}</loc></url><url><loc>${S}/ok</loc></url></urlset>`);
+  assert.deepEqual(scan.locs, ['', `${S}/ok`]);
+});
+
+test('a long line in a text sitemap scans in linear time and drops overlong URLs', () => {
+  const start = cpuMs();
+  const scan = scanTextSitemap(`${S}/${'x'.repeat(1024 * 1024)}\n${S}/ok\n`);
+  assert.ok(cpuMs() - start < 200);
   assert.deepEqual(scan.locs, ['', `${S}/ok`]);
 });
