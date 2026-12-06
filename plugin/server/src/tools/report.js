@@ -110,6 +110,10 @@ export function reportTools(deps) {
             maxItems: IMPORT_SOURCES.length + AI_SOURCES.length + LINK_SOURCES.length + REVIEW_SOURCES.length + YOUTUBE_SOURCES.length + SOCIAL_SOURCES.length + REACH_SOURCES.length,
             description: 'Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms and social reach exports to show (search_data_import). Defaults to every source imported into the project; [] leaves them out.',
           },
+          ai_answers: {
+            type: 'boolean',
+            description: 'Show the newest AI answer sample of the audited site (ai_visibility_run) in its own section, in the ai module\'s part of the report: only for an audit that includes the ai module. Defaults to true; false leaves it out.',
+          },
         },
         additionalProperties: false,
       },
@@ -200,6 +204,9 @@ export function reportTools(deps) {
           reach.push(data);
         }
         const logs = await withStoreErrors(() => deps.loadLogImport(projectDir));
+        // The sample belongs to the ai module's part of the report: an audit without the ai module shows none.
+        const withAi = Array.isArray(run.modules_requested) && run.modules_requested.includes('ai');
+        const aiAnswers = args.ai_answers === false || !withAi || typeof run.start_url !== 'string' ? null : (await withStoreErrors(() => deps.latestVisibilityRun(projectDir, run.start_url))).record;
 
         const options = {
           ...(args.executive_summary !== undefined ? { executiveSummary: args.executive_summary } : {}),
@@ -209,6 +216,7 @@ export function reportTools(deps) {
           ...(comparison ? { comparison } : {}),
           ...(search.length > 0 ? { search } : {}),
           ...(logs !== null ? { logs } : {}),
+          ...(aiAnswers !== null ? { aiAnswers } : {}),
           ...(aiSearch.length > 0 ? { aiSearch } : {}),
           ...(links.length > 0 ? { links } : {}),
           ...(reviews !== null ? { reviews } : {}),
@@ -239,7 +247,7 @@ export function reportTools(deps) {
           files[format] = file;
           bytes[format] = Buffer.byteLength(content, 'utf8');
         }
-        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source)], server_logs: logs !== null, ...(progress !== null ? { progress_runs: progress.runs.length } : {}) };
+        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source)], server_logs: logs !== null, ai_answers: aiAnswers?.run_id ?? null, ...(progress !== null ? { progress_runs: progress.runs.length } : {}) };
       },
     },
   ];

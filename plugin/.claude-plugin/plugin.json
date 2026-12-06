@@ -1,7 +1,7 @@
 {
   "name": "seekwide",
   "displayName": "Seekwide",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Claude Code plugin for site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and fixes verified by a second audit.",
   "author": {
     "name": "omerbatutandogan",
@@ -51,12 +51,26 @@
       "description": "Optional. Used to measure Core Web Vitals with Google's PageSpeed Insights API and Chrome UX Report API; enable both for the key's Google Cloud project. The key is sent only to those two APIs. Without it, real-user data is not collected and Google usually refuses the lab test.",
       "sensitive": true,
       "default": ""
+    },
+    "openai_api_key": {
+      "type": "string",
+      "title": "OpenAI API key",
+      "description": "Optional. Used only by /seekwide:visibility, which you start yourself, to ask OpenAI's Responses API with web search how its answers mention your brand and cite your site. Billed to your OpenAI account; the skill shows the cost estimate and asks before it sends anything. The key is sent only to api.openai.com.",
+      "sensitive": true,
+      "default": ""
+    },
+    "ai_visibility_keep_answers": {
+      "type": "boolean",
+      "title": "Keep AI answers",
+      "description": "Whether /seekwide:visibility keeps the raw answers in .seekwide/ai-visibility/ next to the figures. Turn off to keep the figures and cited URLs only.",
+      "default": true
     }
   },
   "network": {
     "hosts": [
       "pagespeedonline.googleapis.com",
-      "chromeuxreport.googleapis.com"
+      "chromeuxreport.googleapis.com",
+      "api.openai.com"
     ]
   }
 }

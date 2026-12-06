@@ -2,7 +2,13 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.17.0 (2026-12-07)
+
+AI answers can be sampled: `/seekwide:visibility` asks OpenAI's Responses API, with web search and your own key, the prompts you agree on, after a dry run shows the cost and you say yes, and reports how often the answers name your brand and cite your site, each as a rate with an interval. It is opt-in and the only part of Seekwide that contacts an AI vendor; audits still never do. No check is added or changed, so the rule set stays 0.2.9 and the audit still has 161 checks, 112 of them scored.
+
+### Added
+
+- **AI answers, an API sample (`/seekwide:visibility`, tool `ai_visibility_run`).** Asks OpenAI's Responses API, with the web search tool, one model and `tool_choice: "auto"`, the prompts agreed from the profile's target queries, 5 times each, and reports the share of answers that searched, how often the brand is named in answers to unbranded prompts, and how often the site is cited, each with a 95 % Wilson interval and only from 50 answers up. A dry run (the default) shows the estimate, the worst case, the price table's date and the cap (10 dollars by default, at most 100); the skill asks before a real run, which runs with the dry run's cap and `keep_answers` and stops before a request whose assumed worst case could pass the cap (input tokens cannot be limited, so a run can end above it, by what the answers under way cost beyond the worst case known when they were sent (one answer near the cap, at most three otherwise)). The key is a new secret setting, `openai_api_key`, sent only to `api.openai.com` in the `Authorization` header; tools never see it. Runs are kept in `.seekwide/ai-visibility/` with the answers, unless the new `ai_visibility_keep_answers` setting is off. `report_render` adds an "AI answers (API sample)" section with the cited URLs as links to the report of an audit with the `ai` module, from the newest sample of the audited site, unless `ai_answers` is false. No score, finding or severity changes, and no audit contacts an AI vendor.
 
 ### Changed
 
