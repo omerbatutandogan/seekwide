@@ -115,7 +115,7 @@ describe('repo mode on the plain HTML fixture', () => {
     assert.match(md, /Source: `about\.html:3` \(route `\/about\.html`\)/);
     assert.match(md, /Source: `services\.html:17` \(route `\/services\.html`\)/);
     assert.match(md, /\*\*Source files:\*\* Plain HTML project\./);
-    assert.match(html, /<span class="src">Source <code>contact\.html:15<\/code> <span class="k">Route<\/span><code>\/contact\.html<\/code>/);
+    assert.match(html, /<span class="src">Source <code class="p">contact\.html:15<\/code> <span class="k">Route<\/span><code class="p">\/contact\.html<\/code>/);
     assert.match(html, /<dt>Source files<\/dt>/);
   });
 

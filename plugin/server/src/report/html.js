@@ -86,8 +86,16 @@ const scoreText = (value) => (value === null ? 'n/a' : String(value));
 /** @param {Html} table @returns {Html} A table in a wrapper that scrolls sideways on a narrow screen. */
 const tw = (table) => html`<div class="tw">${table}</div>`;
 
+/** A figure whose value is longer than this (a period, "2026-10 to 2026-11") is set smaller, and wraps between words only. */
+const LONG_FIGURE = 12;
+/** A number ("1,234,567,890", "12.5 %") keeps the full size whatever its length: it has no words to wrap between. */
+const NUMBER = /^[\d.,%+\- ]+$/;
+
+/** @param {string} value @returns {Html} The words of a long figure, each kept on one line ("2026-11-15" never breaks at a hyphen). */
+const figureWords = (value) => html`${value.split(' ').map((word, i) => html`${i > 0 ? ' ' : ''}${word.length <= LONG_FIGURE ? html`<span class="w">${word}</span>` : word}`)}`;
+
 /** @param {{label: string, value: string}[]} figures */
-const figs = (figures) => html`<div class="figs">${figures.map((f) => html`<div class="fig"><b>${f.value}</b><span>${f.label}</span></div>`)}</div>`;
+const figs = (figures) => html`<div class="figs">${figures.map((f) => html`<div class="fig">${f.value.length > LONG_FIGURE && !NUMBER.test(f.value) ? html`<b class="lg">${figureWords(f.value)}</b>` : html`<b>${f.value}</b>`}<span>${f.label}</span></div>`)}</div>`;
 
 /** @param {string[]} items */
 const notes = (items) => (items.length > 0 ? html`<ul class="meta-p">${items.map((note) => html`<li>${note}</li>`)}</ul>` : '');
@@ -248,7 +256,7 @@ ${g.examples.length > 0 ? html`<p>Examples: ${g.examples.map((url, n) => html`${
 function sourceHtml(f) {
   if (f.source === null) return '';
   const { file, line, route } = f.source;
-  return html`<code>${line === null ? file : `${file}:${line}`}</code>${route === null ? '' : html` <span class="k">Route</span><code>${route}</code>`}`;
+  return html`<code class="p">${line === null ? file : `${file}:${line}`}</code>${route === null ? '' : html` <span class="k">Route</span><code class="p">${route}</code>`}`;
 }
 
 /** @param {Finding} f */
@@ -330,7 +338,7 @@ function manyPages(g) {
   const dash = html`&mdash;`;
   /** @type {{head: string, cell: (f: Finding) => Html}[]} */
   const columns = [
-    ...common.differing.map((label) => ({ head: label, cell: (/** @type {Finding} */ f) => { const p = partOf(f, label); return p === undefined ? dash : p.kind === 'code' ? html`<code>${p.value}</code>` : html`${p.value}`; } })),
+    ...common.differing.map((label) => ({ head: label, cell: (/** @type {Finding} */ f) => { const p = partOf(f, label); return p === undefined ? dash : p.kind === 'code' ? html`<code class="p">${p.value}</code>` : html`${p.value}`; } })),
     ...(!common.sameSelector && shown.some((f) => f.selector) ? [{ head: 'Selector', cell: (/** @type {Finding} */ f) => (f.selector ? html`<code>${f.selector}</code>` : dash) }] : []),
     ...(!common.sameLine && shown.some((f) => f.line !== null) ? [{ head: 'Line', cell: (/** @type {Finding} */ f) => (f.line === null ? dash : html`${f.line}`) }] : []),
     ...(shown.some(showsTraffic) ? [{ head: 'Search data', cell: (/** @type {Finding} */ f) => (showsTraffic(f) ? html`${trafficText(/** @type {NonNullable<Finding['traffic']>} */ (f.traffic))}` : dash) }] : []),
@@ -370,7 +378,7 @@ function allFindings(r, modules) {
       if (groups.length === 0) return '';
       const findings = findingCount(groups);
       return html`<h4 class="band b-${severity}">${icon(severity)}${sevLabel(severity)} <span class="x">&middot; ${plural(groups.length, 'check')}, ${plural(findings, 'finding')}${severity === 'info' ? ' · informational checks do not change a score' : ''}</span></h4>
-${severity === 'info' ? html`<p class="pnote">Info rows are closed. This browser prints them without their evidence; open them on screen to see it.</p>` : ''}${groups.map((g) => checkRow(r, g))}`;
+${severity === 'info' ? html`<p class="pnote">Info rows are closed. This browser prints only their summary lines; open a row before printing to include its evidence.</p>` : ''}${groups.map((g) => checkRow(r, g))}`;
     });
     return html`<div class="panel mod" id="${m.id}"><div class="mod-h"><h3>${m.label}</h3>${moduleResult(m.score)}${sevChips(m.groups)}</div>${bands}</div>`;
   });
@@ -388,7 +396,7 @@ function scope(r) {
 function fixes(r) {
   const f = r.fixes;
   if (f === null) return '';
-  const rows = f.rows.map((row) => html`<tr><td><strong>${FIX_OUTCOME_LABELS[row.outcome]}</strong></td><td>${row.title} (<code>${row.checkId}</code>)</td><td>${row.url === null ? 'Whole site' : urlHtml(row.url)}</td><td>${row.file === null ? '—' : html`<code>${row.file}</code>`}</td><td>${row.detail}${row.replacedBy.length > 0 ? html` Now reported: ${row.replacedBy.join('; ')}.` : ''}</td></tr>`);
+  const rows = f.rows.map((row) => html`<tr><td><strong>${FIX_OUTCOME_LABELS[row.outcome]}</strong></td><td>${row.title} (<code>${row.checkId}</code>)</td><td>${row.url === null ? 'Whole site' : urlHtml(row.url)}</td><td>${row.file === null ? '—' : html`<code class="p">${row.file}</code>`}</td><td>${row.detail}${row.replacedBy.length > 0 ? html` Now reported: ${row.replacedBy.join('; ')}.` : ''}</td></tr>`);
   return html`<section id="fixes"><h2>Fixes verified in this run</h2><div class="panel pad">
 <p>${f.summary} Compared with run <code>${f.baseRunId}</code>.</p>
 <p class="note">${FIXES_NOTE}</p>
@@ -453,9 +461,8 @@ ${source.notes.map((note) => html`<p class="meta-p">${note}</p>`)}</div>`);
 function logsSection(r) {
   const l = r.logs;
   if (l === null) return '';
-  const rows = l.rows.map((row) => html`<tr><td><code>${row.token}</code></td><td>${row.vendor}</td><td class="n">${row.requests}</td><td class="n">${row.robotsTxt}</td><td>${row.statuses}</td><td>${row.days}</td><td class="n">${row.paths}</td><td>${row.access}</td></tr>`);
-  return html`<section id="server-logs"><h2>AI crawlers in the server logs (imported)</h2><div class="panel pad">
-<p class="note">${l.supplied}</p>
+  const rows = l.rows.map((row) => html`<tr><td><code>${row.token}</code></td><td>${row.vendor}</td><td class="n">${row.requests}</td><td class="n">${row.robotsTxt}</td><td>${row.statuses}</td><td class="dt">${row.days}</td><td class="n">${row.paths}</td><td>${row.access}</td></tr>`);
+  return html`<section id="server-logs"><h2>AI crawlers in the server logs (imported)</h2><p class="note">${l.supplied}</p><div class="panel pad">
 <dl><dt>Files</dt><dd>${l.files}</dd><dt>Period</dt><dd>${l.period}</dd><dt>Lines</dt><dd>${l.linesText}</dd></dl>
 ${rows.length > 0 ? tw(html`<table><thead><tr><th scope="col">Crawler</th><th scope="col">Vendor</th><th scope="col" class="n">Requests</th><th scope="col" class="n">robots.txt requests</th><th scope="col">Statuses</th><th scope="col">Days</th><th scope="col" class="n">Distinct paths</th><th scope="col">robots.txt in this audit</th></tr></thead><tbody>${rows}</tbody></table>`) : ''}
 ${l.topPaths.length > 0 ? html`<h3>Most requested paths</h3><ul>${l.topPaths.map((top) => html`<li><code>${top.token}</code>: ${top.paths}</li>`)}</ul>` : ''}
@@ -489,7 +496,7 @@ function linksSection(r) {
   const targets = l.targets === null ? '' : html`<div class="panel pad"><h3>Pages other sites link to</h3><p class="meta-p">From the file <code>${l.targets.file}</code>, imported on ${l.targets.imported}.</p>${figs(l.targets.figures)}
 ${tw(html`<table><thead><tr><th scope="col">Page</th><th scope="col" class="n">Incoming links</th><th scope="col" class="n">Linking sites</th><th scope="col">In this audit</th></tr></thead><tbody>${l.targets.rows.map((row) => html`<tr><td>${urlHtml(row.url)}</td><td class="n">${row.links}</td><td class="n">${row.sites}</td><td>${row.problem ? html`<b>${row.state}</b>` : row.state}</td></tr>`)}</tbody></table>`)}${notes(l.targets.notes)}</div>`;
   const latest = l.latest === null ? '' : html`<div class="panel pad"><h3>Latest links</h3><p class="meta-p">From the file <code>${l.latest.file}</code>, imported on ${l.latest.imported}.</p>${figs(l.latest.figures)}
-${tw(html`<table><thead><tr><th scope="col">Linking site</th><th scope="col" class="n">Linking pages</th><th scope="col">Last crawled</th></tr></thead><tbody>${l.latest.hosts.map((host) => html`<tr><td><code>${host.host}</code></td><td class="n">${host.pages}</td><td>${host.newest}</td></tr>`)}</tbody></table>`)}${notes(l.latest.notes)}</div>`;
+${tw(html`<table><thead><tr><th scope="col">Linking site</th><th scope="col" class="n">Linking pages</th><th scope="col">Last crawled</th></tr></thead><tbody>${l.latest.hosts.map((host) => html`<tr><td><code class="p">${host.host}</code></td><td class="n">${host.pages}</td><td>${host.newest}</td></tr>`)}</tbody></table>`)}${notes(l.latest.notes)}</div>`;
   return html`<section id="links-from-other-sites"><h2>Links from other sites (imported)</h2><p class="note">${l.supplied}</p>${targets}${latest}</section>`;
 }
 
