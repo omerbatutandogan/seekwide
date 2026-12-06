@@ -300,6 +300,6 @@ export {};
  *   has none, and in records made before plugin version 0.13.0.
  * @property {string[]} [limits_reached]  The caps that stopped the reading of this page, when any did: `tags` (the
  *   document was parsed up to its 200,000th tag), a list at its cap by field name (`links`, `images`, `headings`…),
- *   `list_chars`, and the security scan's (`security.hosts`, `security.hidden_hosts`, `security.visible_hosts`,
+ *   `list_chars`, `microdata` (the microdata reader's item, depth or visit cap, extract/microdata.js), and the security scan's (`security.hosts`, `security.hidden_hosts`, `security.visible_hosts`,
  *   `security.embeds`, `security.references`). Absent when none did, and in records made before 0.1.1.
  */

@@ -183,10 +183,26 @@ test('a Product that names its group in isVariantOf, by @id or inline, is a vari
   assert.deepEqual(inline.map(shared), [expected]);
   const unresolved = productsOf({ ...variant, isVariantOf: { '@id': '#elsewhere' } });
   assert.deepEqual(unresolved.map(shared), [[false, false, false, false, null]], 'a group not in the block gives nothing');
-  // Google's example also lists the variants of the other page by their url only: they are not units here.
-  const links = productsOf([group, { ...variant, isVariantOf: { '@id': '#coat' } }, { '@type': 'Product', isVariantOf: { '@id': '#coat' }, url: `${SITE}/coat/green` }]);
-  assert.equal(links.length, 1);
-  assert.equal(productsOf({ ...group, hasVariant: [variant, { '@type': 'Product', url: `${SITE}/coat/green` }] }).length, 1);
+});
+
+test('a variant that gives only its url is a link to another page, not a unit, only when the url is another page', () => {
+  const group = { '@type': 'ProductGroup', '@id': '#coat', name: 'Coat', brand: 'Acme' };
+  const variant = { '@type': 'Product', name: 'Small coat', offers: OFFER, isVariantOf: { '@id': '#coat' } };
+  const pageUrl = `${SITE}/coat/blue`;
+  /** @param {unknown} data */
+  const on = (data) => parseJsonLd(JSON.stringify(data), 1, { pageUrl, baseUrl: pageUrl }).products ?? [];
+  // Google's multi-page example lists the variants of the other page by their url only.
+  const link = { '@type': 'Product', isVariantOf: { '@id': '#coat' }, url: `${SITE}/coat/green?size=small` };
+  assert.equal(on([group, variant, link]).length, 1);
+  assert.equal(on([group, variant, { ...link, url: '/coat/green' }]).length, 1, 'a relative url resolves against the page');
+  assert.equal(on({ ...group, hasVariant: [variant, { '@type': 'Product', url: `${SITE}/coat/green` }] }).length, 1);
+  // A variant whose url is this page, or that gives nothing, is a broken variant of this page and stays a unit.
+  assert.equal(on([group, variant, { ...link, url: pageUrl }]).length, 2);
+  assert.equal(on([group, variant, { '@type': 'Product', isVariantOf: { '@id': '#coat' } }]).length, 2);
+  assert.equal(on({ ...group, hasVariant: [variant, { '@type': 'Product' }] }).length, 2);
+  assert.equal(productsOf([group, variant, link]).length, 2, 'without the page\'s URL no variant is taken for a link');
+  const { stat, findings } = audit('seo.product.required_missing', { pages: [makePage({ url: pageUrl, jsonld: [parseJsonLd(JSON.stringify([group, variant, { ...link, url: pageUrl }]), 3, { pageUrl })] })] });
+  assert.deepEqual([stat.applicable, stat.failed, findings[0]?.evidence.observed], [2, 1, { missing: ['name', 'offers, review or aggregateRating'], variant: true }]);
 });
 
 test('a variant listed in hasVariant that also names its group in isVariantOf is read once', () => {
@@ -269,6 +285,24 @@ test('microdata: a product the page also gives in JSON-LD, by name or url, is co
   assert.equal(byUrl.microdata_products, undefined, 'the same url');
   const other = htmlPage('/plate', `${jsonld}\n${MICRODATA.replace('Dinner plate', 'Side plate')}`);
   assert.equal(other.microdata_products?.length, 1, 'a different product is read');
+});
+
+test('microdata: a product the page gives in JSON-LD as a ProductGroup with variants is counted once', () => {
+  const group = { '@context': 'https://schema.org', '@type': 'ProductGroup', name: 'Coat', url: `${SITE}/coat`, brand: 'Acme',
+    hasVariant: [{ '@type': 'Product', name: 'Small coat', offers: OFFER }, { '@type': 'Product', name: 'Large coat', offers: OFFER }] };
+  const record = htmlPage('/coat', `<script type="application/ld+json">${JSON.stringify(group)}</script>\n${MICRODATA.replace('Dinner plate', 'Coat')}`);
+  assert.equal(record.microdata_products, undefined);
+  assert.equal(audit('seo.product.required_missing', { pages: [record] }).stat.applicable, 2, 'the two JSON-LD variants');
+});
+
+test('microdata: a name and a price given twice on a complete page are not reported missing', () => {
+  const twice = MICRODATA.replace('<h1 itemprop="name">Dinner plate</h1>', '<h1 itemprop="name">Dinner plate</h1><meta itemprop="name" content="Dinner plate">')
+    .replace('<span itemprop="price" content="14.00">£14.00</span>', '<meta itemprop="price" content="14.00"><span itemprop="price">£14.00</span>');
+  const record = htmlPage('/plate', twice);
+  for (const id of ['seo.product.required_missing', 'seo.product.price_missing', 'seo.product.price_format']) {
+    const { stat } = audit(id, { pages: [record] });
+    assert.deepEqual([stat.applicable, stat.failed], [1, 0], id);
+  }
 });
 
 test('seo.product.price_missing: a microdata offer without a price is reported with a microdata selector', () => {

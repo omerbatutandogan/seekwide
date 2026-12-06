@@ -40,6 +40,7 @@ const LIMIT_WORDS = {
   tags: 'the document was read up to its 200,000th tag',
   links: 'the first 5,000 links were kept',
   list_chars: 'the link, image and hreflang lists reached their size limit',
+  microdata: 'the microdata was read up to its limit (200 items, 200,000 nodes)',
   'security.hosts': 'the hidden-link scan followed its first 10,000 linked hosts',
   'security.hidden_hosts': 'the first 200 hosts of hidden links were kept',
   'security.visible_hosts': 'the first 1,000 hosts of visible links were kept',

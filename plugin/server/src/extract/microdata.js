@@ -6,13 +6,19 @@
 import { LIMITS } from '../config.js';
 import { clip, collapseWhitespace } from '../util/strings.js';
 import { normalizeUrl } from '../util/url.js';
-import { attr, lineOf, textOf } from './dom.js';
+import { attr, lineOf } from './dom.js';
 import { productIdentity, productUnits } from './jsonld.js';
 
 const MAX_PRODUCTS = 20;
-/** How deep items nest in one another, and how many property elements are read per page. */
-const MAX_DEPTH = 16;
-const MAX_PROPERTIES = 10_000;
+/** Top-level items read per page. */
+export const MAX_ITEMS = 200;
+/** How deep items nest in one another. */
+export const MAX_DEPTH = 16;
+/**
+ * Nodes visited per page while reading items: every node looked at for properties (an item's descendants and the
+ * elements its `itemref` names, again for each item that names them) and every node read for a text value.
+ */
+export const MAX_VISITS = 200_000;
 /** A schema.org type or property given as a URL: its name. */
 const SCHEMA_URL = /^https?:\/\/(?:www\.)?schema\.org\/([A-Za-z][A-Za-z0-9]*)$/;
 /** The item types worth reading the page's microdata for. */
@@ -22,32 +28,18 @@ const URL_ATTR = new Map([
   ['audio', 'src'], ['embed', 'src'], ['iframe', 'src'], ['img', 'src'], ['source', 'src'], ['track', 'src'], ['video', 'src'],
   ['a', 'href'], ['area', 'href'], ['link', 'href'], ['object', 'data'],
 ]);
+/** Elements whose text is not part of a property's text value. */
+const NO_TEXT = new Set(['script', 'style', 'template', 'noscript']);
+/**
+ * The properties the product reader takes as a list (extract/jsonld.js). Any other property given more than once keeps
+ * its first non-empty value, and `price` and `lowPrice` their first plain number when a later one is and the first is not.
+ */
+const LISTS = new Set(['offers', 'review', 'hasVariant', 'image', 'brand', 'aggregateRating', 'priceSpecification', 'availability', 'mainEntity', 'isVariantOf']);
+const PRICES = new Set(['price', 'lowPrice']);
+const PLAIN_PRICE = /^\d+(?:\.\d+)?$/;
 
 /** @param {string|null} value @returns {string[]} Whitespace-separated tokens, case kept. */
 const split = (value) => (value ?? '').split(/\s+/).filter((token) => token !== '');
-
-/**
- * A property's value as the HTML Living Standard's microdata model reads it, except that a `content` attribute counts
- * on any element, as shop themes write it (`<span itemprop="price" content="14.00">£14</span>`): `content`,
- * else a URL attribute resolved against the page, `value` of `<data>` and `<meter>`, `datetime` of `<time>`, else the
- * element's text.
- * @param {DomNode} node
- * @param {string} baseUrl
- * @returns {string}
- */
-function propertyValue(node, baseUrl) {
-  const tag = node.tagName ?? '';
-  const content = attr(node, 'content');
-  if (content !== null || tag === 'meta') return clip((content ?? '').trim(), LIMITS.maxStringLength);
-  const urlAttr = URL_ATTR.get(tag);
-  if (urlAttr !== undefined) {
-    const raw = attr(node, urlAttr) ?? '';
-    return clip(normalizeUrl(raw, baseUrl) ?? raw.trim(), LIMITS.maxStringLength);
-  }
-  const value = tag === 'data' || tag === 'meter' ? attr(node, 'value') : tag === 'time' ? attr(node, 'datetime') : null;
-  if (value !== null) return clip(value.trim(), LIMITS.maxStringLength);
-  return clip(collapseWhitespace(textOf(node, false, LIMITS.maxStringLength)).trim(), LIMITS.maxStringLength);
-}
 
 /**
  * Every element of a document, in document order (`<template>` contents are a separate fragment and are not walked).
@@ -66,18 +58,28 @@ function* elements(document) {
 }
 
 /**
+ * @typedef {Object} MicrodataRead
+ * @property {MicrodataProduct[]} products
+ * @property {number} visits   Nodes visited while reading items (at most `MAX_VISITS`).
+ * @property {boolean} limited  A cap stopped the reading: `MAX_VISITS`, or more than `MAX_ITEMS` top-level items.
+ */
+
+/**
  * Every Product in the page's microdata, read as the JSON-LD reader reads a block (extract/jsonld.js, `productUnits`):
  * each top-level item (an element with `itemscope` and no `itemprop`) becomes an object with `@type` (the schema.org
  * names of its `itemtype`) and its properties, a nested item as an object. Properties are found as the microdata model
  * finds them: the item's descendants with `itemprop`, not looking inside nested items, and the elements its `itemref`
- * names by id. A product that a JSON-LD Product of the page gives by the same name (letter case and spaces aside) or the
- * same `url` is left out: the JSON-LD one is read. At most `MAX_PRODUCTS`, in document order.
+ * names by id. A product that a JSON-LD Product or ProductGroup of the page gives by the same name (letter case and
+ * spaces aside) or the same `url` is left out: the JSON-LD one is read. At most `MAX_PRODUCTS`, in document order.
+ * The page is walked twice whatever its markup (to find a Product item, then the items and ids); reading the items
+ * stops at `MAX_ITEMS` top-level items and `MAX_VISITS` nodes.
  * @param {DomNode} document
  * @param {string} baseUrl
- * @param {{name: string|null, url: string|null}[]} jsonld  The names and urls of the page's JSON-LD products.
- * @returns {MicrodataProduct[]}
+ * @param {{name: string|null, url: string|null}[]} jsonld  The names and urls of the page's JSON-LD products and groups.
+ * @param {string} pageUrl  The URL of the page, for variants that only link to another page (`productUnits`).
+ * @returns {MicrodataRead}
  */
-export function microdataProducts(document, baseUrl, jsonld) {
+export function readMicrodata(document, baseUrl, jsonld, pageUrl) {
   let wanted = false;
   for (const node of elements(document)) {
     if (attr(node, 'itemscope') !== null && split(attr(node, 'itemtype')).some((type) => PRODUCT_ITEMTYPE.test(type))) {
@@ -85,23 +87,103 @@ export function microdataProducts(document, baseUrl, jsonld) {
       break;
     }
   }
-  if (!wanted) return [];
+  if (!wanted) return { products: [], visits: 0, limited: false };
   /** @type {DomNode[]} */
   const tops = [];
   /** @type {Map<DomNode, number>} document order */
   const order = new Map();
   /** @type {Map<string, DomNode>} the first element with each id */
   const byId = new Map();
+  let limited = false;
   for (const node of elements(document)) {
     order.set(node, order.size);
     const id = attr(node, 'id');
     if (id !== null && id !== '' && !byId.has(id)) byId.set(id, node);
-    if (attr(node, 'itemscope') !== null && attr(node, 'itemprop') === null) tops.push(node);
+    if (attr(node, 'itemscope') !== null && attr(node, 'itemprop') === null) {
+      if (tops.length < MAX_ITEMS) tops.push(node);
+      else limited = true;
+    }
   }
+
+  let visits = 0;
+  /**
+   * Push nodes onto a stack, last first so that the first is popped first, counting each against the page's visits:
+   * once they are spent, the nodes past them are not pushed.
+   * @param {DomNode[]} stack
+   * @param {DomNode[]} nodes
+   */
+  const push = (stack, nodes) => {
+    const allowed = Math.min(nodes.length, MAX_VISITS - visits);
+    if (allowed < nodes.length) limited = true;
+    visits += allowed;
+    for (let i = allowed - 1; i >= 0; i -= 1) stack.push(nodes[i]);
+  };
+
+  /**
+   * The text of an element, without script, style, template and noscript text, read within the page's visits.
+   * @param {DomNode} root
+   */
+  const textValue = (root) => {
+    const wanted = 2 * LIMITS.maxStringLength;
+    let length = 0;
+    /** @type {string[]} */
+    const parts = [];
+    /** @type {DomNode[]} */
+    const stack = [];
+    push(stack, root.childNodes ?? []);
+    while (stack.length > 0 && length < wanted) {
+      const node = /** @type {DomNode} */ (stack.pop());
+      if (node.nodeName === '#text') {
+        const piece = (node.value ?? '').slice(0, wanted);
+        parts.push(piece);
+        length += piece.length;
+      } else if (node.tagName && !NO_TEXT.has(node.tagName)) push(stack, node.childNodes ?? []);
+    }
+    return clip(collapseWhitespace(parts.join('')).trim(), LIMITS.maxStringLength);
+  };
+
+  /**
+   * A property's value as the HTML Living Standard's microdata model reads it, except that a `content` attribute counts
+   * on any element, as shop themes write it (`<span itemprop="price" content="14.00">£14</span>`): `content`, else a
+   * URL attribute resolved against the page, `value` of `<data>` and `<meter>` (empty without one), `datetime` of
+   * `<time>`, else the element's text.
+   * @param {DomNode} node
+   * @returns {string}
+   */
+  const propertyValue = (node) => {
+    const tag = node.tagName ?? '';
+    const content = attr(node, 'content');
+    if (content !== null || tag === 'meta') return clip((content ?? '').trim(), LIMITS.maxStringLength);
+    const urlAttr = URL_ATTR.get(tag);
+    if (urlAttr !== undefined) {
+      const raw = attr(node, urlAttr) ?? '';
+      return clip(normalizeUrl(raw, baseUrl) ?? raw.trim(), LIMITS.maxStringLength);
+    }
+    if (tag === 'data' || tag === 'meter') return clip((attr(node, 'value') ?? '').trim(), LIMITS.maxStringLength);
+    const datetime = tag === 'time' ? attr(node, 'datetime') : null;
+    if (datetime !== null) return clip(datetime.trim(), LIMITS.maxStringLength);
+    return textValue(node);
+  };
+
+  /**
+   * Add a value to a property of an item object.
+   * @param {Record<string, unknown>} object
+   * @param {string} name
+   * @param {unknown} value
+   */
+  const assign = (object, name, value) => {
+    const current = object[name];
+    if (current === undefined) object[name] = value;
+    else if (LISTS.has(name)) {
+      if (Array.isArray(current)) current.push(value);
+      else object[name] = [current, value];
+    }
+    else if (current === '' || (PRICES.has(name) && typeof current === 'string' && !PLAIN_PRICE.test(current)
+      && typeof value === 'string' && PLAIN_PRICE.test(value))) object[name] = value;
+  };
 
   /** @type {Map<Record<string, unknown>, DomNode>} each item object and its element */
   const elementOf = new Map();
-  let budget = MAX_PROPERTIES;
   /**
    * @param {DomNode} item
    * @param {Set<DomNode>} open  The items being read, so that an item that contains itself through `itemref` ends.
@@ -109,55 +191,63 @@ export function microdataProducts(document, baseUrl, jsonld) {
    */
   const read = (item, open) => {
     const types = split(attr(item, 'itemtype')).map((type) => SCHEMA_URL.exec(type)?.[1]).filter((type) => type !== undefined);
-    /** @type {Record<string, unknown>} */
-    const object = { '@type': types };
+    /** @type {Record<string, unknown>} No prototype: property names come from the page. */
+    const object = Object.create(null);
+    object['@type'] = types;
     elementOf.set(object, item);
-    if (open.size >= MAX_DEPTH) return object;
+    if (open.size >= MAX_DEPTH) {
+      limited = true;
+      return object;
+    }
     open.add(item);
     /** @type {DomNode[]} */
     const properties = [];
     const seen = new Set([item]);
     const refs = split(attr(item, 'itemref')).map((id) => byId.get(id)).filter((node) => node !== undefined);
     /** @type {DomNode[]} */
-    const pending = [...[...(item.childNodes ?? [])].reverse(), ...refs.reverse()];
-    while (pending.length > 0 && budget > 0) {
+    const pending = [];
+    // The item's own descendants are popped first, then the elements its itemref names.
+    push(pending, refs);
+    push(pending, item.childNodes ?? []);
+    while (pending.length > 0) {
       const node = /** @type {DomNode} */ (pending.pop());
       if (!node.tagName || seen.has(node)) continue;
       seen.add(node);
-      if (attr(node, 'itemprop') !== null) {
-        properties.push(node);
-        budget -= 1;
-      }
-      if (attr(node, 'itemscope') !== null) continue;
-      const children = node.childNodes ?? [];
-      for (let i = children.length - 1; i >= 0; i -= 1) pending.push(children[i]);
+      if (attr(node, 'itemprop') !== null) properties.push(node);
+      if (attr(node, 'itemscope') === null) push(pending, node.childNodes ?? []);
     }
     properties.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     for (const node of properties) {
-      const value = attr(node, 'itemscope') === null ? propertyValue(node, baseUrl) : open.has(node) ? null : read(node, open);
+      const names = split(attr(node, 'itemprop')).map((token) => SCHEMA_URL.exec(token)?.[1] ?? token)
+        .filter((name) => !name.startsWith('@') && name !== '__proto__');
+      if (names.length === 0) continue;
+      const value = attr(node, 'itemscope') === null ? propertyValue(node) : open.has(node) ? null : read(node, open);
       if (value === null) continue;
-      for (const token of split(attr(node, 'itemprop'))) {
-        const name = SCHEMA_URL.exec(token)?.[1] ?? token;
-        const current = object[name];
-        object[name] = current === undefined ? value : Array.isArray(current) ? [...current, value] : [current, value];
-      }
+      for (const name of names) assign(object, name, value);
     }
     open.delete(item);
     return object;
   };
-  const items = tops.map((item) => read(item, new Set()));
+  /** @type {Record<string, unknown>[]} */
+  const items = [];
+  for (const item of tops) {
+    if (visits >= MAX_VISITS) break;
+    items.push(read(item, new Set()));
+  }
 
-  const names = new Set(jsonld.map((identity) => identity.name?.replace(/\s+/g, ' ').toLowerCase()).filter((name) => name !== undefined));
-  const urls = new Set(jsonld.map((identity) => (identity.url === null ? undefined : normalizeUrl(identity.url, baseUrl) ?? identity.url)).filter((url) => url !== undefined));
+  /** @param {string} name */
+  const fold = (name) => name.replace(/\s+/g, ' ').toLowerCase();
+  const names = new Set(jsonld.flatMap((identity) => (identity.name === null ? [] : [fold(identity.name)])));
+  const urls = new Set(jsonld.flatMap((identity) => (identity.url === null ? [] : [normalizeUrl(identity.url, baseUrl) ?? identity.url])));
   /** @type {MicrodataProduct[]} */
-  const out = [];
-  for (const { node, summary } of productUnits(items)) {
-    if (out.length >= MAX_PRODUCTS) break;
+  const products = [];
+  for (const { node, summary } of productUnits(items, { pageUrl, baseUrl })) {
+    if (products.length >= MAX_PRODUCTS) break;
     const { name, url } = productIdentity(node);
-    if (name !== null && names.has(name.replace(/\s+/g, ' ').toLowerCase())) continue;
+    if (name !== null && names.has(fold(name))) continue;
     if (url !== null && urls.has(normalizeUrl(url, baseUrl) ?? url)) continue;
     const element = elementOf.get(node);
-    out.push({ ...summary, line: element === undefined ? null : lineOf(element) });
+    products.push({ ...summary, line: element === undefined ? null : lineOf(element) });
   }
-  return out;
+  return { products, visits, limited };
 }

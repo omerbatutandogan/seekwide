@@ -4,6 +4,7 @@
 
 import { LIMITS } from '../config.js';
 import { clip } from '../util/strings.js';
+import { normalizeUrl } from '../util/url.js';
 import { isLocalBusinessType } from '../util/local-business.js';
 
 const MAX_TYPES = 50;
@@ -396,13 +397,25 @@ function productSummary(value, byId, group) {
 }
 
 /**
- * True when a variant gives nothing but a link to itself: Google's multi-page examples list "a variant with only the url
- * property to link to the variants on the other page". Such a variant is described on its own page, not this one.
+ * True when a variant gives nothing but a link to another page: Google's multi-page examples list "a variant with only
+ * the url property to link to the variants on the other page". Such a variant is described on its own page, not this
+ * one. A variant whose `url` is this page, or that gives no `url`, is not a link, and neither is any variant when the
+ * page's URL is not known.
  * @param {Record<string, unknown>} value
+ * @param {ProductContext} context
  */
-function onlyLink(value) {
-  return Object.keys(value).every((key) => ['@context', '@type', '@id', 'url', 'isVariantOf'].includes(key));
+function onlyLink(value, context) {
+  const url = firstText(value.url);
+  if (url === null || context.pageUrl === undefined) return false;
+  if (!Object.keys(value).every((key) => ['@context', '@type', '@id', 'url', 'isVariantOf'].includes(key))) return false;
+  const target = normalizeUrl(url, context.baseUrl ?? context.pageUrl);
+  return target !== null && target !== normalizeUrl(context.pageUrl, context.pageUrl);
 }
+
+/**
+ * What the product reader knows of the page: its URL, and the URL relative links resolve against (its `<base href>`).
+ * @typedef {{pageUrl?: string, baseUrl?: string}} ProductContext
+ */
 
 /**
  * The ProductGroup a Product names in its `isVariantOf`: an inline ProductGroup, or a reference by `@id` to one of the
@@ -429,12 +442,14 @@ export function productIdentity(value) {
  * variant in the `hasVariant` of a ProductGroup in those places, in document order (rule set 0.2.8), each with the object
  * it was read from. A Product there that names its group in `isVariantOf` is a variant of that group too, read once
  * when the group also lists it in `hasVariant`. A Product nested elsewhere (in an ItemList, an `isRelatedTo`, an
- * `itemOffered`) is not read, nor a variant that gives only its `url`. At most `MAX_PRODUCTS`.
+ * `itemOffered`) is not read, nor a variant that gives only its `url` and that url is another page (`onlyLink`). A
+ * variant's unit names its group. At most `MAX_PRODUCTS`.
  * @param {unknown} data  Parsed JSON-LD, or a page's microdata items in the same shape (extract/microdata.js).
- * @returns {{node: Record<string, unknown>, summary: ProductSummary}[]}
+ * @param {ProductContext} [context]
+ * @returns {{node: Record<string, unknown>, group: Record<string, unknown>|null, summary: ProductSummary}[]}
  */
-export function productUnits(data) {
-  /** @type {{node: Record<string, unknown>, summary: ProductSummary}[]} */
+export function productUnits(data, context = {}) {
+  /** @type {{node: Record<string, unknown>, group: Record<string, unknown>|null, summary: ProductSummary}[]} */
   const out = [];
   const tops = topNodes(data);
   /** @type {Map<string, Record<string, unknown>>} */
@@ -461,7 +476,7 @@ export function productUnits(data) {
   const seen = new Set();
   /** @param {Record<string, unknown>} node @param {Record<string, unknown>|null} group */
   const add = (node, group) => {
-    if ((group === null && node.isVariantOf === undefined) || !onlyLink(node)) out.push({ node, summary: productSummary(node, byId, group) });
+    if ((group === null && node.isVariantOf === undefined) || !onlyLink(node, context)) out.push({ node, group, summary: productSummary(node, byId, group) });
   };
   for (const node of candidates) {
     // A variant given at the top level and referred to from its group's hasVariant is read with its group.
@@ -487,14 +502,15 @@ export function productUnits(data) {
  * `profiles` every Organization, business or Person at the top level and in `@graph`, with its `sameAs` count, and
  * `articles` every Article, NewsArticle or BlogPosting there, and `products` every Product there or in their `mainEntity`
  * and every variant of a ProductGroup there (in its `hasVariant` or naming it in `isVariantOf`).
- * Empty content is not valid JSON and is reported as such. With `identities`, the name and `url` of each product read
- * are added to it (extract/html.js).
+ * Empty content is not valid JSON and is reported as such. `options.pageUrl` and `options.baseUrl` tell a variant that
+ * links to another page (`productUnits`). With `options.identities`, the name and `url` of each product read, and of
+ * the group of each variant read, are added to it (extract/html.js).
  * @param {string} text
  * @param {number|null} line
- * @param {{name: string|null, url: string|null}[]} [identities]
+ * @param {ProductContext & {identities?: {name: string|null, url: string|null}[]}} [options]
  * @returns {JsonLdBlock}
  */
-export function parseJsonLd(text, line, identities) {
+export function parseJsonLd(text, line, options = {}) {
   /** @type {unknown} */
   let data;
   try {
@@ -513,8 +529,18 @@ export function parseJsonLd(text, line, identities) {
       if (isObject(node)) addTypes(node['@type'], types);
     }
   }
-  const units = productUnits(data);
-  if (identities !== undefined) for (const { node } of units) identities.push(productIdentity(node));
+  const units = productUnits(data, { pageUrl: options.pageUrl, baseUrl: options.baseUrl });
+  const { identities } = options;
+  if (identities !== undefined) {
+    const groups = new Set();
+    for (const { node, group } of units) {
+      identities.push(productIdentity(node));
+      if (group !== null && !groups.has(group)) {
+        groups.add(group);
+        identities.push(productIdentity(group));
+      }
+    }
+  }
   return {
     valid: true, types, error: null, line, videos: videoObjects(data), profiles: profileEntities(data, text), articles: articles(data),
     products: units.map((unit) => unit.summary),

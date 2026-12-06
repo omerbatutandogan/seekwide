@@ -14,7 +14,7 @@ import { aiRecord, aiState, emptyAi, hasNosnippet } from './ai.js';
 import { HTML_NS, SVG_NS, findBaseUrl, isAriaHidden, parsedPart } from './dom.js';
 import { reachedCaps, visitElement } from './html-elements.js';
 import { enterLandmark } from './media.js';
-import { microdataProducts } from './microdata.js';
+import { readMicrodata } from './microdata.js';
 import { streamedBoundaries } from './react-stream.js';
 import { emptyForms, formsLimits, formsRecord, formsState, visitForeignElement, visitForms } from './forms.js';
 import { documentSecurity, emptySecurity } from './security.js';
@@ -102,7 +102,7 @@ export function extractHtml(html, context) {
   const state = {
     out, baseUrl, https: context.responseUrl.startsWith('https:'), siteHost: context.siteHost, includeSubdomains: context.includeSubdomains,
     listChars: 0, upgradeInsecure: context.upgradeInsecure ?? false, nextFlight: false, bodyTitle: false, preloadImages: new Set(), pictures: new WeakMap(),
-    social: socialState(), ai: aiState(), platform: new Set(), jsonldProducts: [],
+    social: socialState(), ai: aiState(), platform: new Set(), pageUrl: context.responseUrl, jsonldProducts: [],
   };
   /** @type {string[]} */
   const text = [];
@@ -177,8 +177,8 @@ export function extractHtml(html, context) {
   out.text_excerpt = visible.slice(0, LIMITS.textExcerptChars);
   out.ai = aiRecord(state.ai, WORD);
   out.forms = formsRecord(forms, text, WORD);
-  const microdata = microdataProducts(document, baseUrl, state.jsonldProducts);
-  if (microdata.length > 0) out.microdata_products = microdata;
+  const microdata = readMicrodata(document, baseUrl, state.jsonldProducts, context.responseUrl);
+  if (microdata.products.length > 0) out.microdata_products = microdata.products;
   const platformSigns = platformSignsOf(state.platform);
   if (platformSigns.length > 0) out.platform_signs = platformSigns;
   // A form's http action is upgraded too where the page upgrades insecure requests, as for mixed content.
@@ -189,7 +189,7 @@ export function extractHtml(html, context) {
     titles: out.titles, metaDescriptions: out.meta_descriptions, headings: out.headings, visibleText: served,
   });
   out.security = read.security;
-  const reached = [...(markup.length < html.length ? ['tags'] : []), ...reachedCaps(state), ...formsLimits(forms), ...read.limits.map((name) => `security.${name}`)];
+  const reached = [...(markup.length < html.length ? ['tags'] : []), ...reachedCaps(state), ...(microdata.limited ? ['microdata'] : []), ...formsLimits(forms), ...read.limits.map((name) => `security.${name}`)];
   if (reached.length > 0) out.limits_reached = reached;
   return out;
 }
