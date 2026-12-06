@@ -726,7 +726,7 @@ test('"Same evidence on every page" is decided over all the findings of a check,
   assert.match(out, /<p class="mf">Same evidence on every page:<\/p><div class="oe"><div><span class="k">Expected<\/span><code>A canonical link<\/code><\/div><\/div>/);
   assert.ok(!/Same evidence on every page:[\s\S]*?<span class="k">Observed<\/span>/.test(out.slice(0, out.indexOf('<table'))), 'the observed value differs on a page left out, so it is not called the same');
   assert.match(out, /<th scope="col">Page<\/th><th scope="col">Observed<\/th><\/tr>/);
-  assert.equal(out.match(/<td><code>No canonical link<\/code><\/td>/g)?.length, 2);
+  assert.equal(out.match(/<td><code class="p">No canonical link<\/code><\/td>/g)?.length, 2, 'evidence in a column (often an address) may break anywhere');
 });
 
 test('generated ids never collide, and the safety check refuses a duplicate id or a second style block', () => {

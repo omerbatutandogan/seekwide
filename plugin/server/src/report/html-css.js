@@ -14,8 +14,11 @@
 // ::details-content (Chrome, Edge, Safari) print their evidence too, and the
 // others (Firefox 132, checked by printing to PDF) print the summary line with
 // a note (.pnote) saying so. Firefox ignores break-after:avoid, so a section
-// heading is kept with what follows by an empty ::after box that reserves room below it
-// (break-inside:avoid on the heading) and takes no room on the page.
+// heading carries an empty 90pt ::after box with an equal negative margin and
+// break-inside:avoid: it moves to the next page when less than about 90pt is
+// left below it, and takes no room otherwise. On paper every cell, header
+// cells included, may break anywhere, so no table is wider than the page and
+// the browser never shrinks the document to fit one.
 
 export const CSS = `
 :root{--brand:#0f5b52;--brand-ink:#fff;--brand-soft:#e6f0ee;--canvas:#eef1f5;--panel:#fff;--ink:#121a26;--ink-2:#3b4757;--mut:#5a6677;--line:#d9dfe7;--line-2:#e8ecf1;
@@ -274,10 +277,11 @@ details::details-content{content-visibility:visible;display:block}
 .panel{border-color:#c9d0d9}
 .tile,.fix,.kpi,.hit,.dobox,.oe,.f summary,.more li,.layer,.fig,tr{break-inside:avoid}
 h2,h3,h4,.mod-h,.band,.lede{break-after:avoid}
-h2{break-inside:avoid}
-.tw{break-inside:avoid;overflow:visible}
+h2,.lede{break-inside:avoid}
+.tw{overflow:visible}
 table{font-size:8.5pt}
-th{letter-spacing:.03em}
+th{letter-spacing:.03em;overflow-wrap:anywhere}
+th.n{white-space:normal}
 td,td code{overflow-wrap:anywhere}
 td code{font-size:7.5pt}
 h2::after{content:"";display:block;height:90pt;margin-bottom:-90pt}
@@ -288,7 +292,6 @@ thead{display:table-header-group}
 .glance{grid-template-columns:1.4fr 1fr}
 .fixes{grid-template-columns:repeat(3,1fr)}
 .tiles{grid-template-columns:repeat(4,1fr)}
-#scores{break-inside:avoid}
 #findings{break-before:page}
 a{color:inherit;text-decoration:none}
 a.doc::after{content:" " attr(href);overflow-wrap:anywhere}

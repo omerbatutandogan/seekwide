@@ -88,12 +88,14 @@ const tw = (table) => html`<div class="tw">${table}</div>`;
 
 /** A figure whose value is longer than this (a period, "2026-10 to 2026-11") is set smaller, and wraps between words only. */
 const LONG_FIGURE = 12;
+/** A number ("1,234,567,890", "12.5 %") keeps the full size whatever its length: it has no words to wrap between. */
+const NUMBER = /^[\d.,%+\- ]+$/;
 
 /** @param {string} value @returns {Html} The words of a long figure, each kept on one line ("2026-11-15" never breaks at a hyphen). */
 const figureWords = (value) => html`${value.split(' ').map((word, i) => html`${i > 0 ? ' ' : ''}${word.length <= LONG_FIGURE ? html`<span class="w">${word}</span>` : word}`)}`;
 
 /** @param {{label: string, value: string}[]} figures */
-const figs = (figures) => html`<div class="figs">${figures.map((f) => html`<div class="fig">${f.value.length > LONG_FIGURE ? html`<b class="lg">${figureWords(f.value)}</b>` : html`<b>${f.value}</b>`}<span>${f.label}</span></div>`)}</div>`;
+const figs = (figures) => html`<div class="figs">${figures.map((f) => html`<div class="fig">${f.value.length > LONG_FIGURE && !NUMBER.test(f.value) ? html`<b class="lg">${figureWords(f.value)}</b>` : html`<b>${f.value}</b>`}<span>${f.label}</span></div>`)}</div>`;
 
 /** @param {string[]} items */
 const notes = (items) => (items.length > 0 ? html`<ul class="meta-p">${items.map((note) => html`<li>${note}</li>`)}</ul>` : '');
@@ -336,7 +338,7 @@ function manyPages(g) {
   const dash = html`&mdash;`;
   /** @type {{head: string, cell: (f: Finding) => Html}[]} */
   const columns = [
-    ...common.differing.map((label) => ({ head: label, cell: (/** @type {Finding} */ f) => { const p = partOf(f, label); return p === undefined ? dash : p.kind === 'code' ? html`<code>${p.value}</code>` : html`${p.value}`; } })),
+    ...common.differing.map((label) => ({ head: label, cell: (/** @type {Finding} */ f) => { const p = partOf(f, label); return p === undefined ? dash : p.kind === 'code' ? html`<code class="p">${p.value}</code>` : html`${p.value}`; } })),
     ...(!common.sameSelector && shown.some((f) => f.selector) ? [{ head: 'Selector', cell: (/** @type {Finding} */ f) => (f.selector ? html`<code>${f.selector}</code>` : dash) }] : []),
     ...(!common.sameLine && shown.some((f) => f.line !== null) ? [{ head: 'Line', cell: (/** @type {Finding} */ f) => (f.line === null ? dash : html`${f.line}`) }] : []),
     ...(shown.some(showsTraffic) ? [{ head: 'Search data', cell: (/** @type {Finding} */ f) => (showsTraffic(f) ? html`${trafficText(/** @type {NonNullable<Finding['traffic']>} */ (f.traffic))}` : dash) }] : []),
@@ -494,7 +496,7 @@ function linksSection(r) {
   const targets = l.targets === null ? '' : html`<div class="panel pad"><h3>Pages other sites link to</h3><p class="meta-p">From the file <code>${l.targets.file}</code>, imported on ${l.targets.imported}.</p>${figs(l.targets.figures)}
 ${tw(html`<table><thead><tr><th scope="col">Page</th><th scope="col" class="n">Incoming links</th><th scope="col" class="n">Linking sites</th><th scope="col">In this audit</th></tr></thead><tbody>${l.targets.rows.map((row) => html`<tr><td>${urlHtml(row.url)}</td><td class="n">${row.links}</td><td class="n">${row.sites}</td><td>${row.problem ? html`<b>${row.state}</b>` : row.state}</td></tr>`)}</tbody></table>`)}${notes(l.targets.notes)}</div>`;
   const latest = l.latest === null ? '' : html`<div class="panel pad"><h3>Latest links</h3><p class="meta-p">From the file <code>${l.latest.file}</code>, imported on ${l.latest.imported}.</p>${figs(l.latest.figures)}
-${tw(html`<table><thead><tr><th scope="col">Linking site</th><th scope="col" class="n">Linking pages</th><th scope="col">Last crawled</th></tr></thead><tbody>${l.latest.hosts.map((host) => html`<tr><td><code>${host.host}</code></td><td class="n">${host.pages}</td><td>${host.newest}</td></tr>`)}</tbody></table>`)}${notes(l.latest.notes)}</div>`;
+${tw(html`<table><thead><tr><th scope="col">Linking site</th><th scope="col" class="n">Linking pages</th><th scope="col">Last crawled</th></tr></thead><tbody>${l.latest.hosts.map((host) => html`<tr><td><code class="p">${host.host}</code></td><td class="n">${host.pages}</td><td>${host.newest}</td></tr>`)}</tbody></table>`)}${notes(l.latest.notes)}</div>`;
   return html`<section id="links-from-other-sites"><h2>Links from other sites (imported)</h2><p class="note">${l.supplied}</p>${targets}${latest}</section>`;
 }
 
