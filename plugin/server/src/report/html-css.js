@@ -12,7 +12,10 @@
 // Printing: every finding of severity low and above is rendered open, so it
 // prints in every browser. Info checks are closed rows; browsers that support
 // ::details-content (Chrome, Edge, Safari) print their evidence too, and the
-// others print the row with a note (.pnote) saying so.
+// others (Firefox 132, checked by printing to PDF) print the summary line with
+// a note (.pnote) saying so. Firefox ignores break-after:avoid, so a section
+// heading is kept with what follows by an empty ::after box that reserves room below it
+// (break-inside:avoid on the heading) and takes no room on the page.
 
 export const CSS = `
 :root{--brand:#0f5b52;--brand-ink:#fff;--brand-soft:#e6f0ee;--canvas:#eef1f5;--panel:#fff;--ink:#121a26;--ink-2:#3b4757;--mut:#5a6677;--line:#d9dfe7;--line-2:#e8ecf1;
@@ -31,7 +34,7 @@ h1,h2,h3,h4{margin:0;line-height:1.25}
 p{margin:0 0 10px}
 ul,ol{margin:0 0 10px;padding-left:20px}
 .u{overflow-wrap:anywhere;word-break:break-word}
-.brand,h1,h2,h3,h4,.ft,.found,.dobox p,.reason,.kind,.fix p,.summary p,.more li,.tag,.layer p,.recs p,dd,td,li{overflow-wrap:anywhere}
+.brand,h1,h2,h3,h4,.ft,.found,.dobox p,.reason,.kind,.fix p,.summary p,.more li,.tag,.layer p,.recs p,dd,li{overflow-wrap:anywhere}
 .sprite{position:absolute;width:0;height:0;overflow:hidden}
 .ic{width:14px;height:14px;flex:none;vertical-align:-2px;fill:currentColor}
 .sprite .x{fill:none;stroke:var(--panel);stroke-width:1.9;stroke-linecap:round}
@@ -61,7 +64,7 @@ h2{font-size:19px;font-weight:700;letter-spacing:-.01em;margin-bottom:12px}
 .lede{color:var(--mut);font-size:13.5px;margin:-6px 0 14px;max-width:85ch}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .pad{padding:18px 20px}
-.pad+.pad,.pad+.warn,.pad+.note{margin-top:12px}
+.pad+.pad,.pad+.warn,.pad+.note,.pad+.meta-p{margin-top:12px}
 .pad h3{font-size:15.5px;margin:20px 0 8px}
 .pad h3:first-child{margin-top:0}
 .pad h4{font-size:14px;margin:16px 0 6px}
@@ -134,6 +137,7 @@ h2{font-size:19px;font-weight:700;letter-spacing:-.01em;margin-bottom:12px}
 .more li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line-2);font-size:14px}
 .more li:first-child{border-top:0}
 .more .fn,.more .do{display:block}
+.more .fn{white-space:normal}
 .more .do{font-size:13px;color:var(--ink-2);margin-top:2px}
 .more .badges{justify-content:flex-end}
 .mod{overflow:hidden;margin-bottom:16px;scroll-margin-top:16px}
@@ -184,7 +188,9 @@ h2{font-size:19px;font-weight:700;letter-spacing:-.01em;margin-bottom:12px}
 .tw{overflow-x:auto;margin:0 0 10px}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line-2);vertical-align:top}
-td{overflow-wrap:anywhere}
+td,td code{overflow-wrap:break-word}
+code.p{overflow-wrap:anywhere}
+.dt{min-width:7.5em}
 th{font-size:11px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--mut);border-bottom:1px solid var(--line)}
 .n{text-align:right;white-space:nowrap}
 .pages{margin:0}
@@ -195,7 +201,9 @@ dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 14px}
 .fig{background:var(--canvas);border-radius:8px;padding:10px 14px}
 .fig b{display:block;font-size:22px;line-height:1.15}
-.fig span{font-size:12px;color:var(--mut)}
+.fig b.lg{font-size:16px;line-height:1.3}
+.fig .w{white-space:nowrap}
+.fig b+span{display:block;margin-top:2px;font-size:12px;line-height:1.35;color:var(--mut)}
 .meta-p,.pad .meta-p{font-size:13px;color:var(--mut)}
 ul.meta-p{display:block}
 .layers{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
@@ -264,12 +272,23 @@ main{padding:0}
 details::details-content{content-visibility:visible;display:block}
 .pnote{display:block;padding:0 18px 10px;font-size:9pt;color:var(--mut)}
 .panel{border-color:#c9d0d9}
-.tile,.fix,.kpi,.hit,.dobox,.oe,.f summary,.more li,.layer,.fig,tr,.method{break-inside:avoid}
-h2,h3,h4,.mod-h,.band{break-after:avoid}
+.tile,.fix,.kpi,.hit,.dobox,.oe,.f summary,.more li,.layer,.fig,tr{break-inside:avoid}
+h2,h3,h4,.mod-h,.band,.lede{break-after:avoid}
+h2{break-inside:avoid}
+.tw{break-inside:avoid;overflow:visible}
+table{font-size:8.5pt}
+th{letter-spacing:.03em}
+td,td code{overflow-wrap:anywhere}
+td code{font-size:7.5pt}
+h2::after{content:"";display:block;height:90pt;margin-bottom:-90pt}
+.tile-h{flex-direction:column;align-items:flex-start;gap:6px}
+.method{display:block}
+.method svg{display:none}
 thead{display:table-header-group}
 .glance{grid-template-columns:1.4fr 1fr}
 .fixes{grid-template-columns:repeat(3,1fr)}
 .tiles{grid-template-columns:repeat(4,1fr)}
+#scores{break-inside:avoid}
 #findings{break-before:page}
 a{color:inherit;text-decoration:none}
 a.doc::after{content:" " attr(href);overflow-wrap:anywhere}
