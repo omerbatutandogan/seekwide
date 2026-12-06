@@ -14,7 +14,7 @@ test('smo.robots.preview_bot_blocked fails when robots.txt keeps facebookexterna
   const blocked = audit([sharedPage('/')], { crawl: { preview_agents: { facebookexternalhit: false } } });
   assert.deepEqual(counts(blocked, 'smo.robots.preview_bot_blocked'), [1, 1]);
   const [finding] = findingsFor(blocked, 'smo.robots.preview_bot_blocked');
-  assert.deepEqual([finding.url, finding.selector, finding.severity, finding.weight], [`${SITE}/`, 'facebookexternalhit', 'high', 4]);
+  assert.deepEqual([finding.url, finding.selector, finding.severity, finding.weight], [`${SITE}/`, 'facebookexternalhit', 'medium', 3]);
   assert.deepEqual(finding.evidence.observed, { crawler: 'facebookexternalhit', allowed: false, robots_txt: `${SITE}/robots.txt` });
   const check = checks.find((def) => def.id === 'smo.robots.preview_bot_blocked');
   const detail = String(finding.evidence.detail);
@@ -24,6 +24,12 @@ test('smo.robots.preview_bot_blocked fails when robots.txt keeps facebookexterna
   // Meta's page says neither that the crawler obeys robots.txt nor what a blocked link shows; the texts must not either.
   for (const text of [check?.description, check?.recommendation, detail]) assert.doesNotMatch(String(text), /\bobeys\b|only for|no preview/);
   assert.deepEqual(counts(audit([sharedPage('/')], { crawl: { preview_agents: { facebookexternalhit: true } } }), 'smo.robots.preview_bot_blocked'), [1, 0]);
+});
+
+test('smo.robots.preview_bot_blocked is medium with the weight and impact of a medium check', () => {
+  // High rested on a blocked crawler costing the link preview, which Meta's page does not state.
+  const check = checks.find((def) => def.id === 'smo.robots.preview_bot_blocked');
+  assert.deepEqual([check?.severity, check?.weight, check?.impact, check?.effort], ['medium', 3, 2, 1]);
 });
 
 test('smo.robots.preview_bot_blocked has no unit for a crawl that did not record it, and needs a readable robots.txt', () => {

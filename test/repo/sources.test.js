@@ -79,12 +79,18 @@ describe('plain HTML: the fixture site', () => {
     assert.deepEqual(run.source('seo.content.thin', '/about.html'), { file: 'about.html', line: null, route: '/about.html' });
   });
 
-  it('gives no source to findings about the server or the whole site', () => {
-    const https = run.findings.find((f) => f.check_id === 'seo.https.site_not_https');
+  it('gives no source to findings about the server or the whole site', async () => {
     const sitemap = run.findings.find((f) => f.check_id === 'seo.sitemap.missing');
-    assert.ok(https && sitemap);
-    assert.equal('source' in https, false);
+    assert.ok(sitemap);
     assert.equal('source' in sitemap, false);
+    // A local server's scheme says nothing about the deployed site, so the https checks are skipped here;
+    // the same crawl read as a live one has the finding, and it gets no source either.
+    assert.equal(run.findings.some((f) => f.check_id === 'seo.https.site_not_https'), false);
+    const live = { ...run.crawl, options: { ...run.crawl.options, local: false } };
+    const mapped = await attachSources(audit(live), live, await loadProjectSources(HTML_FIXTURE));
+    const https = mapped.findings.find((f) => f.check_id === 'seo.https.site_not_https');
+    assert.ok(https);
+    assert.equal('source' in https, false);
   });
 
   it('changes nothing else: same findings, same ids, same order', () => {

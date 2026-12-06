@@ -19,7 +19,7 @@ const siteNotHttps = {
   effort: 3,
   confidence: 'confirmed',
   scope: 'site',
-  requires: [],
+  requires: ['live_site'],
   doc_ref: DOCS.HTTPS,
   recommendation:
     'Install a TLS certificate, serve every page over https://, and redirect http:// URLs to their https:// versions with a 301.',
@@ -48,7 +48,7 @@ const notEnforced = {
   effort: 1,
   confidence: 'confirmed',
   scope: 'site',
-  requires: [],
+  requires: ['live_site'],
   doc_ref: DOCS.HTTPS_REDIRECT,
   recommendation:
     'Redirect every http:// request to the same path on https:// with a 301, and consider adding an HSTS header.',

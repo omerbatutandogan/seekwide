@@ -60,7 +60,7 @@ Next.js 15.2 and later can append a page's title, description and canonical link
 
 - Say first that this was an audit of the project's local dev server, not of the live site, and name the address.
 - Next to each fix, name the file: `app/about/page.tsx` (route `/about`), or `services.html:17`. When several pages share a problem, list the files.
-- Findings about HTTPS (`seo.https.*`) describe the local server, which has no certificate. Say that they do not apply to the deployed site, and leave them out of "what to fix first".
+- The HTTPS checks of the origin (`seo.https.site_not_https`, `seo.https.not_enforced`) are skipped for a local server, because its scheme and redirects say nothing about the deployed site. Say so, and suggest auditing the live address for them.
 - A missing or broken `robots.txt` or sitemap is real when the project does not generate one; a `sitemap.xml` that lists `localhost` URLs is how the dev server renders it.
 - A dev build can differ from production (speed, caching, some headers). Recommend auditing the deployed URL as well before drawing conclusions about the live site.
 - If the user asks you to fix something, say that this command only reports, and that `/seekwide:fix` applies fixes from this run for metadata (titles, descriptions, canonicals, Open Graph tags, the sitemap), internal links (through a redirect, or to a broken page) and image markup (width and height, a lazy-loaded main image, alt text), each shown as a diff and applied only with their approval.

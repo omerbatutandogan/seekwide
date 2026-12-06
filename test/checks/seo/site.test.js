@@ -123,3 +123,23 @@ test('seo.https.not_enforced passes an enforced redirect and has no unit without
   const probe = { url: 'http://example.test/', status: 200, final_url: 'http://example.test/', enforced: false };
   assert.equal(audit('seo.https.not_enforced', { site_origin: 'http://example.test', http_probe: probe }).stat.applicable, 0);
 });
+
+test('the https checks of the origin are skipped, with the live_site reason, for a site on this machine', () => {
+  const local = { max_pages: 25, rate_per_sec: 1, include_subdomains: false, local: true };
+  const probe = { url: 'http://localhost:3000/', status: 200, final_url: 'http://localhost:3000/', enforced: false };
+  for (const id of ['seo.https.site_not_https', 'seo.https.not_enforced']) {
+    const { stat, findings } = audit(id, { site_origin: 'http://localhost:3000', http_probe: probe, options: local });
+    assert.equal(stat.status, 'skipped', id);
+    assert.deepEqual([stat.applicable, stat.failed, findings.length], [0, 0, 0], id);
+    assert.equal(stat.skip_reason, 'Needs the deployed site: this crawl was of a server on this machine, whose responses say nothing about the live site.', id);
+  }
+});
+
+test('the https checks of the origin still fail a live site served over http or not redirecting to https', () => {
+  const live = { max_pages: 25, rate_per_sec: 1, include_subdomains: false, local: false };
+  const plain = audit('seo.https.site_not_https', { site_origin: 'http://example.test', http_probe: null, options: live });
+  assert.deepEqual([plain.stat.status, plain.stat.failed], ['run', 1]);
+  const probe = { url: 'http://example.test/', status: 200, final_url: 'http://example.test/', enforced: false };
+  const open = audit('seo.https.not_enforced', { http_probe: probe, options: live });
+  assert.deepEqual([open.stat.status, open.stat.failed], ['run', 1]);
+});

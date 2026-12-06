@@ -28,7 +28,7 @@ const SKIP_REASONS = {
   outbound: 'Needs external link checks. They were not run.',
   lab_data: 'Needs lab data from PageSpeed Insights. It was not collected.',
   field_data: 'Needs field data from the Chrome UX Report. It was not collected.',
-  live_site: 'Needs the deployed site: this crawl was of a server on this machine, whose response headers say nothing about the live site.',
+  live_site: 'Needs the deployed site: this crawl was of a server on this machine, whose responses say nothing about the live site.',
   image_files: 'Needs the image files to be checked. They were not.',
   social_images: 'Needs the sharing images to be checked. They were not.',
   app_files: 'Needs the app association files of the site to be read. They were not.',
