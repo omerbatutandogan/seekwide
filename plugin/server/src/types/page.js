@@ -189,6 +189,36 @@ export {};
  *   `@graph`, in document order (smo module, rule set 0.1.9). Absent in records made before.
  * @property {ArticleSummary[]} [articles]  Every Article, NewsArticle or BlogPosting at the top level of the block or in its
  *   `@graph` (rule set 0.2.4). Absent in records made before.
+ * @property {ProductSummary[]} [products]  Every Product at the top level of the block, in its `@graph` or as their
+ *   `mainEntity`, and every variant in the `hasVariant` of a ProductGroup there (rule set 0.2.8). Absent in records made before.
+ */
+
+/**
+ * An offer or aggregate offer of a Product, as Google's product rules read it.
+ * @typedef {Object} OfferSummary
+ * @property {'Offer'|'AggregateOffer'} kind
+ * @property {string|null} price      The price as written (`price`, else `priceSpecification.price`; `lowPrice` for an
+ *   aggregate offer), clipped; a JSON number as JavaScript writes it. Null without one.
+ * @property {boolean} price_number   The price is a JSON number, or text of digits with at most one `.` and digits after it.
+ * @property {number|null} price_value  The price as a number when `price_number`, else null.
+ * @property {string|null} currency   The `priceCurrency` next to the price used, clipped.
+ * @property {boolean} availability   `availability` is given.
+ */
+
+/**
+ * A Product described in JSON-LD, and what Google's product snippet and merchant listing rules read of it (seo module's
+ * product checks).
+ * @typedef {Object} ProductSummary
+ * @property {boolean} variant        It is in the `hasVariant` of a ProductGroup.
+ * @property {boolean} name
+ * @property {boolean} image
+ * @property {boolean} description
+ * @property {boolean} brand          A brand with a name: text, or an object with `name`.
+ * @property {boolean} identifier     One of sku, mpn, gtin, gtin8, gtin12, gtin13, gtin14, isbn.
+ * @property {boolean} review
+ * @property {{rating_value: boolean, count: boolean}|null} rating  The `aggregateRating` object: whether it gives
+ *   `ratingValue`, and `ratingCount` or `reviewCount`. Null without one.
+ * @property {OfferSummary[]} offers  The objects of `offers`, at most 20; empty without one.
  */
 
 /**
