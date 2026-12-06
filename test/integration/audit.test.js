@@ -226,7 +226,7 @@ test('scores and coverage are reported for every module', () => {
     'smo.og.image_broken', 'smo.og.image_heavy', 'smo.og.image_preview_shape', 'smo.og.image_too_small',
   ]);
   assert.equal(seo.checks_skipped, 6);
-  assert.equal(seo.checks_total, 64);
+  assert.equal(seo.checks_total, 70);
   assert.equal(seo.coverage, 0.91);
   assert.equal(links.checks_skipped, 1);
   // The header checks count toward a score of their own (security_headers), which a local crawl cannot give.
