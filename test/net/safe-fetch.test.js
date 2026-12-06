@@ -347,6 +347,22 @@ test('an Authorization header is never sent, even when passed in headers', async
   assert.equal(sent.accept, 'text/plain');
 });
 
+test('bearer sends one Authorization header with a POST, and only from that option', async () => {
+  const result = await safeFetch(`${server.origin}/echo`, { ...LOOP, method: 'POST', body: '{}', bearer: 'sk-test_Key-123', headers: { authorization: 'Basic c3RyYXk=' } });
+  assert.equal(result.error, null);
+  assert.equal(JSON.parse(String(result.body)).authorization, 'Bearer sk-test_Key-123');
+});
+
+test('bearer is refused without POST, with a value no header can carry, and over plain http to anything but an allowed loopback host', async () => {
+  await assert.rejects(safeFetch(`${server.origin}/echo`, { ...LOOP, bearer: 'sk-key' }), /only with POST/);
+  for (const bad of ['two words', 'line\nbreak', 'ü', 'x'.repeat(257), '']) {
+    await assert.rejects(safeFetch(`${server.origin}/echo`, { ...LOOP, method: 'POST', bearer: bad }), /printable ASCII/, JSON.stringify(bad));
+  }
+  await assert.rejects(safeFetch('http://api.example.com/v1', { method: 'POST', bearer: 'sk-key' }), /only over https/);
+  await assert.rejects(safeFetch(`${server.origin}/echo`, { method: 'POST', bearer: 'sk-key' }), /only over https/, 'loopback without allowLoopback');
+  await assert.rejects(safeFetch('not a url', { method: 'POST', bearer: 'sk-key' }), /valid URL/);
+});
+
 test('allowLoopback as an origin allows loopback only for exactly that origin', async () => {
   const allowed = await safeFetch(`${server.origin}/`, { allowLoopback: server.origin });
   assert.equal(allowed.error, null);

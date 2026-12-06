@@ -4,6 +4,10 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ## Unreleased
 
+### Added
+
+- **AI answers, an API sample (`/seekwide:visibility`, tool `ai_visibility_run`).** Asks OpenAI's Responses API, with the web search tool, one model and `tool_choice: "auto"`, the prompts agreed from the profile's target queries, 5 times each, and reports the share of answers that searched, how often the brand is named in answers to unbranded prompts, and how often the site is cited, each with a 95 % Wilson interval and only from 50 answers up. A dry run (the default) shows the estimate, the worst case, the price table's date and the cap (10 dollars by default, at most 100); the skill asks before a real run, which runs with the dry run's cap and `keep_answers` and stops before a request whose assumed worst case could pass the cap (input tokens cannot be limited, so a run can end above it, by what the answers under way cost beyond the worst case known when they were sent (one answer near the cap, at most three otherwise)). The key is a new secret setting, `openai_api_key`, sent only to `api.openai.com` in the `Authorization` header; tools never see it. Runs are kept in `.seekwide/ai-visibility/` with the answers, unless the new `ai_visibility_keep_answers` setting is off. `report_render` adds an "AI answers (API sample)" section with the cited URLs as links to the report of an audit with the `ai` module, from the newest sample of the audited site, unless `ai_answers` is false. No score, finding or severity changes, and no audit contacts an AI vendor.
+
 ### Changed
 
 - The sample reports in `docs/` and the README pictures were regenerated with 0.16.0 (rule set 0.2.9). The first run crawled 10 pages and found 65 findings with 137 of 161 checks run (one fewer finding than before, because the HTTPS checks are now skipped for a site on this machine); 28 of the 29 fixes in the plan were written into a copy of the sample site, and the re-audit (8 pages, 44 findings, 141 of 161 checks) closed all 28.

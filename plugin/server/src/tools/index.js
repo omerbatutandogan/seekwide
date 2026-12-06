@@ -1,4 +1,4 @@
-// The thirteen MCP tools. Every dependency is injected so handlers can be tested
+// The MCP tools. Every dependency is injected so handlers can be tested
 // with fakes; server/src/index.js wires the real modules.
 
 /** @import { AppFiles, CheckDef, CrawlJob, CrawlResult, ImageFileResult, OutboundResult, Profile, Run, RunIndexEntry, Finding, RepoSummary, VitalsData } from '../types.js' */
@@ -23,6 +23,7 @@ import { reportTools } from './report.js';
 import { runTools } from './runs.js';
 import { logTools } from './logs.js';
 import { searchDataTools } from './search-data.js';
+import { visibilityTools } from './visibility.js';
 
 /**
  * @typedef {Object} Comparison
@@ -96,17 +97,28 @@ import { searchDataTools } from './search-data.js';
  * @property {(projectDir: string, record: import('../imports/reach-record.js').ReachImport) => Promise<{file: string, relative: string}>} saveReachImport
  * @property {(projectDir: string, source: import('../imports/reach-data.js').ReachSource) => Promise<import('../imports/reach-record.js').ReachImport|null>} loadReachImport
  *   The stored AI report import from one source; null when there is none.
+ * @property {() => 'set'|'missing'|'unusable'} openAiKey
+ *   Whether the plugin settings hold a usable OpenAI API key. The key itself never reaches a tool.
+ * @property {(body: Record<string, unknown>, options?: {signal?: AbortSignal}) => ReturnType<typeof import('../visibility/openai.js').requestOpenAi>} askOpenAi
+ *   One request to OpenAI's Responses API, with the key bound in where the server is wired (4.22).
+ * @property {typeof import('../store/visibility.js').savePromptSet} savePromptSet
+ * @property {typeof import('../store/visibility.js').loadPromptSet} loadPromptSet
+ * @property {typeof import('../store/visibility.js').newVisibilityRunId} newVisibilityRunId
+ * @property {typeof import('../store/visibility.js').saveVisibilityRun} saveVisibilityRun
+ * @property {typeof import('../store/visibility.js').latestVisibilityRun} latestVisibilityRun
+ * @property {() => number} randomSeed  A 32-bit unsigned seed for the order of an answer sample.
+ * @property {(ms: number, signal?: AbortSignal) => Promise<void>} sleep  Ends early, without throwing, when `signal` aborts.
  * @property {() => Date} now
  * @property {() => string} defaultProjectDir
- * @property {{SEEKWIDE_REPORT_BRAND?: string, SEEKWIDE_REPORT_LOGO?: string}} env
- *   The report settings from the environment, and nothing else of it (`toolSettings` in config.js).
+ * @property {{SEEKWIDE_REPORT_BRAND?: string, SEEKWIDE_REPORT_LOGO?: string, SEEKWIDE_AI_KEEP_ANSWERS?: string}} env
+ *   The report and answer-keeping settings from the environment, and nothing else of it (`toolSettings` in config.js).
  */
 
 /**
- * Build the tool definitions in a fixed order (crawl, project, audit, fix, runs, search data, logs, report, profile).
+ * Build the tool definitions in a fixed order (crawl, project, audit, fix, runs, search data, logs, report, profile, plan, checks, AI answer sample).
  * @param {ToolDeps} deps
  * @returns {ToolDef[]}
  */
 export function createTools(deps) {
-  return [...crawlTools(deps), ...projectTools(deps), ...auditTools(deps), ...fixTools(deps), ...runTools(deps), ...searchDataTools(deps), ...logTools(deps), ...reportTools(deps), ...profileTools(deps), ...planTools(deps), ...checkTools(deps)];
+  return [...crawlTools(deps), ...projectTools(deps), ...auditTools(deps), ...fixTools(deps), ...runTools(deps), ...searchDataTools(deps), ...logTools(deps), ...reportTools(deps), ...profileTools(deps), ...planTools(deps), ...checkTools(deps), ...visibilityTools(deps)];
 }
