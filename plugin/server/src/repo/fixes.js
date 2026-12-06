@@ -207,7 +207,7 @@ export function imageFilesToRead({ run, sources, crawl }) {
   const urls = new Set(run.findings.filter((finding) => finding.check_id === 'media.image.dimensions_missing' && finding.url !== null).map((finding) => finding.url));
   for (const page of crawl.pages) {
     if (!urls.has(page.url)) continue;
-    for (const image of rule.units(page).filter(rule.fails).slice(0, MAX_IMAGES)) {
+    for (const image of rule.units(page).filter((image) => rule.fails(image, page)).slice(0, MAX_IMAGES)) {
       const file = imageFileOf(image.url, crawl.site_origin, { isNext, files });
       if (file !== null) wanted.add(file);
     }

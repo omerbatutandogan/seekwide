@@ -4,7 +4,7 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ## Unreleased
 
-Six checks of Product markup, for Google's product snippets and merchant listings. Rule set 0.2.8: the checks are new and no existing check changes, so the audit has 161 checks, 112 of them scored.
+Six checks of Product markup, for Google's product snippets and merchant listings, and one fix of `media.image.lazy_priority`. Rule set 0.2.8: the product checks are new, so the audit has 161 checks, 112 of them scored.
 
 ### Added
 
@@ -13,6 +13,7 @@ Six checks of Product markup, for Google's product snippets and merchant listing
 
 ### Fixed
 
+- **`media.image.lazy_priority` no longer reports a lazy copy of a main image that the page also loads eagerly.** A store theme repeated the product image, still marked `fetchpriority="high"`, with `loading="lazy"` inside its zoom dialog, while the visible copy of the same file loaded eagerly. The browser already fetches that file for the eager copy, so the lazy one delays nothing. A lazy main image is now reported only when no other rendered image of the page has the same URL and loads eagerly. `/seekwide:fix` finds the failing images by the same rule.
 - **The scaffolds of the eval cases `start-resumes-plan` and `plan-one-step` failed.** They committed `.seekwide/plan.json`, but `.seekwide/` is ignored by git in the eval workspace, so `git commit` found nothing to commit and the scaffold stopped. The plan is now copied without a commit. With that, the four guided-flow cases of 0.14.0 ran for the first time and all passed (`evals/README.md`, "Last run").
 
 ### Not verified before release

@@ -1,4 +1,4 @@
-/** @import { CheckDef, ImageRecord } from '../../types.js' */
+/** @import { CheckDef, ImageRecord, PageRecord } from '../../types.js' */
 
 import { DOCS, MAX_EXAMPLES, MEDIA, counted, dimension, imageName, isRendered, mediaPages, pageResults } from './helpers.js';
 
@@ -28,6 +28,20 @@ export function contentImage(image) {
  */
 export function markedMain(image) {
   return image.fetchpriority === 'high' || image.preloaded === true;
+}
+
+/**
+ * A main image whose file waits for lazy loading: it is marked `loading="lazy"`, and no
+ * rendered copy of the same file on the page loads eagerly. A theme often repeats the main
+ * image lazily in a zoom or lightbox dialog; the eager copy already fetches the file, so the
+ * lazy copy delays nothing.
+ * @param {ImageRecord} image
+ * @param {PageRecord} page
+ */
+export function lazyMain(image, page) {
+  if (image.loading?.trim().toLowerCase() !== 'lazy') return false;
+  if (image.url === null) return true;
+  return !page.images.some((other) => other !== image && other.url === image.url && isRendered(other) && other.loading?.trim().toLowerCase() !== 'lazy');
 }
 
 /** @type {CheckDef} */
@@ -71,7 +85,7 @@ const lazyPriority = {
   id: 'media.image.lazy_priority',
   title: 'Main image is lazy-loaded',
   description:
-    'Looks for an image that the page itself marks as its most important one (fetchpriority="high", or preloaded with <link rel="preload" as="image">) and also marks loading="lazy". A lazy image waits until layout shows it is on screen, which delays the Largest Contentful Paint; web.dev says never to lazy-load that image. Which image is largest needs rendering, so only this contradiction is reported.',
+    'Looks for an image that the page itself marks as its most important one (fetchpriority="high", or preloaded with <link rel="preload" as="image">) and also marks loading="lazy". A lazy image waits until layout shows it is on screen, which delays the Largest Contentful Paint; web.dev says never to lazy-load that image. Which image is largest needs rendering, so only this contradiction is reported. A lazy copy of an image the page also loads eagerly, such as the same picture repeated in a zoom dialog, delays nothing and is not reported.',
   severity: 'medium',
   weight: 3,
   impact: 2,
@@ -86,7 +100,7 @@ const lazyPriority = {
     return pageResults(
       mediaPages(ctx),
       (page) => page.images.filter((image) => isRendered(image) && markedMain(image)),
-      (image) => image.loading?.trim().toLowerCase() === 'lazy',
+      lazyMain,
       (failing) => ({
         line: failing[0].line,
         evidence: {
