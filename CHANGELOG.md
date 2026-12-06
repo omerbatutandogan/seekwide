@@ -2,7 +2,9 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.17.0 (2026-12-07)
+
+AI answers can be sampled: `/seekwide:visibility` asks OpenAI's Responses API, with web search and your own key, the prompts you agree on, after a dry run shows the cost and you say yes, and reports how often the answers name your brand and cite your site, each as a rate with an interval. It is opt-in and the only part of Seekwide that contacts an AI vendor; audits still never do. No check is added or changed, so the rule set stays 0.2.9 and the audit still has 161 checks, 112 of them scored.
 
 ### Added
 
