@@ -2,11 +2,23 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.15.0 (2026-12-06)
+
+Six checks of Product markup, for Google's product snippets and merchant listings, and one fix of `media.image.lazy_priority`. Rule set 0.2.8: `media.image.lazy_priority` reports differently and the product checks are new, so the audit has 161 checks, 112 of them scored.
+
+### Added
+
+- **Product and offer markup (`seo.product.*`).** The JSON-LD of each page is read for Products: at the top level, in `@graph`, as a page's `mainEntity`, and the variants in a ProductGroup's `hasVariant`, which take the group's brand, description, rating and review as Google's variants page describes. `required_missing` (medium) fails a Product without a `name` or without one of `offers`, `review` and `aggregateRating`; `price_missing` (medium) an offer without `price` or `priceSpecification.price` (`lowPrice` for an AggregateOffer); `price_format` (low) a price written with a currency symbol, a comma or a separator; `currency_missing` (low) a priced offer without a three-letter `priceCurrency`; `rating_incomplete` (low) an `aggregateRating` without `ratingValue` or a count. `merchant_fields_missing` (information) names what merchant listings use and a Product lacks: an image, a price above zero, availability, a description, a brand name and an identifier; it is information because only pages where a shopper can buy are eligible, which the markup does not say. Rules from Google's product snippet, merchant listing, product variant and review snippet pages and schema.org's `price`, read on 2026-12-04. A crawl made before rule set 0.2.8 skips these checks; crawl again.
+- The online store playbook (`references/playbooks.md`) now lists the product checks.
 
 ### Fixed
 
+- **`media.image.lazy_priority` no longer reports a lazy copy of a main image that the page also loads eagerly.** A store theme repeated the product image, still marked `fetchpriority="high"`, with `loading="lazy"` inside its zoom dialog, while the visible copy of the same file loaded eagerly. The browser already fetches that file for the eager copy, so the lazy one delays nothing. A lazy main image is now reported only when no other rendered image of the page has the same URL and loads eagerly. `/seekwide:fix` finds the failing images by the same rule.
 - **The scaffolds of the eval cases `start-resumes-plan` and `plan-one-step` failed.** They committed `.seekwide/plan.json`, but `.seekwide/` is ignored by git in the eval workspace, so `git commit` found nothing to commit and the scaffold stopped. The plan is now copied without a commit. With that, the four guided-flow cases of 0.14.0 ran for the first time and all passed (`evals/README.md`, "Last run").
+
+### Not verified before release
+
+- Microdata and RDFa product markup is not read, so a site that uses only them has no units. A variant that names its group only through `isVariantOf`, not in the group's `hasVariant`, is read as a plain Product: it does not take the group's brand, description, rating and review, so `merchant_fields_missing` can list a description or brand name that the group gives.
 
 ## 0.14.0 (2026-12-04)
 
