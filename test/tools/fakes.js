@@ -6,6 +6,7 @@ import path from 'node:path';
 import { attachSources, loadProjectSources } from '../../plugin/server/src/repo/sources.js';
 import { loadAiImport, loadLinkImport, loadLogImport, loadSearchImport, saveAiImport, saveLinkImport, saveLogImport, saveSearchImport, saveReviewImport, loadReviewImport, saveYoutubeImport, loadYoutubeImport, saveSocialImport, loadSocialImport, saveReachImport, loadReachImport } from '../../plugin/server/src/store/imports.js';
 import { assertRunId, projectPaths } from '../../plugin/server/src/store/project.js';
+import { latestVisibilityRun, loadPromptSet, newVisibilityRunId, savePromptSet, saveVisibilityRun } from '../../plugin/server/src/store/visibility.js';
 import { InputError } from '../../plugin/server/src/util/errors.js';
 import { planProblem } from '../../plugin/server/src/store/plan.js';
 import { makeCrawl, makeLink, makePage, makeVitals } from '../helpers/factories.js';
@@ -106,7 +107,8 @@ function codedError(message, code) {
  * Fake dependencies with call logs. `jobs` and `results` seed the crawl manager.
  * @param {{jobs?: CrawlJob[], results?: CrawlResult[], runs?: Run[], profile?: object|null, plan?: object|null, env?: NodeJS.ProcessEnv,
  *          projectDir?: string, outbound?: (url: string) => 'ok'|'broken'|'unverifiable',
- *          vitals?: VitalsData|Error, ads?: {ads: null, reason: string}|Error, imageFile?: (url: string) => ImageFileResult, llmsTxt?: (origin: string) => import('../../plugin/server/src/types.js').LlmsTxtResult}} [seed]  `vitals`: what the measurement returns,
+ *          vitals?: VitalsData|Error, ads?: {ads: null, reason: string}|Error, imageFile?: (url: string) => ImageFileResult, llmsTxt?: (origin: string) => import('../../plugin/server/src/types.js').LlmsTxtResult,
+ *          openAiKey?: 'set'|'missing'|'unusable', askOpenAi?: (body: Record<string, unknown>) => Promise<any>}} [seed]  `vitals`: what the measurement returns,
  *   or the error it throws. `imageFile`: what the check of an image file finds; by default a small WebP that Google may fetch.
  */
 export function makeDeps(seed = {}) {
@@ -309,6 +311,20 @@ export function makeDeps(seed = {}) {
       if (seed.ads instanceof Error) throw seed.ads;
       return seed.ads ?? { ads: null, reason: 'No ad data in this fake.' };
     },
+    openAiKey: () => seed.openAiKey ?? 'missing',
+    /** @param {Record<string, unknown>} body @param {{signal?: AbortSignal}} [options] */
+    async askOpenAi(body, options) {
+      record('askOpenAi', [body, options]);
+      if (!seed.askOpenAi) throw new Error('This fake sends nothing to OpenAI; pass seed.askOpenAi.');
+      return seed.askOpenAi(body);
+    },
+    savePromptSet,
+    loadPromptSet,
+    newVisibilityRunId,
+    saveVisibilityRun,
+    latestVisibilityRun,
+    randomSeed: () => 12345,
+    sleep: async () => {},
     now: () => NOW,
     defaultProjectDir: () => seed.projectDir ?? PROJECT,
     env: seed.env ?? {},

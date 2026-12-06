@@ -9,6 +9,8 @@ import { clip, collapseWhitespace } from '../util/strings.js';
 import { aiLayer, viewAi } from './ai.js';
 import { viewLogs } from './logs.js';
 import { aiVisibilityLayer, viewAiVisibility } from './ai-visibility.js';
+import { viewAiAnswers } from './ai-answers.js';
+import { visibilityRunProblem } from '../visibility/record.js';
 import { viewLinks } from './links.js';
 import { viewReviews } from './reviews.js';
 import { viewYoutube } from './youtube.js';
@@ -83,6 +85,8 @@ function readOptions(run, options) {
   if (!Array.isArray(reach) || !reach.every((entry) => ['tiktok_overview', 'x_post_analytics'].includes(String(obj(entry).source)))) throw new TypeError('reach must be an array of social reach imports.');
   const logs = o.logs ?? null;
   if (logs !== null && (obj(logs).source !== 'server_logs' || !Array.isArray(obj(logs).bots))) throw new TypeError('logs must be a log import.');
+  const aiAnswers = o.aiAnswers ?? null;
+  if (aiAnswers !== null && visibilityRunProblem(aiAnswers) !== null) throw new TypeError('aiAnswers must be a saved AI answer sample.');
   const comparison = o.comparison ?? null;
   if (comparison !== null && obj(comparison).run_id !== run.run_id) {
     throw new TypeError(`The comparison belongs to run ${String(obj(comparison).run_id)}, not to run ${run.run_id}.`);
@@ -106,6 +110,7 @@ function readOptions(run, options) {
     comparison: /** @type {RunComparison|null} */ (comparison),
     search: /** @type {SearchEntry[]} */ (search),
     logs: /** @type {import('../logs/record.js').LogImport|null} */ (logs),
+    aiAnswers: /** @type {import('../visibility/record.js').VisibilityRun|null} */ (aiAnswers),
     aiSearch: /** @type {import('../imports/ai-record.js').AiImport[]} */ (aiSearch),
     links: /** @type {Parameters<typeof viewLinks>[0]} */ (links),
     youtube: /** @type {import('../imports/youtube-record.js').YoutubeImport[]} */ (youtube),
@@ -217,6 +222,19 @@ function withAiLayer(layers, ai) {
 }
 
 /**
+ * The layers with a sentence on the AI visibility layer that an API sample of AI answers is shown in its own section.
+ * @param {ReturnType<typeof viewLayers>} layers
+ * @param {boolean} sampled
+ * @returns {ReturnType<typeof viewLayers>}
+ */
+function withAnswerSample(layers, sampled) {
+  if (!sampled) return layers;
+  return layers.map((layer) => (layer.name === 'AI visibility'
+    ? { ...layer, text: `${layer.text} A sample of OpenAI's API answers is shown in "AI answers (API sample)": a different measurement, never added to these figures.` }
+    : layer));
+}
+
+/**
  * Build the format-neutral content of the report. Both renderers display this
  * same structure, so Markdown and HTML always agree. Pure: depends only on its
  * arguments, and dates come from `run.created_at`.
@@ -271,6 +289,7 @@ export function buildReport(run, options = {}) {
 
   const aiView = viewAi(run);
   const aiVisibility = viewAiVisibility(opts.aiSearch);
+  const aiAnswers = viewAiAnswers(opts.aiAnswers);
   return {
     title: reportTitle(run.modules_requested),
     host,
@@ -293,8 +312,9 @@ export function buildReport(run, options = {}) {
     ],
     scope: viewScope(run, { host, blocked }),
     fixes: viewFixes(run),
-    layers: withAiLayer(viewLayers(vitals, opts.search.length > 0 ? searchLayer(opts.search) : null, aiVisibility === null ? null : aiVisibilityLayer(aiVisibility)), aiView),
+    layers: withAnswerSample(withAiLayer(viewLayers(vitals, opts.search.length > 0 ? searchLayer(opts.search) : null, aiVisibility === null ? null : aiVisibilityLayer(aiVisibility)), aiView), aiAnswers !== null),
     aiVisibility,
+    aiAnswers,
     ai: aiView,
     observations: viewObservations(run),
     search: viewSearch(opts.search, findings),
