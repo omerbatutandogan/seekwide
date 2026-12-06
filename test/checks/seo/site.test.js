@@ -131,7 +131,7 @@ test('the https checks of the origin are skipped, with the live_site reason, for
     const { stat, findings } = audit(id, { site_origin: 'http://localhost:3000', http_probe: probe, options: local });
     assert.equal(stat.status, 'skipped', id);
     assert.deepEqual([stat.applicable, stat.failed, findings.length], [0, 0, 0], id);
-    assert.match(stat.skip_reason ?? '', /^Needs the deployed site: this crawl was of a server on this machine/, id);
+    assert.equal(stat.skip_reason, 'Needs the deployed site: this crawl was of a server on this machine, whose responses say nothing about the live site.', id);
   }
 });
 
