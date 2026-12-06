@@ -2,6 +2,12 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Changed
+
+- The sample reports in `docs/` and the README pictures were regenerated with 0.16.0 (rule set 0.2.9). The first run crawled 10 pages and found 65 findings with 137 of 161 checks run (one fewer finding than before, because the HTTPS checks are now skipped for a site on this machine); 28 of the 29 fixes in the plan were written into a copy of the sample site, and the re-audit (8 pages, 44 findings, 141 of 161 checks) closed all 28.
+
 ## 0.16.0 (2026-12-06)
 
 Product markup in microdata and product variants named through `isVariantOf` are read; a local audit no longer reports the dev server's scheme as a site problem and now checks sharing images at the deployed address; the preview crawler check is medium; the printed report shows every finding at full size in Firefox and Chrome; and the repository has issue forms and a guide to a first contribution. Rule set 0.2.9: the checks named below report differently. No check is added or removed, so the audit still has 161 checks, 112 of them scored.
