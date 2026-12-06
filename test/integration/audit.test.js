@@ -116,7 +116,6 @@ test('redirects are recorded with their chains', () => {
 test('the audit reports every problem the fixture site was built with', () => {
   /** @type {[string, string|null][]} */
   const expected = [
-    ['seo.https.site_not_https', server.origin],
     ['seo.title.missing', url('/blog/post-1')],
     ['seo.title.multiple', url('/blog/post-2')],
     ['seo.title.duplicate', url('/about')],
@@ -154,6 +153,12 @@ test('the audit reports every problem the fixture site was built with', () => {
   const found = new Set(audit.findings.map((finding) => `${finding.check_id} ${finding.url}`));
   const missing = expected.filter(([checkId, target]) => !found.has(`${checkId} ${target}`));
   assert.deepEqual(missing, [], 'expected findings that the audit did not report');
+
+  // The fixture is plain http. On this machine that describes only the test server, so the https checks are
+  // skipped; the same crawl read as one of a deployed site reports it.
+  assert.equal(found.has(`seo.https.site_not_https ${server.origin}`), false);
+  const live = auditCrawl({ ...crawl, options: { ...crawl.options, local: false } });
+  assert.deepEqual(live.findings.filter((finding) => finding.check_id === 'seo.https.site_not_https').map((finding) => finding.url), [server.origin]);
 });
 
 test('each scored finding in the fixture is one the fixture intends', () => {
@@ -211,8 +216,8 @@ test('scores and coverage are reported for every module', () => {
   }
   // Neither Core Web Vitals, external links, image files, sharing images, app files nor /llms.txt were collected in this
   // test, so exactly the checks that need them are skipped, and coverage shows it. The
-  // site runs on this machine, so the header checks and the ai module's refusal check, which need the deployed
-  // site, are skipped as well.
+  // site runs on this machine, so the header checks, the https checks of the origin and the ai module's refusal
+  // check, which need the deployed site, are skipped as well.
   const skipped = audit.checks.filter((stat) => stat.status !== 'run');
   assert.deepEqual(skipped.map((stat) => stat.id), [
     'ai.access.self_refused', 'ai.llms_txt.malformed',
@@ -223,11 +228,12 @@ test('scores and coverage are reported for every module', () => {
     'security.headers.csp_missing', 'security.headers.framing_missing', 'security.headers.hsts_missing',
     'security.headers.nosniff_missing', 'security.headers.referrer_leaky',
     'seo.cwv.field_cls', 'seo.cwv.field_inp', 'seo.cwv.field_lcp', 'seo.cwv.lab_cls', 'seo.cwv.lab_lcp', 'seo.cwv.lab_tbt',
+    'seo.https.not_enforced', 'seo.https.site_not_https',
     'smo.og.image_broken', 'smo.og.image_heavy', 'smo.og.image_preview_shape', 'smo.og.image_too_small',
   ]);
-  assert.equal(seo.checks_skipped, 6);
+  assert.equal(seo.checks_skipped, 8);
   assert.equal(seo.checks_total, 70);
-  assert.equal(seo.coverage, 0.91);
+  assert.equal(seo.coverage, 0.89);
   assert.equal(links.checks_skipped, 1);
   // The header checks count toward a score of their own (security_headers), which a local crawl cannot give.
   assert.equal(security.checks_total, 5);
@@ -242,10 +248,16 @@ test('scores and coverage are reported for every module', () => {
 
 test('with Core Web Vitals collected, every SEO check runs on a complete crawl with a sitemap', () => {
   const withVitals = runChecks(allChecks(), buildContext(crawl, { vitals: makeVitals() }), { detectedAt: NOW });
-  assert.equal(withVitals.modules.seo.coverage, 1);
-  assert.equal(withVitals.modules.seo.checks_skipped, 0);
+  // On this machine only the two https checks of the origin, which need the deployed site, are left out.
+  assert.deepEqual(withVitals.checks.filter((stat) => stat.module === 'seo' && stat.status !== 'run').map((stat) => stat.id), ['seo.https.not_enforced', 'seo.https.site_not_https']);
+  assert.equal(withVitals.modules.seo.coverage, 0.97);
+  assert.equal(withVitals.modules.seo.checks_skipped, 2);
   // The measured values are all good, so the findings are the same as without them.
   assert.deepEqual(withVitals.findings, audit.findings);
+  // Read as a crawl of a deployed site, every SEO check runs.
+  const live = runChecks(allChecks(), buildContext({ ...crawl, options: { ...crawl.options, local: false } }, { vitals: makeVitals() }), { detectedAt: NOW });
+  assert.equal(live.modules.seo.coverage, 1);
+  assert.equal(live.modules.seo.checks_skipped, 0);
 });
 
 test('the crawl of a site on this machine is marked local', () => {

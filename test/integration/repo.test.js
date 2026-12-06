@@ -89,8 +89,9 @@ describe('repo mode on the plain HTML fixture', () => {
   it('audit_run with source_dir names the file and line of each finding and stores them', async () => {
     jobId = await crawl();
     audit = await call('audit_run', { job_id: jobId, check_core_web_vitals: false, source_dir: projectDir });
+    // Only the missing sitemap has no source: the https checks, about the server, are skipped for a local one.
     assert.deepEqual(audit.repo, {
-      framework: 'html', label: 'Plain HTML', source_dir: '.', findings_with_source: audit.totals.findings - 2, pages_matched: 5, pages_total: 5,
+      framework: 'html', label: 'Plain HTML', source_dir: '.', findings_with_source: audit.totals.findings - 1, pages_matched: 5, pages_total: 5,
     });
     const stored = JSON.parse(await readFile(audit.files.findings, 'utf8'));
     assert.deepEqual(stored.repo, audit.repo);
