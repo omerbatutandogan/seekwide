@@ -24,6 +24,8 @@ export {};
  * @property {string|null} google_host  The host whose robots.txt keeps it out, when `google` is 'disallowed'.
  * @property {import('../util/image-size.js').ImageSize|null} [size]  The format and pixel size the first bytes of the file
  *   declare: only when the check was asked to read them (`readBytes`, the smo module's sharing images) and could.
+ * @property {string} [checked_url]  The address on the local server the file was requested at, when `url` is on the
+ *   deployed address of a local crawl (the smo module's sharing images; `url` keeps what the page wrote).
  */
 
 /**

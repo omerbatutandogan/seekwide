@@ -193,9 +193,11 @@ function sharingProblem(run) {
   const social = run.social_images;
   if (social !== undefined && social !== null) {
     if (!isObject(social)) return 'social_images';
-    const { images, selected, sized, outcomes, local } = /** @type {Record<string, unknown>} */ (social);
+    const { images, selected, sized, outcomes, local, localized, not_chosen: notChosen } = /** @type {Record<string, unknown>} */ (social);
     if (![images, selected, sized].every(isCount) || typeof local !== 'boolean') return 'social_images';
     if (!isObject(outcomes) || !Object.values(/** @type {object} */ (outcomes)).every(isCount)) return 'social_images.outcomes';
+    if (localized !== undefined && !isCount(localized)) return 'social_images.localized';
+    if (notChosen !== undefined && (!isObject(notChosen) || !Object.values(/** @type {object} */ (notChosen)).every(isCount))) return 'social_images.not_chosen';
   }
   const files = run.app_files;
   if (files !== undefined && files !== null) {

@@ -38,6 +38,25 @@ function knownSize(file, use) {
 const size = (bytes) => (bytes >= 1024 * 1024 ? `${(Math.ceil(bytes / (100 * 1024)) / 10).toFixed(1)} MiB` : `${Math.ceil(bytes / 1024)} KiB`);
 
 /**
+ * The evidence of an image the page names at the deployed address of a local
+ * crawl: it names the image as the page wrote it and the local address it was
+ * requested at, and says so. Any other evidence is returned as it is.
+ * @param {CheckResult['evidence']} evidence @param {string} url  The image as the page wrote it.
+ * @param {ImageFileResult} file
+ * @returns {CheckResult['evidence']}
+ */
+function checkedLocally(evidence, url, file) {
+  if (evidence === undefined || file.checked_url === undefined) return evidence;
+  const observed = evidence.observed !== null && typeof evidence.observed === 'object' ? evidence.observed : {};
+  const said = 'The page names the image at the deployed address; it was checked at the same path on the local server.';
+  return {
+    ...evidence,
+    observed: { ...observed, image: url, checked_at: file.checked_url },
+    detail: evidence.detail ? `${evidence.detail} ${said}` : said,
+  };
+}
+
+/**
  * One result per checked sharing image that is a unit, on the first page that gives it.
  * @param {CheckContext} ctx
  * @param {(file: ImageFileResult, use: SharingUse) => boolean} isUnit
@@ -55,7 +74,7 @@ function fileResults(ctx, isUnit, failure) {
     const selector = `meta[property="${use.property}"]`;
     const evidence = failure(file, use);
     if (evidence === null) results.push({ status: 'pass', url: use.url, selector });
-    else results.push({ status: 'fail', url: use.url, selector, evidence, related_urls: use.others });
+    else results.push({ status: 'fail', url: use.url, selector, evidence: checkedLocally(evidence, url, file), related_urls: use.others });
   }
   return results;
 }

@@ -4,6 +4,7 @@
 /** @import { CheckContext, CrawlResult, PageRecord } from '../../types.js' */
 
 import { LIMITS } from '../../config.js';
+import { toLocalUrl } from '../../crawl/deployed.js';
 import { offLimitsHost, offLimitsReason } from '../../util/off-limits.js';
 import { crawlIdentity } from '../../util/site-identity.js';
 import { originOf } from '../../util/url.js';
@@ -16,29 +17,55 @@ import { compareText, declaredSize, sharingImage } from './helpers.js';
 const htmlPagesOf = (crawl) => crawl.pages.filter((page) => page.status === 200 && page.is_html);
 
 /**
+ * Why a sharing image was not chosen for the check, besides being on Google Play
+ * or a social platform, which `notRequested` (and the run's `not_requested`) counts.
+ * - `site_refused`: on a host under the site's name, after the site refused some page requests of the crawl.
+ * - `deployed_unmapped`: a local crawl's image on the deployed host name, but in another scheme or on another port than
+ *   the deployed address the crawl was told, so it is not read as an address of the local server.
+ * - `not_local`: a local crawl's image on any other address than the local server's.
+ * - `limit`: an image after the first `max` chosen ones.
+ * @typedef {'site_refused'|'deployed_unmapped'|'not_local'|'limit'} NotChosenReason
+ */
+
+/**
  * The sharing image URLs to check, without randomness: each html page's
  * `og:image` (else `twitter:image`), resolved against the page, in crawl
  * order, each once, the first `max`. An image on Google Play or a social
  * platform's host is never chosen and is counted in `notRequested`; with
  * `skipSite`, no image on a host under the site's name (`sharesName`) is
  * chosen. For a site on this machine only images on its own origin are
- * chosen, so every chosen image is one the check may request.
+ * chosen, so every chosen image is one the check may request. When that crawl
+ * was told the deployed address (`options.deployed_origin`), an image on
+ * exactly that origin is chosen as well and requested at the same path on the
+ * local server (`localAt`), as the crawl reads canonicals and links there;
+ * `urls` keep the address the page wrote.
  * @param {CrawlResult} crawl
  * @param {number} [max]
  * @param {boolean} [skipSite]
- * @returns {{urls: string[], images: number, notRequested: string[]}}  `images`: distinct http(s) sharing image URLs;
- *   `notRequested`: the distinct ones on hosts the plugin never contacts.
+ * @returns {{urls: string[], images: number, notRequested: string[], localAt: Map<string, string>, notChosen: Partial<Record<NotChosenReason, number>>}}
+ *   `images`: distinct http(s) sharing image URLs; `notRequested`: the distinct ones on hosts the plugin never contacts;
+ *   `localAt`: for each chosen URL on the deployed origin, the local URL it is requested at; `notChosen`: how many
+ *   other distinct URLs were left out, per reason, with only the reasons that occurred.
  */
 export function selectSocialImages(crawl, max = LIMITS.maxSocialImageChecks, skipSite = false) {
   const skip = skipSite ? crawlIdentity(crawl).sharesName : null;
   // A crawl of a site on this machine checks only the images on that site's own address, as the media module does.
   const onlyOrigin = crawl.options.local === true ? crawl.site_origin : null;
+  // ... and reads an image at the deployed address as the same path on the local server, as the crawl reads canonicals.
+  const deployed = onlyOrigin !== null && crawl.options.deployed_origin ? crawl.options.deployed_origin : null;
+  const isDeployed = deployed === null ? null : crawlIdentity(crawl).isDeployed;
   /** @type {Set<string>} */
   const all = new Set();
   /** @type {Set<string>} */
   const notRequested = new Set();
   /** @type {string[]} */
   const urls = [];
+  /** @type {Map<string, string>} */
+  const localAt = new Map();
+  /** @type {Partial<Record<NotChosenReason, number>>} */
+  const notChosen = {};
+  /** @param {NotChosenReason} reason */
+  const leaveOut = (reason) => { notChosen[reason] = (notChosen[reason] ?? 0) + 1; };
   for (const page of htmlPagesOf(crawl)) {
     const url = sharingImage(page)?.url ?? null;
     if (url === null || !/^https?:/.test(url) || all.has(url)) continue;
@@ -47,11 +74,23 @@ export function selectSocialImages(crawl, max = LIMITS.maxSocialImageChecks, ski
       notRequested.add(url);
       continue;
     }
-    if (skip !== null && skip(new URL(url).host)) continue;
-    if (onlyOrigin !== null && originOf(url) !== onlyOrigin) continue;
-    if (urls.length < max) urls.push(url);
+    if (skip !== null && skip(new URL(url).host)) {
+      leaveOut('site_refused');
+      continue;
+    }
+    const at = deployed === null || onlyOrigin === null ? url : toLocalUrl(url, deployed, onlyOrigin);
+    if (onlyOrigin !== null && originOf(at) !== onlyOrigin) {
+      leaveOut(isDeployed !== null && isDeployed(url) ? 'deployed_unmapped' : 'not_local');
+      continue;
+    }
+    if (urls.length >= max) {
+      leaveOut('limit');
+      continue;
+    }
+    urls.push(url);
+    if (at !== url) localAt.set(url, at);
   }
-  return { urls, images: all.size, notRequested: [...notRequested] };
+  return { urls, images: all.size, notRequested: [...notRequested], localAt, notChosen };
 }
 
 /**
