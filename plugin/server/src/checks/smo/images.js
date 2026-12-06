@@ -6,7 +6,7 @@
 /** @import { SharingUse } from './select.js' */
 
 import { DOCS, FACEBOOK_IMAGE_BYTES, IMAGE_LIMIT_BYTES, LINKEDIN_IMAGE_BYTES, SMO } from './helpers.js';
-import { sharingUses } from './select.js';
+import { sharingImageKey, sharingUses } from './select.js';
 
 /** Facebook's smallest image. */
 export const MIN_SIDE = 200;
@@ -38,6 +38,26 @@ function knownSize(file, use) {
 const size = (bytes) => (bytes >= 1024 * 1024 ? `${(Math.ceil(bytes / (100 * 1024)) / 10).toFixed(1)} MiB` : `${Math.ceil(bytes / 1024)} KiB`);
 
 /**
+ * The evidence of an image the page names at the deployed address of a local
+ * crawl: it names the image as the page wrote it and the local address it was
+ * requested at, and says so.
+ * @param {CheckResult['evidence']} evidence
+ * @param {string} url  The image as the finding's page names it, on the deployed address.
+ * @param {string} at   The same path on the local server, where it was requested.
+ * @returns {CheckResult['evidence']}
+ */
+function checkedLocally(evidence, url, at) {
+  if (evidence === undefined) return evidence;
+  const observed = evidence.observed !== null && typeof evidence.observed === 'object' ? evidence.observed : {};
+  const said = 'The page names the image at the deployed address; it was checked at the same path on the local server.';
+  return {
+    ...evidence,
+    observed: { ...observed, image: url, checked_at: at },
+    detail: evidence.detail ? `${evidence.detail} ${said}` : said,
+  };
+}
+
+/**
  * One result per checked sharing image that is a unit, on the first page that gives it.
  * @param {CheckContext} ctx
  * @param {(file: ImageFileResult, use: SharingUse) => boolean} isUnit
@@ -47,15 +67,19 @@ const size = (bytes) => (bytes >= 1024 * 1024 ? `${(Math.ceil(bytes / (100 * 102
 function fileResults(ctx, isUnit, failure) {
   if (ctx.socialImages === null) return [];
   const uses = sharingUses(ctx);
+  const keyOf = sharingImageKey(ctx.crawl);
   /** @type {CheckResult[]} */
   const results = [];
+  // One file named at the deployed and at the local address is one image, given by the pages of both (sharingUses).
   for (const [url, file] of ctx.socialImages) {
-    const use = uses.get(url);
+    const use = uses.get(keyOf(url));
     if (!use || !isUnit(file, use)) continue;
     const selector = `meta[property="${use.property}"]`;
     const evidence = failure(file, use);
+    // The finding's page names the image at the deployed address when its key, the local address, is another URL.
+    const at = keyOf(use.image);
     if (evidence === null) results.push({ status: 'pass', url: use.url, selector });
-    else results.push({ status: 'fail', url: use.url, selector, evidence, related_urls: use.others });
+    else results.push({ status: 'fail', url: use.url, selector, evidence: at === use.image ? evidence : checkedLocally(evidence, use.image, at), related_urls: use.others });
   }
   return results;
 }

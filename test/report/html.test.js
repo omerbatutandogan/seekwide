@@ -636,7 +636,7 @@ test('all findings: a check found on many pages with the same evidence shows it 
   assert.equal(out.match(/<span class="k">Observed<\/span><code>No canonical link<\/code>/g)?.length, 1, 'the shared evidence is shown once');
   assert.match(out, /<div class="shared"><p class="mf">Same evidence on every page:<\/p><div class="oe"><div><span class="k">Observed<\/span><code>No canonical link<\/code><\/div><div><span class="k">Expected<\/span><code>A canonical link<\/code><\/div><\/div><div class="loc"><span><span class="k">Selector<\/span><code>link\[rel=canonical\]<\/code><\/span><\/div><\/div>/);
   assert.match(out, /<div class="tw"><table class="pages"><thead><tr><th scope="col">Page<\/th><th scope="col">Source<\/th><\/tr><\/thead><tbody>/);
-  const rows = [...out.matchAll(/<tr><td><a class="u" href="([^"]+)"[^>]*>[^<]+<\/a><\/td><td><code>([^<]+)<\/code> <span class="k">Route<\/span><code>([^<]+)<\/code><\/td><\/tr>/g)].map((m) => [m[1], m[2], m[3]]);
+  const rows = [...out.matchAll(/<tr><td><a class="u" href="([^"]+)"[^>]*>[^<]+<\/a><\/td><td><code class="p">([^<]+)<\/code> <span class="k">Route<\/span><code class="p">([^<]+)<\/code><\/td><\/tr>/g)].map((m) => [m[1], m[2], m[3]]);
   assert.deepEqual(rows, [0, 1, 2, 3].map((i) => [`https://example.test/p${i}`, `p${i}.html:3`, `/p${i}`]));
   assert.ok(!out.includes('<div class="hit">'));
 
@@ -726,7 +726,7 @@ test('"Same evidence on every page" is decided over all the findings of a check,
   assert.match(out, /<p class="mf">Same evidence on every page:<\/p><div class="oe"><div><span class="k">Expected<\/span><code>A canonical link<\/code><\/div><\/div>/);
   assert.ok(!/Same evidence on every page:[\s\S]*?<span class="k">Observed<\/span>/.test(out.slice(0, out.indexOf('<table'))), 'the observed value differs on a page left out, so it is not called the same');
   assert.match(out, /<th scope="col">Page<\/th><th scope="col">Observed<\/th><\/tr>/);
-  assert.equal(out.match(/<td><code>No canonical link<\/code><\/td>/g)?.length, 2);
+  assert.equal(out.match(/<td><code class="p">No canonical link<\/code><\/td>/g)?.length, 2, 'evidence in a column (often an address) may break anywhere');
 });
 
 test('generated ids never collide, and the safety check refuses a duplicate id or a second style block', () => {
@@ -745,7 +745,12 @@ test('generated ids never collide, and the safety check refuses a duplicate id o
 test('long unbroken text from a page or the profile wraps instead of widening the page', () => {
   const css = parseHtml(renderHtml(makeRun())).css;
   const rule = /(?:^|\n)([^{}\n]+)\{overflow-wrap:anywhere\}/.exec(css)?.[1].split(',') ?? [];
-  for (const selector of ['.brand', 'h1', 'h2', 'h3', 'h4', '.ft', '.found', '.dobox p', '.reason', 'td', 'dd', 'li']) assert.ok(rule.includes(selector), selector);
+  for (const selector of ['.brand', 'h1', 'h2', 'h3', 'h4', '.ft', '.found', '.dobox p', '.reason', 'dd', 'li']) assert.ok(rule.includes(selector), selector);
+  // In a table, words and codes stay whole so a wide table scrolls in its wrapper instead of breaking "Replaced" into "Replace d";
+  // addresses and file paths still break anywhere.
+  assert.ok(!rule.includes('td'));
+  assert.match(css, /\ntd,td code\{overflow-wrap:break-word\}\ncode\.p\{overflow-wrap:anywhere\}/);
+  assert.match(css, /\.u\{overflow-wrap:anywhere;word-break:break-word\}/);
   const long = renderHtml(makeRun({ findings: [makeFinding({ title: 'T'.repeat(305) })] }), { brandName: 'B'.repeat(400) });
   assert.match(long, /<span class="ft">T{305}<\/span>/);
   assertSafeHtml(long);

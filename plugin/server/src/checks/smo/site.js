@@ -26,9 +26,9 @@ const previewBotBlocked = {
   title: 'robots.txt keeps a preview crawler out',
   description:
     'Asks robots.txt, as read during the crawl, whether each link-preview crawler whose vendor says to block it with a disallow in robots.txt may fetch the start page. Today that is Meta\'s facebookexternalhit, which gathers and displays information such as the title, description and thumbnail image of a link shared on one of Meta\'s apps, such as Facebook, Instagram or Messenger; Meta adds that it might bypass robots.txt when performing security or integrity checks. LinkedIn\'s sharing page says nothing about robots.txt, X has taken down the card pages that said its crawler respects robots.txt, and Slack says it does not currently honor robots.txt, so their crawlers are not units.',
-  severity: 'high',
-  weight: 4,
-  impact: 3,
+  severity: 'medium',
+  weight: 3,
+  impact: 2,
   effort: 1,
   confidence: 'confirmed',
   scope: 'site',

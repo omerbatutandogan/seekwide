@@ -95,6 +95,9 @@ const HEADING_LEVELS = new Map([['h1', 1], ['h2', 2], ['h3', 3], ['h4', 4], ['h5
  * @property {import('./social.js').SocialState} social  Meta tag places, Smart App Banners and rel="me" links so far (social.js).
  * @property {import('./ai.js').AiState} ai  What the ai module reads so far (ai.js).
  * @property {Set<string>} platform  The platform signs found so far (platform.js).
+ * @property {string} pageUrl        The response URL of the page.
+ * @property {{name: string|null, url: string|null}[]} jsonldProducts  The name and url of each JSON-LD product and of
+ *   each group whose variants were read, so far, which the microdata reader leaves out (microdata.js).
  */
 
 /**
@@ -239,7 +242,7 @@ export function visitElement(node, frame, state) {
     if (!state.nextFlight && attr(node, 'src') === null && SCRIPT_TYPES.has(type) && NEXT_FLIGHT.test(start)) state.nextFlight = true;
     if (type === 'application/ld+json' && hasRoom(state.out.jsonld, CAPS.jsonld)) {
       const source = (node.childNodes ?? []).map((child) => child.value ?? '').join('');
-      state.out.jsonld.push(parseJsonLd(source, line));
+      state.out.jsonld.push(parseJsonLd(source, line, { identities: state.jsonldProducts, pageUrl: state.pageUrl, baseUrl: state.baseUrl }));
     }
   }
   const sourceAttr = SUBRESOURCE_ATTR.get(tag);

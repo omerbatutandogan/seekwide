@@ -1,0 +1,67 @@
+name: Wrong finding
+description: An audit reported something that is not true of your page.
+title: "[Wrong finding]: "
+labels: ["wrong finding"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A finding that is wrong on your site is the most useful report you can send. A confirmed wrong finding gets a regression test built from your example, so the check cannot make the same mistake again.
+
+        **Do not paste private data.** Leave out cookies, tokens, session ids, passwords, API keys, personal data of visitors or customers, and the `.seekwide/` folder of a site that is not public. If the page is behind a login, or the site is a client's, give only the HTML of the element the finding is about and replace the rest with `example.test`.
+
+        For a command that fails or a report that comes out broken, use the "Bug" form. For a security problem, do not open an issue: see [SECURITY.md](https://github.com/omerbatutandogan/seekwide/blob/main/SECURITY.md).
+  - type: input
+    id: check-id
+    attributes:
+      label: Check id
+      description: In the HTML report it is in the finding's card; in the Markdown report it follows the title in brackets.
+      placeholder: seo.canonical.multiple
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: What the finding says
+      description: The title, the evidence (what was observed and what was expected) and the detail sentence, copied from the report.
+    validations:
+      required: true
+  - type: textarea
+    id: page
+    attributes:
+      label: Page URL or relevant HTML
+      description: The URL of the page if the site is public. Otherwise, or as well, the HTML of the element the finding is about. For a finding about a redirect, robots.txt, a sitemap or a header, the response headers or the lines of the file that matter.
+    validations:
+      required: true
+  - type: textarea
+    id: why-wrong
+    attributes:
+      label: Why it is wrong
+      description: What is true on the page, and the official page or standard that says so if you have one.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: What the site is built with. These are the platforms the project profile offers.
+      options:
+        - WordPress
+        - Shopify
+        - Wix
+        - Squarespace
+        - Webflow
+        - Next.js
+        - Hand-written HTML
+        - Other
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions in the report
+      description: The report's footer gives them, for example "Seekwide 0.16.0 · rules 0.2.9".
+      placeholder: Seekwide 0.16.0, rules 0.2.9
+    validations:
+      required: false

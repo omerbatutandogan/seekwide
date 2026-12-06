@@ -1,8 +1,9 @@
 // Plain-text statements built from the numbers in a run. No markup here:
 // the renderers decide how to display these strings.
 
-import { SEVERITIES } from '../config.js';
+import { LIMITS, SEVERITIES } from '../config.js';
 import { BLOCK_REASONS, MODULE_LABELS, SEVERITY_LABELS } from './copy.js';
+import { num, obj } from './values.js';
 
 /**
  * Count with a regular English plural.
@@ -58,6 +59,50 @@ export function blockedRedirect(blocked) {
 export function describeUnreadable(count) {
   const them = count === 1 ? 'it was' : 'they were';
   return `${plural(count, 'page')} could not be read. The crawler was refused there (a firewall or bot challenge, a rate limit, or a robots.txt rule reached through a redirect), so ${them} left out of the checks and this audit is incomplete.`;
+}
+
+/** Why a sharing image was not chosen for the check, by `SocialImagesSummary.not_chosen` key, in the order given. */
+const SOCIAL_NOT_CHOSEN = /** @type {[string, string][]} */ ([
+  ['site_refused', "on a host under the site's name, after the site refused some of the crawler's page requests"],
+  ['deployed_unmapped', 'on the host name of the deployed address but not on exactly that address (another scheme, www or port), so not read as an address of the local server'],
+  ['not_local', 'on another address than the site on this machine, which a local audit never requests (an image at the deployed address is requested from the local server only when crawl_start is given exactly that address as site_url)'],
+  ['limit', `past the limit of ${LIMITS.maxSocialImageChecks} sharing images per audit`],
+]);
+
+/**
+ * Why a chosen sharing image was not fully checked, by outcome. Either can come
+ * at the first request or at a later redirect step, after a request was sent.
+ */
+const SOCIAL_NOT_REQUESTED = /** @type {[string, string][]} */ ([
+  ['disallowed', 'robots.txt does not allow the crawler to request the file or a redirect step on the way to it'],
+  ['not_checked', 'the time for image checks ran out before the file was reached'],
+]);
+
+/**
+ * Sentences on the sharing images a run did not request and why, and on those
+ * requested from the local server in place of the deployed address. Reads a
+ * stored `run.social_images`, so any value is accepted; only fixed wording and
+ * counts come out. Runs stored before the reasons were recorded give none.
+ * Images on Google Play or a social platform are not among them: the run's
+ * `not_requested` counts those, and its own note and scope row say why.
+ * @param {unknown} summary  `run.social_images`, or the summary `audit_run` is about to store.
+ * @returns {string}  Empty when there is nothing to say.
+ */
+export function describeSocialImagesLeftOut(summary) {
+  const files = obj(summary);
+  const count = (/** @type {unknown} */ value) => Math.max(0, Math.floor(num(value)));
+  const sentences = [];
+  const localized = count(files.localized);
+  if (localized > 0) {
+    sentences.push(`${plural(localized, 'image')} named at the deployed address ${localized === 1 ? 'was' : 'were'} requested at the same path on the local server.`);
+  }
+  const notChosen = obj(files.not_chosen);
+  const left = SOCIAL_NOT_CHOSEN.filter(([key]) => count(notChosen[key]) > 0).map(([key, words]) => `${count(notChosen[key])} ${words}`);
+  if (left.length > 0) sentences.push(`Not chosen: ${left.join('; ')}.`);
+  const outcomes = obj(files.outcomes);
+  const unasked = SOCIAL_NOT_REQUESTED.filter(([key]) => count(outcomes[key]) > 0).map(([key, words]) => `${count(outcomes[key])} because ${words}`);
+  if (unasked.length > 0) sentences.push(`Chosen but not fully checked: ${unasked.join('; ')}.`);
+  return sentences.join(' ');
 }
 
 /**

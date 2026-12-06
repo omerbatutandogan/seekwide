@@ -1,0 +1,55 @@
+name: Bug
+description: A command failed, a tool returned an error, or a report came out broken.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If an audit ran and one finding is not true of your page, use the "Wrong finding" form instead. For a security problem, do not open an issue: see [SECURITY.md](https://github.com/omerbatutandogan/seekwide/blob/main/SECURITY.md).
+
+        **Do not paste private data.** Leave out API keys (the Google API key included), cookies, tokens, personal data, and the `.seekwide/` folder of a site that is not public. An error message or a log can contain a URL or a path: look at it before you post it.
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran, with its arguments.
+      placeholder: /seekwide:basic https://example.com/
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you saw, with the error message copied exactly.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened instead.
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Seekwide version
+      description: Shown by `/plugin`.
+      placeholder: 0.16.0
+    validations:
+      required: true
+  - type: input
+    id: claude-code-version
+    attributes:
+      label: Claude Code version
+      description: Shown by `claude --version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15, Windows 11, Ubuntu 24.04
+    validations:
+      required: true

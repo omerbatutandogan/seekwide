@@ -209,7 +209,7 @@ export {};
  * A Product described in JSON-LD, and what Google's product snippet and merchant listing rules read of it (seo module's
  * product checks).
  * @typedef {Object} ProductSummary
- * @property {boolean} variant        It is in the `hasVariant` of a ProductGroup.
+ * @property {boolean} variant        It is in the `hasVariant` of a ProductGroup, or names one in `isVariantOf`.
  * @property {boolean} name
  * @property {boolean} image
  * @property {boolean} description
@@ -219,6 +219,12 @@ export {};
  * @property {{rating_value: boolean, count: boolean}|null} rating  The `aggregateRating` object: whether it gives
  *   `ratingValue`, and `ratingCount` or `reviewCount`. Null without one.
  * @property {OfferSummary[]} offers  The objects of `offers`, at most 20; empty without one.
+ */
+
+/**
+ * A Product described in microdata (`itemscope`, `itemtype`, `itemprop` with schema.org types), read as the JSON-LD
+ * reader reads one (extract/microdata.js), with the line of its element.
+ * @typedef {ProductSummary & {line: number|null}} MicrodataProduct
  */
 
 /**
@@ -280,6 +286,9 @@ export {};
  * @property {VideoRecord[]} [videos]   Every `<video>` element (media module). Absent in records made before it existed.
  * @property {VideoEmbedRecord[]} [video_embeds]  Players of known video platforms in `<iframe>`, `<embed>` or `<object>`.
  * @property {boolean} [video_markup]  An element whose `itemtype` (microdata) or `typeof` (RDFa) names `VideoObject`.
+ * @property {MicrodataProduct[]} [microdata_products]  Every Product in the page's microdata that the JSON-LD reader would
+ *   read in a block, at most 20, without those a JSON-LD Product of the page gives by the same name or `url` (seo module's
+ *   product checks). Absent when the page has none, and in records made before rule set 0.2.9.
  * @property {SocialRecord} [social]  Meta tag places, the end of the head, Smart App Banners and rel="me" links (smo and aso
  *   modules). Absent in records made before rule set 0.1.9.
  * @property {AiPageRecord} [ai]  What the ai module reads on the page: Bing's directives, data-nosnippet, scripts and an empty
@@ -291,6 +300,6 @@ export {};
  *   has none, and in records made before plugin version 0.13.0.
  * @property {string[]} [limits_reached]  The caps that stopped the reading of this page, when any did: `tags` (the
  *   document was parsed up to its 200,000th tag), a list at its cap by field name (`links`, `images`, `headings`…),
- *   `list_chars`, and the security scan's (`security.hosts`, `security.hidden_hosts`, `security.visible_hosts`,
+ *   `list_chars`, `microdata` (the microdata reader's item, depth, visit or token cap, extract/microdata.js), and the security scan's (`security.hosts`, `security.hidden_hosts`, `security.visible_hosts`,
  *   `security.embeds`, `security.references`). Absent when none did, and in records made before 0.1.1.
  */

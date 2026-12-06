@@ -171,6 +171,8 @@ function repoProblem(repo) {
 }
 
 const APP_FILE_OUTCOMES = new Set(['answered', 'not_found', 'unverifiable', 'disallowed']);
+/** The reasons `SocialImagesSummary.not_chosen` may give (`checks/smo/select.js` `NotChosenReason`). */
+const NOT_CHOSEN_REASONS = new Set(['site_refused', 'deployed_unmapped', 'not_local', 'limit']);
 /** A host as `hostName` writes it: lower case letters, digits, hyphens and dots (an international name in its xn-- form). */
 const PLAIN_HOST = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/;
 
@@ -193,9 +195,12 @@ function sharingProblem(run) {
   const social = run.social_images;
   if (social !== undefined && social !== null) {
     if (!isObject(social)) return 'social_images';
-    const { images, selected, sized, outcomes, local } = /** @type {Record<string, unknown>} */ (social);
+    const { images, selected, sized, outcomes, local, localized, not_chosen: notChosen } = /** @type {Record<string, unknown>} */ (social);
     if (![images, selected, sized].every(isCount) || typeof local !== 'boolean') return 'social_images';
     if (!isObject(outcomes) || !Object.values(/** @type {object} */ (outcomes)).every(isCount)) return 'social_images.outcomes';
+    if (localized !== undefined && (!isCount(localized) || /** @type {number} */ (localized) > /** @type {number} */ (selected))) return 'social_images.localized';
+    if (notChosen !== undefined && (!isObject(notChosen)
+      || !Object.entries(/** @type {object} */ (notChosen)).every(([reason, count]) => NOT_CHOSEN_REASONS.has(reason) && isCount(count)))) return 'social_images.not_chosen';
   }
   const files = run.app_files;
   if (files !== undefined && files !== null) {

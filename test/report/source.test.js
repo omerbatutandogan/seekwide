@@ -40,8 +40,8 @@ describe('a finding\'s source file in the reports', () => {
   it('is shown in HTML the same way', () => {
     const out = renderHtml(run);
     // One finding names its source in its page box; several of one check, in the Source column of the table of pages.
-    assert.match(out, /<code>app\/\(marketing\)\/about\/page\.tsx<\/code> <span class="k">Route<\/span><code>\/about<\/code>/);
-    assert.match(out, /<code>blog\/index\.html:12<\/code> <span class="k">Route<\/span><code>\/blog\/<\/code>/);
+    assert.match(out, /<code class="p">app\/\(marketing\)\/about\/page\.tsx<\/code> <span class="k">Route<\/span><code class="p">\/about<\/code>/);
+    assert.match(out, /<code class="p">blog\/index\.html:12<\/code> <span class="k">Route<\/span><code class="p">\/blog\/<\/code>/);
     assert.equal(out.match(/<span class="k">Route<\/span>/g)?.length, 2);
   });
 
