@@ -29,7 +29,7 @@ test('both formats show the section with its label, rates and intervals, and cit
   assert.ok(md.indexOf('## AI answers (API sample)') < md.indexOf('## Top fixes'));
   assert.match(md, /prices verified 2026-12-06/);
   assert.ok(md.includes(AI_ANSWERS_INTERVAL));
-  assert.doesNotMatch(md, /<script>/);
+  assert.doesNotMatch(md, /<script/i, 'no script tag in any letter case');
 
   const html = renderHtml(run, { aiAnswers: sample() });
   assert.match(html, /<section id="ai-answers"><h2>AI answers \(API sample\)<\/h2>/);
