@@ -69,10 +69,13 @@ const SOCIAL_NOT_CHOSEN = /** @type {[string, string][]} */ ([
   ['limit', `past the limit of ${LIMITS.maxSocialImageChecks} sharing images per audit`],
 ]);
 
-/** Why a chosen sharing image was not requested, by outcome. */
+/**
+ * Why a chosen sharing image was not fully checked, by outcome. Either can come
+ * at the first request or at a later redirect step, after a request was sent.
+ */
 const SOCIAL_NOT_REQUESTED = /** @type {[string, string][]} */ ([
-  ['disallowed', 'robots.txt does not allow the crawler to request it'],
-  ['not_checked', 'the time for image checks ran out first'],
+  ['disallowed', 'robots.txt does not allow the crawler to request the file or a redirect step on the way to it'],
+  ['not_checked', 'the time for image checks ran out before the file was reached'],
 ]);
 
 /**
@@ -98,7 +101,7 @@ export function describeSocialImagesLeftOut(summary) {
   if (left.length > 0) sentences.push(`Not chosen: ${left.join('; ')}.`);
   const outcomes = obj(files.outcomes);
   const unasked = SOCIAL_NOT_REQUESTED.filter(([key]) => count(outcomes[key]) > 0).map(([key, words]) => `${count(outcomes[key])} because ${words}`);
-  if (unasked.length > 0) sentences.push(`Chosen but not requested: ${unasked.join('; ')}.`);
+  if (unasked.length > 0) sentences.push(`Chosen but not fully checked: ${unasked.join('; ')}.`);
   return sentences.join(' ');
 }
 

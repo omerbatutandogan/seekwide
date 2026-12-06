@@ -213,14 +213,31 @@ describe('sharing images at the deployed address of a local crawl', () => {
     assert.equal(storedRunProblem(/** @type {any} */ (saved)), null);
   });
 
-  it('a page naming the image both ways gets one request, and both checked images keep the address their page wrote', () => {
-    const crawl = crawlOf({ local: true, deployed_origin: DEPLOYED }, [
+  it('one file named at the deployed address on one page and at the local address on another is one image: one slot, one request, one finding', async () => {
+    const crawl = crawlOf({ local: true, deployed_origin: DEPLOYED, deployed_localized: 1 }, [
       { url: `${LOCAL}/`, image: `${DEPLOYED}/img/share.png` }, { url: `${LOCAL}/b`, image: `${LOCAL}/img/share.png` },
     ]);
-    const { urls, localAt, notChosen } = selectSocialImages(crawl);
-    assert.deepEqual(urls, [`${DEPLOYED}/img/share.png`, `${LOCAL}/img/share.png`]);
+    const { urls, images, localAt, notChosen } = selectSocialImages(crawl);
+    assert.deepEqual(urls, [`${DEPLOYED}/img/share.png`], 'chosen under the address first met');
+    assert.equal(images, 1);
     assert.deepEqual([...localAt], [[`${DEPLOYED}/img/share.png`, `${LOCAL}/img/share.png`]]);
     assert.deepEqual(notChosen, {});
+
+    const fake = makeDeps({
+      jobs: [jobFor(crawl)], results: [crawl],
+      imageFile: (/** @type {string} */ url) => ({
+        url, outcome: 'broken', status: 404, reason: 'status_404', final_url: null, content_type: 'text/html', bytes: null, vary: null,
+        modern_accepted: true, google: 'allowed', google_agent: null, google_host: null,
+      }),
+    });
+    fake.deps.checks = allChecks();
+    await toolNamed(createTools(fake.deps), 'audit_run').handler({ job_id: 'c-1', modules: ['smo'] });
+    assert.deepEqual(/** @type {any[]} */ (fake.calls.checkImageFiles).map(([requested]) => requested), [[`${LOCAL}/img/share.png`]]);
+    const saved = fake.runs[0];
+    assert.deepEqual(saved.social_images, { images: 1, selected: 1, outcomes: { broken: 1 }, sized: 0, local: true, localized: 1 });
+    const broken = saved.findings.filter((finding) => finding.check_id === 'smo.og.image_broken');
+    assert.deepEqual(broken.map((finding) => [finding.url, finding.related_urls]), [[`${LOCAL}/`, [`${LOCAL}/b`]]]);
+    assert.equal(/** @type {any} */ (broken[0].evidence?.observed).image, `${DEPLOYED}/img/share.png`);
   });
 
   it('leaves a live crawl\'s image on the same address as it is: requested there, nothing read as local', async () => {
@@ -271,7 +288,7 @@ describe('the report on sharing images that were not checked', () => {
       '3 images named at the deployed address were requested at the same path on the local server. ' +
       'Not chosen: 4 on another address than the site on this machine, which a local audit never requests (an image at the deployed address is requested from the local server only when crawl_start is given exactly that address as site_url); ' +
       `6 past the limit of ${LIMITS.maxSocialImageChecks} sharing images per audit. ` +
-      'Chosen but not requested: 2 because robots.txt does not allow the crawler to request it; 1 because the time for image checks ran out first.');
+      'Chosen but not fully checked: 2 because robots.txt does not allow the crawler to request the file or a redirect step on the way to it; 1 because the time for image checks ran out before the file was reached.');
     assert.equal(describeSocialImagesLeftOut({ images: 1, selected: 1, outcomes: { ok: 1 } }), '', 'a run stored before the reasons were recorded gives none');
     assert.equal(describeSocialImagesLeftOut({ localized: '<b>', not_chosen: { limit: -2, unknown: 5 } }), '', 'only counts and fixed words come out');
     /** @param {(social: any) => void} change */
@@ -281,7 +298,12 @@ describe('the report on sharing images that were not checked', () => {
       return storedRunProblem(changed);
     };
     assert.equal(problem((social) => { social.localized = 1.5; }), 'social_images.localized');
+    assert.equal(problem((social) => { social.localized = 21; }), 'social_images.localized', 'more localized than chosen');
+    assert.equal(problem((social) => { social.localized = 20; }), null);
     assert.equal(problem((social) => { social.not_chosen = { limit: '6' }; }), 'social_images.not_chosen');
-    assert.equal(problem((social) => { social.not_chosen = [1]; }), 'social_images.not_chosen');
+    assert.equal(problem((social) => { social.not_chosen = [1]; }), 'social_images.not_chosen', 'an array');
+    assert.equal(problem((social) => { social.not_chosen = { limit: -1 }; }), 'social_images.not_chosen', 'a negative number');
+    assert.equal(problem((social) => { social.not_chosen = { limit: 1, off_limits: 2 }; }), 'social_images.not_chosen', 'an unknown key');
+    assert.equal(problem((social) => { social.not_chosen = { site_refused: 1, deployed_unmapped: 2, not_local: 3, limit: 4 }; }), null);
   });
 });

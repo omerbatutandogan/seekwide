@@ -28,9 +28,24 @@ const htmlPagesOf = (crawl) => crawl.pages.filter((page) => page.status === 200 
  */
 
 /**
+ * What makes two sharing image URLs one image: for a local crawl told its
+ * deployed address, a URL on exactly that origin and the same path on the local
+ * server are one file, so both give the local URL; any other URL is its own key.
+ * @param {CrawlResult} crawl
+ * @returns {(url: string) => string}
+ */
+export function sharingImageKey(crawl) {
+  const local = crawl.options.local === true ? crawl.site_origin : null;
+  const deployed = local !== null && crawl.options.deployed_origin ? crawl.options.deployed_origin : null;
+  return deployed === null || local === null ? (url) => url : (url) => toLocalUrl(url, deployed, local);
+}
+
+/**
  * The sharing image URLs to check, without randomness: each html page's
  * `og:image` (else `twitter:image`), resolved against the page, in crawl
- * order, each once, the first `max`. An image on Google Play or a social
+ * order, each image once (`sharingImageKey`: the deployed and the local
+ * address of one file are one image, chosen under the address first met), the
+ * first `max`. An image on Google Play or a social
  * platform's host is never chosen and is counted in `notRequested`; with
  * `skipSite`, no image on a host under the site's name (`sharesName`) is
  * chosen. For a site on this machine only images on its own origin are
@@ -43,7 +58,7 @@ const htmlPagesOf = (crawl) => crawl.pages.filter((page) => page.status === 200 
  * @param {number} [max]
  * @param {boolean} [skipSite]
  * @returns {{urls: string[], images: number, notRequested: string[], localAt: Map<string, string>, notChosen: Partial<Record<NotChosenReason, number>>}}
- *   `images`: distinct http(s) sharing image URLs; `notRequested`: the distinct ones on hosts the plugin never contacts;
+ *   `images`: distinct http(s) sharing images, by `sharingImageKey`; `notRequested`: the distinct ones on hosts the plugin never contacts;
  *   `localAt`: for each chosen URL on the deployed origin, the local URL it is requested at; `notChosen`: how many
  *   other distinct URLs were left out, per reason, with only the reasons that occurred.
  */
@@ -54,7 +69,8 @@ export function selectSocialImages(crawl, max = LIMITS.maxSocialImageChecks, ski
   // ... and reads an image at the deployed address as the same path on the local server, as the crawl reads canonicals.
   const deployed = onlyOrigin !== null && crawl.options.deployed_origin ? crawl.options.deployed_origin : null;
   const isDeployed = deployed === null ? null : crawlIdentity(crawl).isDeployed;
-  /** @type {Set<string>} */
+  const keyOf = sharingImageKey(crawl);
+  /** Keys of the distinct images. @type {Set<string>} */
   const all = new Set();
   /** @type {Set<string>} */
   const notRequested = new Set();
@@ -68,8 +84,10 @@ export function selectSocialImages(crawl, max = LIMITS.maxSocialImageChecks, ski
   const leaveOut = (reason) => { notChosen[reason] = (notChosen[reason] ?? 0) + 1; };
   for (const page of htmlPagesOf(crawl)) {
     const url = sharingImage(page)?.url ?? null;
-    if (url === null || !/^https?:/.test(url) || all.has(url)) continue;
-    all.add(url);
+    if (url === null || !/^https?:/.test(url)) continue;
+    const at = keyOf(url);
+    if (all.has(at)) continue;
+    all.add(at);
     if (offLimitsReason(url) !== null) {
       notRequested.add(url);
       continue;
@@ -78,7 +96,6 @@ export function selectSocialImages(crawl, max = LIMITS.maxSocialImageChecks, ski
       leaveOut('site_refused');
       continue;
     }
-    const at = deployed === null || onlyOrigin === null ? url : toLocalUrl(url, deployed, onlyOrigin);
     if (onlyOrigin !== null && originOf(at) !== onlyOrigin) {
       leaveOut(isDeployed !== null && isDeployed(url) ? 'deployed_unmapped' : 'not_local');
       continue;
@@ -107,22 +124,27 @@ export const notRequestedHosts = (urls) => [...new Set(urls.map(offLimitsHost).f
  * @property {string} url             The first html page, by sorted URL, that gives it.
  * @property {'og:image'|'twitter:image'} property  The property that page gives it with.
  * @property {string} value           The value as that page wrote it.
+ * @property {string} image           That value resolved against the page: the image's URL as that page names it.
  * @property {{width: number, height: number}|null} declared  `og:image:width` and `og:image:height` of that page.
  * @property {string[]} others        The other pages, sorted.
  */
 
 /**
- * For each sharing image URL of an html page, where it is given.
+ * For each sharing image of an html page, where it is given, by its
+ * `sharingImageKey`: the pages that name one file at the deployed and at the
+ * local address are the pages of one image.
  * @param {CheckContext} ctx
  * @returns {Map<string, SharingUse>}
  */
 export function sharingUses(ctx) {
+  const keyOf = sharingImageKey(ctx.crawl);
   /** @type {Map<string, PageRecord[]>} */
   const byImage = new Map();
   for (const page of ctx.htmlPages) {
     const url = sharingImage(page)?.url ?? null;
     if (url === null) continue;
-    byImage.set(url, [...(byImage.get(url) ?? []), page]);
+    const key = keyOf(url);
+    byImage.set(key, [...(byImage.get(key) ?? []), page]);
   }
   /** @type {Map<string, SharingUse>} */
   const result = new Map();
@@ -130,7 +152,7 @@ export function sharingUses(ctx) {
     const [first, ...others] = [...pages].sort((a, b) => compareText(a.url, b.url));
     const image = /** @type {NonNullable<ReturnType<typeof sharingImage>>} */ (sharingImage(first));
     result.set(url, {
-      url: first.url, property: image.property, value: image.value,
+      url: first.url, property: image.property, value: image.value, image: /** @type {string} */ (image.url),
       declared: image.property === 'og:image' ? declaredSize(first) : null,
       others: others.map((page) => page.url).slice(0, LIMITS.maxRelatedUrls),
     });
