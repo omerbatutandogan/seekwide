@@ -365,8 +365,9 @@ function offerSummary(offer, byId) {
 }
 
 /**
- * What Google's product snippet and merchant listing rules read of a Product (rule set 0.2.8). A variant without its own
- * `aggregateRating`, `review`, `brand` or `description` takes its group's, as Google's variants page describes them.
+ * What Google's product snippet and merchant listing rules read of a Product (rule set 0.2.8). A variant (in the
+ * `hasVariant` of a ProductGroup, or naming one in `isVariantOf`) without its own `aggregateRating`, `review`, `brand` or
+ * `description` takes its group's, as Google's variants page describes them.
  * @param {Record<string, unknown>} value
  * @param {Map<string, Record<string, unknown>>} byId
  * @param {Record<string, unknown>|null} group  The ProductGroup of a variant.
@@ -395,14 +396,45 @@ function productSummary(value, byId, group) {
 }
 
 /**
- * Every Product at the top level of a block, in its `@graph` or as the `mainEntity` of an object there, and every
- * variant in the `hasVariant` of a ProductGroup in those places, in document order (rule set 0.2.8). A Product nested
- * elsewhere (in an ItemList, an `isRelatedTo`, an `itemOffered`) is not read. At most `MAX_PRODUCTS`.
- * @param {unknown} data
- * @returns {ProductSummary[]}
+ * True when a variant gives nothing but a link to itself: Google's multi-page examples list "a variant with only the url
+ * property to link to the variants on the other page". Such a variant is described on its own page, not this one.
+ * @param {Record<string, unknown>} value
  */
-function products(data) {
-  /** @type {ProductSummary[]} */
+function onlyLink(value) {
+  return Object.keys(value).every((key) => ['@context', '@type', '@id', 'url', 'isVariantOf'].includes(key));
+}
+
+/**
+ * The ProductGroup a Product names in its `isVariantOf`: an inline ProductGroup, or a reference by `@id` to one of the
+ * same block. Null when it names none.
+ * @param {Record<string, unknown>} value
+ * @param {Map<string, Record<string, unknown>>} byId
+ * @returns {Record<string, unknown>|null}
+ */
+function variantOf(value, byId) {
+  return objectsOf(value.isVariantOf, byId).find((item) => hasType(item['@type'], PRODUCT_GROUP_TYPE)) ?? null;
+}
+
+/**
+ * The name and `url` a Product gives, to tell the same product in JSON-LD and in microdata (extract/html.js).
+ * @param {Record<string, unknown>} value
+ * @returns {{name: string|null, url: string|null}}
+ */
+export function productIdentity(value) {
+  return { name: firstText(value.name), url: firstText(value.url) };
+}
+
+/**
+ * Every Product at the top level of `data`, in its `@graph` or as the `mainEntity` of an object there, and every
+ * variant in the `hasVariant` of a ProductGroup in those places, in document order (rule set 0.2.8), each with the object
+ * it was read from. A Product there that names its group in `isVariantOf` is a variant of that group too, read once
+ * when the group also lists it in `hasVariant`. A Product nested elsewhere (in an ItemList, an `isRelatedTo`, an
+ * `itemOffered`) is not read, nor a variant that gives only its `url`. At most `MAX_PRODUCTS`.
+ * @param {unknown} data  Parsed JSON-LD, or a page's microdata items in the same shape (extract/microdata.js).
+ * @returns {{node: Record<string, unknown>, summary: ProductSummary}[]}
+ */
+export function productUnits(data) {
+  /** @type {{node: Record<string, unknown>, summary: ProductSummary}[]} */
   const out = [];
   const tops = topNodes(data);
   /** @type {Map<string, Record<string, unknown>>} */
@@ -427,16 +459,20 @@ function products(data) {
   }
   /** @type {Set<Record<string, unknown>>} */
   const seen = new Set();
+  /** @param {Record<string, unknown>} node @param {Record<string, unknown>|null} group */
+  const add = (node, group) => {
+    if ((group === null && node.isVariantOf === undefined) || !onlyLink(node)) out.push({ node, summary: productSummary(node, byId, group) });
+  };
   for (const node of candidates) {
     // A variant given at the top level and referred to from its group's hasVariant is read with its group.
     if (out.length >= MAX_PRODUCTS || seen.has(node) || groupOf.has(node)) continue;
     seen.add(node);
-    if (hasType(node['@type'], PRODUCT_TYPE)) out.push(productSummary(node, byId, null));
+    if (hasType(node['@type'], PRODUCT_TYPE)) add(node, variantOf(node, byId));
     else if (hasType(node['@type'], PRODUCT_GROUP_TYPE)) {
       for (const variant of objectsOf(node.hasVariant, byId)) {
         if (out.length >= MAX_PRODUCTS || seen.has(variant) || groupOf.get(variant) !== node) continue;
         seen.add(variant);
-        out.push(productSummary(variant, byId, node));
+        add(variant, node);
       }
     }
   }
@@ -450,13 +486,15 @@ function products(data) {
  * `videos` holds every `VideoObject` in the block, at any depth, and
  * `profiles` every Organization, business or Person at the top level and in `@graph`, with its `sameAs` count, and
  * `articles` every Article, NewsArticle or BlogPosting there, and `products` every Product there or in their `mainEntity`
- * and every variant of a ProductGroup there.
- * Empty content is not valid JSON and is reported as such.
+ * and every variant of a ProductGroup there (in its `hasVariant` or naming it in `isVariantOf`).
+ * Empty content is not valid JSON and is reported as such. With `identities`, the name and `url` of each product read
+ * are added to it (extract/html.js).
  * @param {string} text
  * @param {number|null} line
+ * @param {{name: string|null, url: string|null}[]} [identities]
  * @returns {JsonLdBlock}
  */
-export function parseJsonLd(text, line) {
+export function parseJsonLd(text, line, identities) {
   /** @type {unknown} */
   let data;
   try {
@@ -475,5 +513,10 @@ export function parseJsonLd(text, line) {
       if (isObject(node)) addTypes(node['@type'], types);
     }
   }
-  return { valid: true, types, error: null, line, videos: videoObjects(data), profiles: profileEntities(data, text), articles: articles(data), products: products(data) };
+  const units = productUnits(data);
+  if (identities !== undefined) for (const { node } of units) identities.push(productIdentity(node));
+  return {
+    valid: true, types, error: null, line, videos: videoObjects(data), profiles: profileEntities(data, text), articles: articles(data),
+    products: units.map((unit) => unit.summary),
+  };
 }
