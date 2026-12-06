@@ -2,9 +2,9 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.15.0 (2026-12-06)
 
-Six checks of Product markup, for Google's product snippets and merchant listings, and one fix of `media.image.lazy_priority`. Rule set 0.2.8: the product checks are new, so the audit has 161 checks, 112 of them scored.
+Six checks of Product markup, for Google's product snippets and merchant listings, and one fix of `media.image.lazy_priority`. Rule set 0.2.8: `media.image.lazy_priority` reports differently and the product checks are new, so the audit has 161 checks, 112 of them scored.
 
 ### Added
 
@@ -18,7 +18,7 @@ Six checks of Product markup, for Google's product snippets and merchant listing
 
 ### Not verified before release
 
-- Microdata and RDFa product markup is not read, nor a variant that names its group only through `isVariantOf`; a site that uses them has no units.
+- Microdata and RDFa product markup is not read, so a site that uses only them has no units. A variant that names its group only through `isVariantOf`, not in the group's `hasVariant`, is read as a plain Product: it does not take the group's brand, description, rating and review, so `merchant_fields_missing` can list a description or brand name that the group gives.
 
 ## 0.14.0 (2026-12-04)
 
