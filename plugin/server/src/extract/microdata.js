@@ -38,8 +38,15 @@ const LISTS = new Set(['offers', 'review', 'hasVariant', 'image', 'brand', 'aggr
 const PRICES = new Set(['price', 'lowPrice']);
 const PLAIN_PRICE = /^\d+(?:\.\d+)?$/;
 
-/** @param {string|null} value @returns {string[]} Whitespace-separated tokens, case kept. */
-const split = (value) => (value ?? '').split(/\s+/).filter((token) => token !== '');
+/** Tokens taken from one `itemprop`, `itemref` or `itemtype` attribute; the rest are not read. */
+export const MAX_TOKENS = 32;
+
+/**
+ * The microdata attributes of an element, read once per page.
+ * @typedef {{scope: boolean, prop: string|null, ref: string|null, type: string|null}} ItemAttributes
+ */
+/** @type {ItemAttributes} */
+const NO_MARK = Object.freeze({ scope: false, prop: null, ref: null, type: null });
 
 /**
  * Every element of a document, in document order (`<template>` contents are a separate fragment and are not walked).
@@ -60,8 +67,9 @@ function* elements(document) {
 /**
  * @typedef {Object} MicrodataRead
  * @property {MicrodataProduct[]} products
- * @property {number} visits   Nodes visited while reading items (at most `MAX_VISITS`).
- * @property {boolean} limited  A cap stopped the reading: `MAX_VISITS`, or more than `MAX_ITEMS` top-level items.
+ * @property {number} visits   Nodes pushed and attribute tokens used while reading items (at most `MAX_VISITS`).
+ * @property {boolean} limited  A cap stopped the reading: `MAX_VISITS`, more than `MAX_ITEMS` top-level items, nesting
+ *   past `MAX_DEPTH`, or an attribute with more than `MAX_TOKENS` tokens.
  */
 
 /**
@@ -71,8 +79,11 @@ function* elements(document) {
  * finds them: the item's descendants with `itemprop`, not looking inside nested items, and the elements its `itemref`
  * names by id. A product that a JSON-LD Product or ProductGroup of the page gives by the same name (letter case and
  * spaces aside) or the same `url` is left out: the JSON-LD one is read. At most `MAX_PRODUCTS`, in document order.
- * The page is walked twice whatever its markup (to find a Product item, then the items and ids); reading the items
- * stops at `MAX_ITEMS` top-level items and `MAX_VISITS` nodes.
+ * The page is walked once to find a Product item and, when there is one, once more for the items, ids and microdata
+ * attributes, each element's attributes scanned once. Each element's `itemprop`, `itemref` and `itemtype` are parsed
+ * once (their first `MAX_TOKENS` tokens) and each property value read once; every use of them counts its tokens, and
+ * every node pushed onto a walk counts one, against `MAX_VISITS` for the page. Reading stops there and at `MAX_ITEMS`
+ * top-level items.
  * @param {DomNode} document
  * @param {string} baseUrl
  * @param {{name: string|null, url: string|null}[]} jsonld  The names and urls of the page's JSON-LD products and groups.
@@ -80,32 +91,114 @@ function* elements(document) {
  * @returns {MicrodataRead}
  */
 export function readMicrodata(document, baseUrl, jsonld, pageUrl) {
+  let limited = false;
+  /**
+   * The first `MAX_TOKENS` whitespace-separated tokens of an attribute, case kept; past them the reader is limited.
+   * @param {string|null} value
+   * @returns {string[]}
+   */
+  const tokensOf = (value) => {
+    /** @type {string[]} */
+    const found = [];
+    if (value === null) return found;
+    const pattern = /\S+/g;
+    for (let match = pattern.exec(value); match !== null; match = pattern.exec(value)) {
+      if (found.length >= MAX_TOKENS) {
+        limited = true;
+        break;
+      }
+      found.push(match[0]);
+    }
+    return found;
+  };
+
   let wanted = false;
   for (const node of elements(document)) {
-    if (attr(node, 'itemscope') !== null && split(attr(node, 'itemtype')).some((type) => PRODUCT_ITEMTYPE.test(type))) {
+    if (attr(node, 'itemscope') !== null && tokensOf(attr(node, 'itemtype')).some((type) => PRODUCT_ITEMTYPE.test(type))) {
       wanted = true;
       break;
     }
   }
   if (!wanted) return { products: [], visits: 0, limited: false };
+  limited = false;
   /** @type {DomNode[]} */
   const tops = [];
   /** @type {Map<DomNode, number>} document order */
   const order = new Map();
   /** @type {Map<string, DomNode>} the first element with each id */
   const byId = new Map();
-  let limited = false;
+  /** @type {Map<DomNode, ItemAttributes>} the microdata attributes of each element that has one, read once */
+  const marks = new Map();
   for (const node of elements(document)) {
     order.set(node, order.size);
-    const id = attr(node, 'id');
+    /** @type {ItemAttributes} */
+    const mark = { scope: false, prop: null, ref: null, type: null };
+    let id = null;
+    for (const { name, value } of node.attrs ?? []) {
+      if (name === 'id') id ??= value;
+      else if (name === 'itemscope') mark.scope = true;
+      else if (name === 'itemprop') mark.prop ??= value;
+      else if (name === 'itemref') mark.ref ??= value;
+      else if (name === 'itemtype') mark.type ??= value;
+    }
     if (id !== null && id !== '' && !byId.has(id)) byId.set(id, node);
-    if (attr(node, 'itemscope') !== null && attr(node, 'itemprop') === null) {
+    if (mark.scope || mark.prop !== null) marks.set(node, mark);
+    if (mark.scope && mark.prop === null) {
       if (tops.length < MAX_ITEMS) tops.push(node);
       else limited = true;
     }
   }
+  /** @param {DomNode} node @returns {ItemAttributes} */
+  const markOf = (node) => marks.get(node) ?? NO_MARK;
 
   let visits = 0;
+  /**
+   * Count work against the page's visits: false, and nothing counted, once they would run out.
+   * @param {number} count
+   */
+  const charge = (count) => {
+    if (visits + count > MAX_VISITS) {
+      visits = MAX_VISITS;
+      limited = true;
+      return false;
+    }
+    visits += count;
+    return true;
+  };
+  /**
+   * The tokens of an element's attribute, parsed and mapped once per page (`cache`), each use counted against the
+   * page's visits (one per token, at least one): an element that many items reach costs each of them its tokens.
+   * @template T
+   * @param {Map<DomNode, T[]>} cache
+   * @param {DomNode} node
+   * @param {() => T[]} parse
+   * @returns {T[]}
+   */
+  const cached = (cache, node, parse) => {
+    let list = cache.get(node);
+    if (list === undefined) {
+      list = parse();
+      cache.set(node, list);
+    }
+    return charge(Math.max(1, list.length)) ? list : [];
+  };
+  /** @type {Map<DomNode, string[]>} */
+  const typeCache = new Map();
+  /** @type {Map<DomNode, string[]>} */
+  const propCache = new Map();
+  /** @type {Map<DomNode, DomNode[]>} */
+  const refCache = new Map();
+  /** @param {DomNode} node */
+  const typesOf = (node) => cached(typeCache, node, () => tokensOf(markOf(node).type)
+    .map((type) => SCHEMA_URL.exec(type)?.[1]).filter((type) => type !== undefined));
+  /** @param {DomNode} node */
+  const propsOf = (node) => cached(propCache, node, () => tokensOf(markOf(node).prop)
+    .map((token) => SCHEMA_URL.exec(token)?.[1] ?? token).filter((name) => !name.startsWith('@') && name !== '__proto__'));
+  /** @param {DomNode} node */
+  const refsOf = (node) => cached(refCache, node, () => tokensOf(markOf(node).ref)
+    .map((id) => byId.get(id)).filter((target) => target !== undefined));
+  /** @type {Map<DomNode, string>} the value of each property element that is not an item, read once */
+  const values = new Map();
   /**
    * Push nodes onto a stack, last first so that the first is popped first, counting each against the page's visits:
    * once they are spent, the nodes past them are not pushed.
@@ -190,10 +283,9 @@ export function readMicrodata(document, baseUrl, jsonld, pageUrl) {
    * @returns {Record<string, unknown>}
    */
   const read = (item, open) => {
-    const types = split(attr(item, 'itemtype')).map((type) => SCHEMA_URL.exec(type)?.[1]).filter((type) => type !== undefined);
     /** @type {Record<string, unknown>} No prototype: property names come from the page. */
     const object = Object.create(null);
-    object['@type'] = types;
+    object['@type'] = typesOf(item);
     elementOf.set(object, item);
     if (open.size >= MAX_DEPTH) {
       limited = true;
@@ -203,25 +295,31 @@ export function readMicrodata(document, baseUrl, jsonld, pageUrl) {
     /** @type {DomNode[]} */
     const properties = [];
     const seen = new Set([item]);
-    const refs = split(attr(item, 'itemref')).map((id) => byId.get(id)).filter((node) => node !== undefined);
     /** @type {DomNode[]} */
     const pending = [];
     // The item's own descendants are popped first, then the elements its itemref names.
-    push(pending, refs);
+    push(pending, refsOf(item));
     push(pending, item.childNodes ?? []);
     while (pending.length > 0) {
       const node = /** @type {DomNode} */ (pending.pop());
       if (!node.tagName || seen.has(node)) continue;
       seen.add(node);
-      if (attr(node, 'itemprop') !== null) properties.push(node);
-      if (attr(node, 'itemscope') === null) push(pending, node.childNodes ?? []);
+      const mark = markOf(node);
+      if (mark.prop !== null) properties.push(node);
+      if (!mark.scope) push(pending, node.childNodes ?? []);
     }
     properties.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     for (const node of properties) {
-      const names = split(attr(node, 'itemprop')).map((token) => SCHEMA_URL.exec(token)?.[1] ?? token)
-        .filter((name) => !name.startsWith('@') && name !== '__proto__');
+      const names = propsOf(node);
       if (names.length === 0) continue;
-      const value = attr(node, 'itemscope') === null ? propertyValue(node) : open.has(node) ? null : read(node, open);
+      let value = null;
+      if (!markOf(node).scope) {
+        value = values.get(node) ?? null;
+        if (value === null) {
+          value = propertyValue(node);
+          values.set(node, value);
+        }
+      } else if (!open.has(node)) value = read(node, open);
       if (value === null) continue;
       for (const name of names) assign(object, name, value);
     }

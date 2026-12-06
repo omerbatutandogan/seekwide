@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 import { extractHtml } from '../../plugin/server/src/extract/html.js';
-import { MAX_ITEMS, MAX_VISITS, readMicrodata } from '../../plugin/server/src/extract/microdata.js';
+import { MAX_ITEMS, MAX_TOKENS, MAX_VISITS, readMicrodata } from '../../plugin/server/src/extract/microdata.js';
 
 /** @import { DomNode } from '../../plugin/server/src/extract/dom.js' */
 
@@ -25,13 +25,33 @@ test('the work is bounded: an itemref that many items name is walked within one 
   // Review regression: each of N items names the same element of K children; read item by item, that is N × K visits.
   const body = (/** @type {number} */ n, /** @type {number} */ k) => `<div ${PRODUCT}></div><div id=a>${'<b></b>'.repeat(k)}</div>${'<p itemscope itemref=a></p>'.repeat(n)}`;
   const small = read(body(10, 10));
-  assert.deepEqual([small.visits, small.limited], [10 * 11, false], 'each item visits the named element and its children');
+  // The Product item: its itemtype and its (empty) itemref, 1 each. Each <p>: its itemtype and itemref, 1 each, then
+  // the named element and its 10 children.
+  assert.deepEqual([small.visits, small.limited], [2 + 10 * 13, false], 'each item visits the named element and its children');
   const large = read(body(8000, 8000));
   assert.deepEqual([large.visits, large.limited], [MAX_VISITS, true]);
   const html = `<!doctype html><html><body>${body(8000, 8000)}</body></html>`;
   assert.ok(extractHtml(html, { responseUrl: PAGE, siteHost: 'example.test', includeSubdomains: false }).limits_reached?.includes('microdata'));
   assert.deepEqual(read('<p itemscope itemtype="https://schema.org/WebPage"><span itemprop="name">x</span></p>'), { products: [], visits: 0, limited: false },
     'a page without a Product or ProductGroup item is not read');
+});
+
+test('the work is bounded when many items reach one element with a huge itemprop, itemref or itemtype', () => {
+  // Second review: the attribute was parsed again by every item that reached the element, at one visit each.
+  const shapes = {
+    itemprop: `<i id=z itemprop="${'a '.repeat(50_000)}">x</i>`,
+    itemref: `<i id=z itemprop=c itemscope itemref="${'q '.repeat(50_000)}"></i>`,
+    itemtype: `<i id=z itemprop=c itemscope itemtype="${'http://schema.org/Thing '.repeat(5_000)}"></i>`,
+  };
+  for (const [name, element] of Object.entries(shapes)) {
+    for (const n of [10, 2_000]) {
+      const result = read(`<div ${PRODUCT}>${'<i itemprop=b itemscope itemref=z></i>'.repeat(n)}</div>${element}`);
+      assert.equal(result.limited, true, `${name} ${n}: more than ${MAX_TOKENS} tokens`);
+      // Each item reaching the element costs a bounded amount: its own attributes, the push of the element, and at
+      // most MAX_TOKENS tokens of the element's attribute; never the attribute's size.
+      assert.ok(result.visits <= Math.min(MAX_VISITS, 2 + n * (MAX_TOKENS + 8)), `${name} ${n}: ${result.visits} visits`);
+    }
+  }
 });
 
 test('caps: 20 products, 200 top-level items, nesting depth', () => {
