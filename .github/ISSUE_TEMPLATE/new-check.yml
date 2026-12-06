@@ -1,0 +1,46 @@
+name: New check proposal
+description: A rule an audit should check, with the official page it rests on.
+title: "[New check]: "
+labels: ["new check"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every check rests on an official page that its maintainers published, read on a date, and is a pure function of the crawl data: no network, no clock, no guessing. A rule without an official source can only be an `info` check with weight 0. [docs/CHECKS-SPEC.md](https://github.com/omerbatutandogan/seekwide/blob/main/docs/CHECKS-SPEC.md) shows how a check is specified; a spec row comes before any code.
+
+        Check [docs/checks.md](https://github.com/omerbatutandogan/seekwide/blob/main/docs/checks.md) first: the rule may be there already.
+  - type: textarea
+    id: what
+    attributes:
+      label: What to check
+      description: The rule in one or two sentences, as a statement that is true or false of one page, link, image or the whole site.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Official source
+      description: The URL of the official page (a search engine's documentation, a W3C or WHATWG specification, an RFC, web.dev, a platform's own documentation), the date you read it, and the sentence that states the rule. If there is no such page, say so.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: What goes wrong for visitors, or for how search engines and AI crawlers read the page, when the rule is not met, as far as the source says. An audit does not promise rankings or traffic.
+    validations:
+      required: true
+  - type: textarea
+    id: measure
+    attributes:
+      label: How it can be measured from crawl data
+      description: What in the crawled data (the page's HTML, response headers, robots.txt, the sitemap, links, redirects) shows it. What one unit is, when the check fails, and when it does not apply. A crawl runs no JavaScript, so say what cannot be seen from the HTML.
+    validations:
+      required: true
+  - type: checkboxes
+    id: volunteer
+    attributes:
+      label: Who writes it
+      options:
+        - label: I would like to write this check myself. ("Your first contribution" in CONTRIBUTING.md walks through one.)
+          required: false

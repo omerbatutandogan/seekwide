@@ -1,0 +1,8 @@
+# Blank issues stay on: the repository has no other place for a question, a
+# docs fix or an offer to help. Set this to false once every report should
+# go through one of the forms.
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/omerbatutandogan/seekwide/security/policy
+    about: Do not open a public issue for a vulnerability. SECURITY.md explains how to report it privately.
