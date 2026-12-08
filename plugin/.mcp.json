@@ -7,9 +7,7 @@
         "SEEKWIDE_DATA_DIR": "${CLAUDE_PLUGIN_DATA}",
         "SEEKWIDE_REPORT_BRAND": "${user_config.report_brand_name}",
         "SEEKWIDE_REPORT_LOGO": "${user_config.report_logo_path}",
-        "SEEKWIDE_GOOGLE_API_KEY": "${user_config.google_api_key}",
-        "SEEKWIDE_OPENAI_API_KEY": "${user_config.openai_api_key}",
-        "SEEKWIDE_AI_KEEP_ANSWERS": "${user_config.ai_visibility_keep_answers}"
+        "SEEKWIDE_GOOGLE_API_KEY": "${user_config.google_api_key}"
       }
     }
   }

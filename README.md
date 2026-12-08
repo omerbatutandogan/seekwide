@@ -4,7 +4,7 @@
 
 Claude Code plugin for site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and fixes verified by a second audit.
 
-> **Status: 0.17.0.** Nine modules work today, `seo`, `links`, `security`, `media`, `smo` (social sharing), `aso` (the site's side of its apps), `ai` (AI access and readiness), `cro` (forms and contact paths) and `sxo` (search experience), plus fixes for metadata, internal links and image markup (including alt text) in a project in its own folder, imports of server access logs and of the AI reports of Search Console and Bing, checks of Organization markup and of button names for agents, and checks of hreflang and LocalBusiness markup, and of near-duplicate template pages and article authors and dates, a click-through rate view by position, imports of Search Console's Links report, Play Console reviews and YouTube Studio's search data, an opt-in table of search terms from other social platforms, imports of reach from TikTok and X, a saved work plan with step-by-step fixes on a live site, a progress table across audits and playbooks by goal, checks of Product and Offer markup, information on what an AI crawler's own robots.txt group leaves out of the general rules, and an opt-in sample of OpenAI's API answers that counts how often they name the brand and cite the site, with your own key. The [roadmap](#roadmap) says what is built and what is planned and not built yet.
+> **Status: 0.17.0.** Nine modules work today, `seo`, `links`, `security`, `media`, `smo` (social sharing), `aso` (the site's side of its apps), `ai` (AI access and readiness), `cro` (forms and contact paths) and `sxo` (search experience), plus fixes for metadata, internal links and image markup (including alt text) in a project in its own folder, imports of server access logs and of the AI reports of Search Console and Bing, checks of Organization markup and of button names for agents, and checks of hreflang and LocalBusiness markup, and of near-duplicate template pages and article authors and dates, a click-through rate view by position, imports of Search Console's Links report, Play Console reviews and YouTube Studio's search data, an opt-in table of search terms from other social platforms, imports of reach from TikTok and X, a saved work plan with step-by-step fixes on a live site, a progress table across audits and playbooks by goal, checks of Product and Offer markup, and information on what an AI crawler's own robots.txt group leaves out of the general rules. The [roadmap](#roadmap) says what is built and what is planned and not built yet.
 
 ![The top of a Seekwide report for a fictional café site: the logo and name of the agency that prepared it, a contents column, "At a glance" with a written summary marked as not scored and four measured figures, and a tile for each of the nine modules and the security headers with its score ring or count, its coverage and its findings by severity](docs/images/report-overview.png)
 
@@ -118,7 +118,7 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 
 ## What it does not do
 
-- It does not promise rankings, traffic or inclusion in AI answers. It reports what is measurably wrong today. Its AI readiness counts say what robots.txt and the pages allow, not how often AI answers mention or cite a site. Only `/seekwide:visibility`, which you run on purpose with your own OpenAI key, samples AI answers, and its figures describe a sample of API answers on given dates, not what users see.
+- It does not promise rankings, traffic or inclusion in AI answers. It reports what is measurably wrong today. Its AI readiness counts say what robots.txt and the pages allow, not how often AI answers mention or cite a site, which it does not measure.
 - It does not run JavaScript. Content that appears only after scripts run is not seen.
 - It does not get around firewalls, CAPTCHAs or robots.txt. When a site blocks it, it says so and stops. Pages the site refuses to serve to the crawler are counted and left out of the checks; they are never reported as errors of the site.
 - It does not measure Core Web Vitals of every page. A lab test takes many seconds and Google limits how many can be run, so a few pages stand for the rest.
@@ -126,7 +126,7 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 - It does not look for cloaking or sneaky redirects, and it does not test a site's defences. Finding cloaking needs a request that pretends to be Google, which this crawler never sends, so a clean security result is not proof of a clean site.
 - Its checks do not look at images themselves, so an audit cannot tell whether alt text describes a picture. Only `/seekwide:fix` has Claude look at an image, a file in the project, to suggest alt text; it never downloads one, and it does not convert images.
 - It has no local SEO module. The `seo` module checks LocalBusiness markup; a Google Business Profile, local listings and local rankings are not read.
-- It does not pretend to be an AI crawler, and audits never contact AI vendors (only `/seekwide:visibility` does, below). Whether GPTBot, ClaudeBot or PerplexityBot may read a site is read from its robots.txt with that crawler's own token; what a CDN or firewall does to the real crawler is not tested, and the report says so.
+- It does not pretend to be an AI crawler and does not contact AI vendors. Whether GPTBot, ClaudeBot or PerplexityBot may read a site is read from its robots.txt with that crawler's own token; what a CDN or firewall does to the real crawler is not tested, and the report says so.
 - It does not read social platforms or app stores. It never requests a Facebook, X, LinkedIn or other social page, a Google Play page or an App Store page, and never pretends to be a platform's crawler, so what a platform finally shows in a preview (after its own cache and rules) is not measured.
 
 ## Commands
@@ -150,7 +150,6 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 | `/seekwide:fix [run-id]` | Fix metadata, internal-link and image-markup findings of an audit of the project in this folder, with your approval for each change, then audit again to verify | The first audit's |
 | `/seekwide:report [run-id]` | Rebuild a report, brand it, or compare two audits | — |
 | `/seekwide:setup [url]` | Save a project profile (with the apps, the AI policy, your goals and platform) and report branding | — |
-| `/seekwide:visibility` | Sample OpenAI answers with web search for the profile's target queries and count how often they mention your brand and cite your site, with an interval; it shows the cost and asks before anything is sent, and needs your OpenAI API key | — |
 
 Audit commands accept `--pages N` to change the page budget and `--compare` to show what changed since the previous audit in the same folder. `/seekwide:basic`, `/seekwide:seo`, `/seekwide:cro`, `/seekwide:sxo` and `/seekwide:all` also accept `--no-cwv`, which skips Core Web Vitals so that nothing is sent to Google.
 
@@ -342,7 +341,7 @@ What to know:
 
 ## AI access and readiness
 
-The `ai` module (`/seekwide:ai`, and part of `/seekwide:all`) checks only what the AI vendors themselves document. It never sends a request to an AI vendor and never pretends to be an AI crawler. Sampling AI answers is a separate command, [`/seekwide:visibility`](#ai-answers-an-api-sample).
+The `ai` module (`/seekwide:ai`, and part of `/seekwide:all`) checks only what the AI vendors themselves document. It never sends a request to an AI vendor and never pretends to be an AI crawler.
 
 - **Who may read the site.** The crawl already reads the site's robots.txt; the module asks it, with each crawler's own token and the matching rules of RFC 9309, whether the AI search crawlers may read the start page and each crawled page: OAI-SearchBot (ChatGPT search), Claude-SearchBot, PerplexityBot, Bingbot (Bing and Copilot), Applebot and DuckAssistBot are counted, and the training crawlers (GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended and others) and the fetchers that act for a user are listed with what each vendor says robots.txt does to them. A block is reported as something to check against what you want, never as a verdict. A crawler obeys only the group that names it, and the general `User-agent: *` group is not combined with it (RFC 9309, Google), so a group added to let an AI crawler in (`User-agent: GPTBot` with `Allow: /`) also lifts the general group's Disallow rules, such as those for an admin area or a cart; the rules its group does not keep are listed as information. So are `User-agent` lines for `anthropic-ai` and `Claude-Web`, tokens Anthropic's crawler page does not list. A CDN or firewall can still treat the real crawler differently; that cannot be seen without pretending to be it, so it is not tested, and the report says so. When the site's firewall refused Seekwide's own crawler, the report says so and names the CDN.
 - **Your intent.** `/seekwide:setup` asks what the site wants: AI search and training, AI search but no training, or neither. A block that matches it is not reported; what contradicts it is, such as blocking Applebot (and with it Siri and Spotlight) to stop training when Applebot-Extended would stop only that.
@@ -403,17 +402,6 @@ Which AI crawlers really asked your server for pages is in its access logs, not 
 - **Shown:** an "AI crawlers in the server logs (imported)" section in the report, with what robots.txt told each crawler in the audit. A crawler that robots.txt keeps out and that still asked for pages is pointed out.
 - **A claim, not a proof:** a request is counted for the crawler its user agent names, and anyone can send any user agent. To verify one, compare the client addresses with the list the vendor publishes; Seekwide does not download those lists.
 
-## AI answers, an API sample
-
-`/seekwide:visibility` asks OpenAI's Responses API, with its web search tool, the prompts you agree on, and counts how often the answers name your brand and cite your site. It is the only part of Seekwide that contacts an AI vendor, and it runs only when you start it.
-
-- **Prompts:** the target queries of your project profile, which you can edit before the run; 1 to 50 prompts. Only the prompts and the market's country are sent.
-- **Sample:** each prompt is asked 5 times, in a shuffled order, with one model and `tool_choice: "auto"`, so the share of answers that searched the web is reported too. A rate is shown only when it rests on at least 50 answers, with a 95 % Wilson interval.
-- **Cost:** a dry run comes first. It shows the estimated cost, the assumed worst case, the date of the price table and the cap (10 dollars by default, at most 100), and nothing is sent until you say yes. The run uses that cap and stops before a request whose assumed worst case could take it past the cap. Input tokens cannot be limited, so a run can end above the cap, by what the answers under way cost beyond the worst case known when they were sent (one answer near the cap, at most three otherwise); the first request goes alone and the assumed worst case rises to the dearest answer seen, which keeps this small.
-- **Kept:** each run in `.seekwide/ai-visibility/`, with the cited URLs and each answer's figures, and also the answers themselves unless you turn off the `ai_visibility_keep_answers` setting.
-- **Shown:** an "AI answers (API sample)" section in the report of an audit that includes the `ai` module (`/seekwide:ai`, `/seekwide:all`), with the cited URLs as links. It changes no score, finding or severity.
-- **What it is not:** a measurement of a sample of API answers on those dates. ChatGPT's own answers, other assistants and what a given user sees can differ, and two runs whose intervals overlap may differ by chance alone.
-
 ## Files it writes
 
 Run audits from the folder that belongs to the site. An agency keeps one folder per client.
@@ -429,8 +417,6 @@ Run audits from the folder that belongs to the site. An agency keeps one folder 
   runs/<run-id>/report.html
   imports/google_search_console.json   an imported Search Console export
   imports/bing_webmaster_tools.json    an imported Bing export
-  ai-visibility/prompt-sets/<id>.json  a prompt set agreed for /seekwide:visibility
-  ai-visibility/runs/<run-id>.json     an AI answer sample
 ```
 
 Crawl results are cached in the plugin's data directory, each with the Core Web Vitals measured for it, and can be deleted at any time.
@@ -452,7 +438,6 @@ Seekwide has no telemetry and no backend. This is everything it sends or fetches
 | Google PageSpeed Insights API (`pagespeedonline.googleapis.com`) | The URL of each page whose Core Web Vitals are measured: 3 pages with `/seekwide:basic`, 5 with `/seekwide:seo` and `/seekwide:all`, never more than 10. One request per page, with your Google API key when one is set. Google then loads those pages itself to test them. With the `cro` module the same request also asks for the `ACCESSIBILITY` and `BEST_PRACTICES` categories; an audit without the `cro` module sends the request as before. What the two categories add to the time of a test was not measured with a real key for this version (`scripts/psi-categories.js` measures it), which is why they are asked for only with the `cro` module. | Audits that include the `seo` or `cro` module, unless you pass `--no-cwv`, the site is on your own machine, or the Google API key that is set cannot be used. Once per crawl: another audit of the same crawl reuses the numbers, which never change once stored. A `cro` audit of a crawl measured before without the two categories (the order `seo`, then `cro`) sends one more request per tested page that asks only for `ACCESSIBILITY` and `BEST_PRACTICES`; the stored values stay as they are and the Chrome UX Report is not asked again. As with a measurement, a top-up that brought no audit is not kept, so the next `cro` audit of the crawl asks again, and one that brought audits for some of the pages is kept as it is and not asked again |
 | Google Chrome UX Report API (`chromeuxreport.googleapis.com`) | The origin of the site and the URLs of the same pages, one request each (4 with `/seekwide:basic`, 6 with `/seekwide:seo` and `/seekwide:all`, never more than 11), with your Google API key | The same audits, and only when a Google API key is set |
 | Google Chrome UX Report API, ad metrics | The origin of the site only, in one request of its own asking for the four experimental ad metrics, with your Google API key; never retried, and never part of the Core Web Vitals request | Audits that include the `sxo` module, only when a usable Google API key is set, unless you pass `--no-cwv` or the site is on your own machine |
-| OpenAI Responses API (`api.openai.com`) | The prompts you agreed to (the profile's target queries and your edits) and the market's country, five times each, with your OpenAI API key in a request header, asking for an answer with web search (`store: false`). No page, URL of your site, finding or file is sent | Only `/seekwide:visibility`, after it showed the estimate, the worst case and the cap and you said yes; never in an audit |
 | Anthropic | Tool results that Claude reads during the session: scores, findings, Core Web Vitals values, and short page excerpts when Claude drafts a suggestion | Every audit, as part of your Claude Code session |
 
 The `security` module adds nothing to this table: it reads the pages the crawl already fetched. The `media` module adds the row on image hosts, the `smo` module the row on sharing images, the `aso` module the row on app files, and the `ai` module the row on `/llms.txt`; the `cro` module adds two categories to the PageSpeed Insights request and nothing else (it reads the forms the crawl fetched and never requests a form's action address), and the `sxo` module the Chrome UX Report row on ad metrics; the `aso` module reads the apps and the `ai` module the AI policy you declared in the project profile, on your machine. What robots.txt tells AI crawlers is read from the file the crawl fetched anyway: no AI vendor, search engine or IP list is contacted, and the crawler data ships with the plugin. An import of [Search Console or Bing data](#search-console-and-bing-data) adds nothing either: it reads a file in the project folder and sends no request. The totals and the pages' clicks and impressions it returns, and the report section built from them, become part of your Claude session like the rest of the audit.
@@ -460,8 +445,6 @@ The `security` module adds nothing to this table: it reads the pages the crawl a
 **Never contacted:** Google Play and social platforms (Facebook, Messenger, Instagram, Threads, WhatsApp, X, LinkedIn, Pinterest, TikTok, YouTube, Telegram, Discord, Snapchat, Reddit, Tumblr, VK and Bluesky, with their short-link and image hosts; the list is `util/off-limits.js`). No check sends them a request, not even for their robots.txt, and no redirect that leads there is followed, a robots.txt's included; Play's image host and short links count as Google Play. A crawl refuses to start at such an address and stops when its start URL redirects there. Links and images there are counted in the run and named in the report, by platform, as not checked, by rule.
 
 Nothing else leaves your machine. What Claude reads is covered by the terms of your Claude account. If you audit a client's site, the findings and page excerpts become part of your Claude session.
-
-The OpenAI API key is set in the plugin settings (`openai_api_key`, stored as a secret) and is sent to `api.openai.com` only, in the `Authorization` header, by `/seekwide:visibility` only. Like the Google key, it is never written to `.seekwide/` or a log, never given to a tool, and never asked for in the chat.
 
 The Google API key is sent to those two Google APIs only, in a request header and never in a URL. It is not written to `.seekwide/`, to the crawl cache or to a log. The tools that Claude calls are not given the key and return nothing that contains it, so Claude never sees it. A site on your own machine or on a private network address is never named to Google.
 
@@ -473,15 +456,13 @@ Pages, sitemaps and redirect targets on other hosts are never fetched during the
 
 ## Settings
 
-All of them are optional. Set them in Claude Code: run `/plugin`, pick Seekwide on the Installed tab and choose "Configure options".
+All three are optional. Set them in Claude Code: run `/plugin`, pick Seekwide on the Installed tab and choose "Configure options".
 
 | Setting | Meaning |
 |---|---|
 | Report brand name | Shown as "Prepared by" on reports |
 | Report logo file | Absolute path to a PNG, JPEG, WebP or SVG of 200 KB or less |
 | Google API key | Lets audits measure [Core Web Vitals](#core-web-vitals). Kept in your system's secure storage |
-| OpenAI API key | Lets `/seekwide:visibility` sample [AI answers](#ai-answers-an-api-sample), billed to your OpenAI account. Kept in your system's secure storage |
-| Keep AI answers | On by default: `/seekwide:visibility` keeps the answers it sampled. Off keeps the figures and cited URLs, not the answer text |
 
 A project profile (`/seekwide:setup`) overrides them for one client.
 
@@ -490,7 +471,7 @@ A project profile (`/seekwide:setup`) overrides them for one client.
 Three items, in the order they are worked on:
 
 1. **Built.** E-E-A-T, international, local, programmatic pages. First-party AI evidence: server logs and the AI reports of Search Console and Bing are imported since 0.4.0; the entity and agent readiness checks since 0.5.0. International (hreflang) and local business checks are in since 0.6.0; near-duplicate template pages and article authorship since 0.7.0.
-2. **Built in part.** Click-through by position and backlinks from Search Console's Links report are in since 0.8.0; Play reviews and YouTube search since 0.9.0. Measured AI visibility is in for OpenAI since 0.17.0 (`/seekwide:visibility`, sampled through your own key, as a rate with an interval); other AI vendors are not. Planned and not built yet: App Store Connect data and Play's statistics and store performance (each waiting for a real export), and the platforms' own exports for social search beyond YouTube (a table you fill in from their analytics is read since 0.13.0; each export waits for a real download).
+2. **Built in part.** Click-through by position and backlinks from Search Console's Links report are in since 0.8.0; Play reviews and YouTube search since 0.9.0. Planned and not built yet: App Store Connect data and Play's statistics and store performance (each waiting for a real export), and the platforms' own exports for social search beyond YouTube (a table you fill in from their analytics is read since 0.13.0; each export waits for a real download). Measured AI visibility through a paid AI API was added in 0.17.0 and is removed: Seekwide calls no API that bills you.
 3. **Planned, not built yet.** WordPress core and plugin vulnerabilities, using Wordfence Intelligence with your own key.
 
 Seekwide will never pretend to be a search engine's crawler to look for cloaking.

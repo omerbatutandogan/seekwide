@@ -296,21 +296,6 @@ function aiVisibilitySection(r) {
 }
 
 /** @param {Report} r */
-function aiAnswersSection(r) {
-  const v = r.aiAnswers;
-  if (v === null) return [];
-  const lines = ['## AI answers (API sample)', '', `*${mdText(v.label)}*`, '', mdText(v.limits), '', ...v.meta.map((row) => `- **${mdText(row.label)}:** ${mdText(row.value)}`), ''];
-  if (v.rates.length > 0) lines.push(...table(['Measure', 'Answers', 'Rate', '95 % interval'], v.rates.map((row) => [mdText(row.label), mdText(row.answers), mdText(row.rate), mdText(row.interval)])), '');
-  if (v.hidden.length > 0) lines.push(...v.hidden.map((line) => `- ${mdText(line)}`), '');
-  lines.push('### Per prompt', '', ...table(['Prompt', 'Names the brand', 'Searched', 'Mentions the brand', 'Cites the site'],
-    v.prompts.map((row) => [mdText(row.prompt), row.branded, row.searched, row.mentioned, row.cited])), '');
-  if (v.sitePages.length > 0) lines.push('### Pages of the site cited', '', ...table(['Page', 'Answers citing it'], v.sitePages.map((page) => [mdUrl(page.url, true), page.count])), '');
-  if (v.topCited.length > 0) lines.push('### Most cited addresses', '', ...table(['Address', 'Answers citing it'], v.topCited.map((page) => [mdUrl(page.url, true), page.count])), '');
-  lines.push(...v.notes.map((note) => `*${mdText(note)}*`), '');
-  return lines;
-}
-
-/** @param {Report} r */
 function logsSection(r) {
   const l = r.logs;
   if (l === null) return [];
@@ -447,7 +432,7 @@ function method(r) {
 export function renderMarkdown(run, options) {
   const r = buildReport(run, options);
   const lines = [
-    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiAnswersSection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
+    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
     ...allFindings(r), ...suggestions(r), ...notRun(r), ...changes(r), ...progress(r), ...method(r),
   ];
   return `${lines.join('\n').trimEnd()}\n`;

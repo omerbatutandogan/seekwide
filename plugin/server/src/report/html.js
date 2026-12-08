@@ -458,26 +458,6 @@ ${source.notes.map((note) => html`<p class="meta-p">${note}</p>`)}</div>`);
 }
 
 /** @param {Report} r */
-function aiAnswersSection(r) {
-  const v = r.aiAnswers;
-  if (v === null) return '';
-  const rates = v.rates.length > 0
-    ? tw(html`<table><thead><tr><th scope="col">Measure</th><th scope="col">Answers</th><th scope="col" class="n">Rate</th><th scope="col">95 % interval</th></tr></thead><tbody>${v.rates.map((row) => html`<tr><td>${row.label}</td><td>${row.answers}</td><td class="n">${row.rate}</td><td>${row.interval}</td></tr>`)}</tbody></table>`)
-    : '';
-  const prompts = tw(html`<table><thead><tr><th scope="col">Prompt</th><th scope="col">Names the brand</th><th scope="col">Searched</th><th scope="col">Mentions the brand</th><th scope="col">Cites the site</th></tr></thead><tbody>${v.prompts.map((row) => html`<tr><td>${row.prompt}</td><td>${row.branded}</td><td>${row.searched}</td><td>${row.mentioned}</td><td>${row.cited}</td></tr>`)}</tbody></table>`);
-  const cited = (/** @type {string} */ title, /** @type {string} */ column, /** @type {{url: string, count: string}[]} */ rows) => (rows.length === 0 ? ''
-    : html`<h3>${title}</h3>${tw(html`<table><thead><tr><th scope="col">${column}</th><th scope="col" class="n">Answers citing it</th></tr></thead><tbody>${rows.map((row) => html`<tr><td>${urlHtml(row.url)}</td><td class="n">${row.count}</td></tr>`)}</tbody></table>`)}`);
-  return html`<section id="ai-answers"><h2>AI answers (API sample)</h2><p class="note">${v.label}</p><div class="panel pad">
-<p>${v.limits}</p>
-<dl>${v.meta.map((row) => html`<dt>${row.label}</dt><dd>${row.value}</dd>`)}</dl>
-${rates}${notes(v.hidden)}
-<h3>Per prompt</h3>${prompts}
-${cited('Pages of the site cited', 'Page', v.sitePages)}${cited('Most cited addresses', 'Address', v.topCited)}
-${notes(v.notes)}
-</div></section>`;
-}
-
-/** @param {Report} r */
 function logsSection(r) {
   const l = r.logs;
   if (l === null) return '';
@@ -713,7 +693,6 @@ export function renderHtml(run, options) {
     { id: 'search-on-social', label: 'Search on social platforms', body: socialSection(r) },
     { id: 'social-reach', label: 'Reach on social platforms', body: reachSection(r) },
     { id: 'ai-search-performance', label: 'AI search performance', body: aiVisibilitySection(r) },
-    { id: 'ai-answers', label: 'AI answers (API sample)', body: aiAnswersSection(r) },
     { id: 'ai-readiness', label: 'AI search readiness', body: aiSection(r) },
     { id: 'server-logs', label: 'AI crawlers in the logs', body: logsSection(r) },
     { id: 'observed', label: 'Observed', body: observed(r) },

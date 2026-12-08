@@ -6,10 +6,8 @@ import { measureVitals } from '../plugin/server/src/vitals/measure.js';
 import { SITE, makeCrawl, makePage, makeVitals } from './helpers/factories.js';
 
 const KEY = 'fake-DepsTestKey-0123456789_abcdefghij';
-const OPENAI_KEY = 'fake-OpenAiDepsKey-9876543210_zyx';
 const ENV = {
   SEEKWIDE_GOOGLE_API_KEY: KEY,
-  SEEKWIDE_OPENAI_API_KEY: OPENAI_KEY,
   SEEKWIDE_REPORT_BRAND: 'Acme',
   SEEKWIDE_REPORT_LOGO: '/logo.png',
   SEEKWIDE_DATA_DIR: '/nonexistent/seekwide-deps-test',
@@ -30,10 +28,10 @@ function recorder() {
   return { calls, measure };
 }
 
-test('the tools are handed the report and answer-keeping settings and nothing else of the environment', () => {
+test('the tools are handed the two report settings and nothing else of the environment', () => {
   const deps = createToolDeps(ENV);
-  assert.deepEqual(Object.keys(deps.env).sort(), ['SEEKWIDE_AI_KEEP_ANSWERS', 'SEEKWIDE_REPORT_BRAND', 'SEEKWIDE_REPORT_LOGO']);
-  assert.deepEqual(deps.env, { SEEKWIDE_REPORT_BRAND: 'Acme', SEEKWIDE_REPORT_LOGO: '/logo.png', SEEKWIDE_AI_KEEP_ANSWERS: undefined });
+  assert.deepEqual(Object.keys(deps.env).sort(), ['SEEKWIDE_REPORT_BRAND', 'SEEKWIDE_REPORT_LOGO']);
+  assert.deepEqual(deps.env, { SEEKWIDE_REPORT_BRAND: 'Acme', SEEKWIDE_REPORT_LOGO: '/logo.png' });
   assert.equal(deps.defaultProjectDir(), '/projects/site');
 });
 
@@ -42,30 +40,6 @@ test('nothing a tool can read holds the Google API key: it lives only inside the
   for (const [name, value] of Object.entries(deps)) {
     if (typeof value === 'function') continue;
     assert.ok(!(JSON.stringify(value) ?? '').includes(KEY), `deps.${name} holds the key`);
-    assert.ok(!(JSON.stringify(value) ?? '').includes(OPENAI_KEY), `deps.${name} holds the OpenAI key`);
-  }
-});
-
-test('the OpenAI key is bound into askOpenAi, a caller cannot replace it, and the tools only learn whether it is set', async () => {
-  /** @type {any[]} */
-  const calls = [];
-  /** @type {any} */
-  const ask = async (/** @type {unknown} */ body, /** @type {object} */ options) => {
-    calls.push([body, options]);
-    return { ok: true, data: {} };
-  };
-  const deps = createToolDeps(ENV, undefined, ask);
-  assert.equal(deps.openAiKey(), 'set');
-  await deps.askOpenAi({ input: 'x' }, /** @type {any} */ ({ apiKey: 'passed-in-by-a-tool' }));
-  assert.deepEqual(calls, [[{ input: 'x' }, { apiKey: OPENAI_KEY }]]);
-
-  for (const [value, state] of [[undefined, 'missing'], ['${user_config.openai_api_key}', 'missing'], ['two words', 'unusable']]) {
-    calls.length = 0;
-    const without = createToolDeps({ ...ENV, SEEKWIDE_OPENAI_API_KEY: value }, undefined, ask);
-    assert.equal(without.openAiKey(), state, String(value));
-    const result = await without.askOpenAi({ input: 'x' });
-    assert.equal(result.ok, false);
-    assert.deepEqual(calls, [], 'nothing is sent without a usable key');
   }
 });
 

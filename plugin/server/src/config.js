@@ -141,54 +141,20 @@ export function googleApiKey(env = process.env) {
  * @returns {{key: string|null, unusable: boolean}}  `unusable` is true only when a value is set and `key` is null.
  */
 export function googleApiKeySetting(env = process.env) {
-  return keySetting(env.SEEKWIDE_GOOGLE_API_KEY);
-}
-
-/**
- * What the plugin settings hold for the OpenAI API key (`openai_api_key`), by
- * the rules of `googleApiKeySetting`. Read only in deps.js, to be bound into
- * the one function that calls OpenAI.
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {{key: string|null, unusable: boolean}}
- */
-export function openAiKeySetting(env = process.env) {
-  return keySetting(env.SEEKWIDE_OPENAI_API_KEY);
-}
-
-/**
- * @param {string|undefined} raw
- * @returns {{key: string|null, unusable: boolean}}
- */
-function keySetting(raw) {
-  const value = (raw ?? '').trim();
+  const value = (env.SEEKWIDE_GOOGLE_API_KEY ?? '').trim();
   if (value === '' || value.includes('${')) return { key: null, unusable: false };
   return API_KEY_PATTERN.test(value) ? { key: value, unusable: false } : { key: null, unusable: true };
 }
 
 /**
- * The settings the tools read from the environment: the report brand and logo,
- * and whether an AI answer sample keeps the answers. Nothing else is handed on,
- * so a secret in the server's environment, such as the Google or OpenAI API
- * key, cannot reach a tool or its result.
+ * The settings the tools read from the environment: the report brand and logo.
+ * Nothing else is handed on, so a secret in the server's environment, such as
+ * the Google API key, cannot reach a tool or its result.
  * @param {NodeJS.ProcessEnv} [env]
- * @returns {{SEEKWIDE_REPORT_BRAND?: string, SEEKWIDE_REPORT_LOGO?: string, SEEKWIDE_AI_KEEP_ANSWERS?: string}}
+ * @returns {{SEEKWIDE_REPORT_BRAND?: string, SEEKWIDE_REPORT_LOGO?: string}}
  */
 export function toolSettings(env = process.env) {
-  return { SEEKWIDE_REPORT_BRAND: env.SEEKWIDE_REPORT_BRAND, SEEKWIDE_REPORT_LOGO: env.SEEKWIDE_REPORT_LOGO, SEEKWIDE_AI_KEEP_ANSWERS: env.SEEKWIDE_AI_KEEP_ANSWERS };
-}
-
-const OFF_VALUES = new Set(['false', '0', 'no', 'off']);
-
-/**
- * Whether an AI answer sample keeps the raw answers: the setting
- * `ai_visibility_keep_answers`, true unless it is "false" (or "0", "no",
- * "off", in case a client writes a boolean that way); blank or a placeholder
- * means the default.
- * @param {{SEEKWIDE_AI_KEEP_ANSWERS?: string}} settings  From `toolSettings`.
- * @returns {boolean}
- */
-export function keepAnswersSetting(settings) {
-  return !OFF_VALUES.has((settings.SEEKWIDE_AI_KEEP_ANSWERS ?? '').trim().toLowerCase());
+  return { SEEKWIDE_REPORT_BRAND: env.SEEKWIDE_REPORT_BRAND, SEEKWIDE_REPORT_LOGO: env.SEEKWIDE_REPORT_LOGO };
 }
 
 /**
