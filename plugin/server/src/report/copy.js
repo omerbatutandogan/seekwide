@@ -64,7 +64,7 @@ export const STATIC_LAYERS = Object.freeze([
     source: '',
   },
   { name: 'Search visibility', measured: false, text: 'Impressions, clicks and positions in search results.', source: 'Google Search Console and Bing Webmaster Tools.' },
-  { name: 'AI visibility', measured: false, text: 'Whether and how AI search and assistants mention or cite the brand.', source: 'the Search Console generative AI report and sampled AI answers.' },
+  { name: 'AI visibility', measured: false, text: 'Whether and how AI search and assistants mention or cite the brand.', source: 'the Search Console generative AI report.' },
   { name: 'Business results', measured: false, text: 'Leads, sales and revenue.', source: 'Analytics and CRM data.' },
 ]);
 

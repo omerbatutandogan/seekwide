@@ -2,6 +2,14 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+Seekwide no longer calls any API that bills you: the OpenAI answer sample of 0.17.0 is removed. No check is added or changed, so the rule set stays 0.2.9 and the audit still has 161 checks, 112 of them scored.
+
+### Removed
+
+- **AI answers, an API sample (`/seekwide:visibility`, tool `ai_visibility_run`).** Each sample was billed to the user's OpenAI account, and no part of Seekwide should cost money to use. The skill, the tool, the `openai_api_key` and `ai_visibility_keep_answers` settings, `api.openai.com` in the manifest's network hosts, the `ai_answers` argument of `report_render` and the report's "AI answers (API sample)" section are gone. Files a sample wrote in `.seekwide/ai-visibility/` are no longer read and can be deleted. If you entered an OpenAI key, delete or rotate it in your OpenAI account when you no longer need it.
+
 ## 0.17.0 (2026-12-07)
 
 AI answers can be sampled: `/seekwide:visibility` asks OpenAI's Responses API, with web search and your own key, the prompts you agree on, after a dry run shows the cost and you say yes, and reports how often the answers name your brand and cite your site, each as a rate with an interval. It is opt-in and the only part of Seekwide that contacts an AI vendor; audits still never do. No check is added or changed, so the rule set stays 0.2.9 and the audit still has 161 checks, 112 of them scored.

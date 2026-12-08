@@ -31,36 +31,11 @@ const KEEPS_STATUS = new Set(['too_many_redirects', 'redirect_loop']);
  * @property {number} [maxRedirects]
  * @property {boolean|string} [allowLoopback]  true: any loopback address (tests). An origin such as
  *   "http://localhost:3000": loopback only for URLs with exactly that origin.
- * @property {string} [bearer]  An API key sent as `Authorization: Bearer <key>`: the one way to send that header.
- *   Only with POST (never redirected), only to an https: URL or to a loopback host `allowLoopback` permits.
  */
-
-/** A key that a request header can carry: printable ASCII without spaces. */
-const BEARER_PATTERN = /^[\x21-\x7E]{1,256}$/;
-/** Hosts an http: URL may name when it carries a bearer key: this machine only. */
-const LOOPBACK_NAMES = new Set(['127.0.0.1', '[::1]', 'localhost']);
-
-/**
- * Throws TypeError unless a request that carries a bearer key goes to an
- * https: URL, or to a loopback host that `allowLoopback` permits.
- * @param {string} url
- * @param {{allowLoopback: boolean, loopbackOrigin: string|null}} opts
- */
-function assertBearerTarget(url, opts) {
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new TypeError('safeFetch sends a bearer key only to a valid URL');
-  }
-  if (parsed.protocol === 'https:') return;
-  const loopback = parsed.protocol === 'http:' && LOOPBACK_NAMES.has(parsed.hostname) && (opts.allowLoopback || opts.loopbackOrigin === parsed.origin);
-  if (!loopback) throw new TypeError('safeFetch sends a bearer key only over https');
-}
 
 /**
  * @param {SafeFetchOptions} options
- * @returns {Required<Omit<SafeFetchOptions, 'headers'|'allowLoopback'|'body'|'bearer'>> & {headers: Record<string,string>, allowLoopback: boolean, loopbackOrigin: string|null, body: Buffer|null, bearer: string|null}}
+ * @returns {Required<Omit<SafeFetchOptions, 'headers'|'allowLoopback'|'body'>> & {headers: Record<string,string>, allowLoopback: boolean, loopbackOrigin: string|null, body: Buffer|null}}
  */
 function validateOptions(options) {
   if (options === null || typeof options !== 'object') throw new TypeError('safeFetch options must be an object');
@@ -71,9 +46,6 @@ function validateOptions(options) {
   if (rawBody !== undefined && method !== 'POST') throw new TypeError('safeFetch body is only sent with POST');
   if (rawBody !== undefined && typeof rawBody !== 'string' && !Buffer.isBuffer(rawBody)) throw new TypeError('safeFetch body must be a string or a Buffer');
   const body = method === 'POST' ? Buffer.from(rawBody ?? '') : null;
-  const { bearer = null } = options;
-  if (bearer !== null && method !== 'POST') throw new TypeError('safeFetch sends a bearer key only with POST');
-  if (bearer !== null && (typeof bearer !== 'string' || !BEARER_PATTERN.test(bearer))) throw new TypeError('safeFetch bearer must be printable ASCII without spaces, at most 256 characters');
   if (headers === null || typeof headers !== 'object') throw new TypeError('safeFetch headers must be an object');
   for (const value of Object.values(headers)) {
     if (typeof value !== 'string') throw new TypeError('safeFetch header values must be strings');
@@ -97,7 +69,7 @@ function validateOptions(options) {
   } else if (typeof allowLoopback !== 'boolean') {
     throw new TypeError('safeFetch allowLoopback must be a boolean or an http(s) origin');
   }
-  return { method, headers, userAgent, timeoutMs, maxBytes, maxRedirects, allowLoopback: allowLoopback === true, loopbackOrigin, body, bearer };
+  return { method, headers, userAgent, timeoutMs, maxBytes, maxRedirects, allowLoopback: allowLoopback === true, loopbackOrigin, body };
 }
 
 
@@ -176,7 +148,6 @@ function collectHeaders(rawHeaders) {
  * - loopback is reachable only with `allowLoopback` (with an origin string, only for that origin), other non-public ranges never;
  * - Google Play and social platforms (`offLimitsReason`) are never contacted: such a URL or redirect is `blocked_address`;
  * - user names and passwords in the URL or a redirect are removed before the request, never reported and never sent;
- * - an `authorization` header is sent only from `bearer`, only with POST and only over https (or to an allowed loopback host);
  * - when `error` is set, `status` is 0 and there are no headers, except for `too_many_redirects` and `redirect_loop`,
  *   which keep the last redirect's status and headers;
  * - the identifying user agent is always sent; TLS verification is never disabled;
@@ -191,14 +162,12 @@ function collectHeaders(rawHeaders) {
 export async function safeFetch(url, options = {}) {
   if (typeof url !== 'string') throw new TypeError('safeFetch url must be a string');
   const opts = validateOptions(options);
-  if (opts.bearer !== null) assertBearerTarget(url, opts);
   const started = performance.now();
   /** @type {Record<string,string>} */
   const headers = { accept: DEFAULT_ACCEPT };
   for (const [name, value] of Object.entries(opts.headers)) headers[name.toLowerCase()] = value;
   delete headers.authorization;
   delete headers['proxy-authorization'];
-  if (opts.bearer !== null) headers.authorization = `Bearer ${opts.bearer}`;
   headers['user-agent'] = opts.userAgent;
   headers['accept-encoding'] = 'gzip, deflate, br';
   if (opts.body !== null) headers['content-length'] = String(opts.body.length);
