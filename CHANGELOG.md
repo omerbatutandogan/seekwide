@@ -2,7 +2,7 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.19.0 (2026-12-08)
 
 The `security` module compares WordPress core, plugins and themes of an audited WordPress site with Wordfence Intelligence's free vulnerability feed, downloaded with your own free key and matched on your machine. Rule set 0.3.0: four checks are added, so the audit has 165 checks, 115 of them scored.
 
