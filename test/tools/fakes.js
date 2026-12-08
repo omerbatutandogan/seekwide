@@ -106,7 +106,9 @@ function codedError(message, code) {
  * Fake dependencies with call logs. `jobs` and `results` seed the crawl manager.
  * @param {{jobs?: CrawlJob[], results?: CrawlResult[], runs?: Run[], profile?: object|null, plan?: object|null, env?: NodeJS.ProcessEnv,
  *          projectDir?: string, outbound?: (url: string) => 'ok'|'broken'|'unverifiable',
- *          vitals?: VitalsData|Error, ads?: {ads: null, reason: string}|Error, imageFile?: (url: string) => ImageFileResult, llmsTxt?: (origin: string) => import('../../plugin/server/src/types.js').LlmsTxtResult}} [seed]  `vitals`: what the measurement returns,
+ *          vitals?: VitalsData|Error, ads?: {ads: null, reason: string}|Error, imageFile?: (url: string) => ImageFileResult, llmsTxt?: (origin: string) => import('../../plugin/server/src/types.js').LlmsTxtResult,
+ *          wordfence?: import('../../plugin/server/src/net/wordfence.js').FeedResult|Error,
+ *          wordpressVersions?: (origin: string, components: {kind: 'plugin'|'theme', slug: string}[], options: any) => Map<string, import('../../plugin/server/src/types.js').ComponentVersion>}} [seed]  `vitals`: what the measurement returns,
  *   or the error it throws. `imageFile`: what the check of an image file finds; by default a small WebP that Google may fetch.
  */
 export function makeDeps(seed = {}) {
@@ -308,6 +310,17 @@ export function makeDeps(seed = {}) {
       record('measureAds', [crawl.id, Object.keys(options)]);
       if (seed.ads instanceof Error) throw seed.ads;
       return seed.ads ?? { ads: null, reason: 'No ad data in this fake.' };
+    },
+    /** The Wordfence feed: none by default, as without a key. @param {{signal?: AbortSignal}} options */
+    async loadWordfenceFeed(options) {
+      record('loadWordfenceFeed', [Object.keys(options)]);
+      if (seed.wordfence instanceof Error) throw seed.wordfence;
+      return seed.wordfence ?? { ok: false, reason: 'No Wordfence feed in this fake.' };
+    },
+    /** @param {string} origin @param {{kind: 'plugin'|'theme', slug: string}[]} components @param {any} options */
+    async readWordpressVersions(origin, components, options) {
+      record('readWordpressVersions', [origin, components, options]);
+      return seed.wordpressVersions?.(origin, components, options) ?? new Map();
     },
     now: () => NOW,
     defaultProjectDir: () => seed.projectDir ?? PROJECT,

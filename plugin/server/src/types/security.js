@@ -58,3 +58,83 @@ export {};
  * @property {Record<string, number>} scripts  Letters per writing system in the first 50,000 characters of the visible text.
  * @property {SecurityHeaders} headers
  */
+
+/**
+ * What a page's markup says about a WordPress install (`extract/wordpress.js`). Absent in records made before rule set 0.3.0.
+ * @typedef {Object} WordPressPageRecord
+ * @property {string|null} generator  The version `<meta name="generator" content="WordPress x.y.z">` names; null without one.
+ * @property {{origin: string, path?: string, version: string|null}[]} core_files  Origins, paths and `ver=` values of the
+ *   files the page loads from /wp-includes/, at most 20; `version` is null when `ver=` is not a WordPress release or the
+ *   file is a bundled library or an editor package, whose `ver=` is not WordPress's version. `path` is absent in a crawl
+ *   made before it was recorded.
+ * @property {{kind: 'plugin'|'theme', slug: string, origin: string}[]} components  Plugins and themes the page loads files
+ *   from (/wp-content/plugins/<slug>/, /wp-content/themes/<slug>/), each slug once per origin, at most 100.
+ */
+
+/**
+ * A version range of Wordfence Intelligence, as its feed writes it; `*` is any version.
+ * @typedef {Object} VersionRange
+ * @property {string} from
+ * @property {boolean} from_inclusive
+ * @property {string} to
+ * @property {boolean} to_inclusive
+ */
+
+/**
+ * One software entry of a vulnerability record.
+ * @typedef {Object} WordfenceSoftware
+ * @property {'core'|'plugin'|'theme'} type
+ * @property {string} slug
+ * @property {VersionRange[]} ranges   The affected versions.
+ * @property {string[]} patched_versions
+ */
+
+/**
+ * The part of a Wordfence Intelligence record the checks use (`net/wordfence.js` keeps nothing else).
+ * @typedef {Object} WordfenceRecord
+ * @property {string} id
+ * @property {string} title
+ * @property {string|null} cve
+ * @property {{score: number|null, rating: string|null}|null} cvss
+ * @property {boolean} informational  Wordfence's flag for a record of "extremely limited or no real-world impact"; such a
+ *   record never makes a finding.
+ * @property {string} link            The record's page on wordfence.com, built from its id.
+ * @property {WordfenceSoftware[]} software
+ * @property {WordfenceCopyright[]} copyright  The record's copyrights, which must be reproduced with the record.
+ */
+
+/**
+ * One copyright of a Wordfence record (`defiant`, `mitre`): its notice and licence, kept whole.
+ * @typedef {Object} WordfenceCopyright
+ * @property {string} holder          The feed's key for it.
+ * @property {string} notice
+ * @property {string|null} license
+ * @property {string|null} license_url
+ */
+
+/**
+ * The vulnerability feed as an audit uses it.
+ * @typedef {Object} WordfenceFeed
+ * @property {string} downloaded_at   ISO 8601.
+ * @property {boolean} cached         Read from the copy in the plugin's data folder rather than downloaded for this audit.
+ * @property {Map<string, WordfenceRecord[]>} index  By `<type>:<slug>`.
+ */
+
+/**
+ * What was read of one plugin's readme.txt or one theme's style.css (`net/wordpress-files.js`).
+ * @typedef {Object} ComponentVersion
+ * @property {'plugin'|'theme'} kind
+ * @property {string} slug
+ * @property {string} url
+ * @property {string|null} version
+ * @property {'read'|'no_version'|'not_found'|'disallowed'|'unverifiable'|'not_requested'} outcome
+ * @property {string|null} reason     Why no version was read, when none was.
+ */
+
+/**
+ * What audit_run hands the WordPress checks (`tools/audit-wordpress.js`).
+ * @typedef {Object} WordPressData
+ * @property {WordfenceFeed|null} feed  Null when the site shows no WordPress: nothing was downloaded.
+ * @property {Map<string, ComponentVersion>} versions  By `<kind>:<slug>`.
+ * @property {string|null} versions_reason  Why no plugin or theme file was requested, when none was.
+ */

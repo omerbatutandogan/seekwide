@@ -10,7 +10,7 @@ const pkg = JSON.parse(readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf
 export const VERSION = /** @type {string} */ (pkg.version);
 
 /** Version of the rule set. Bump it whenever a check changes what it reports. */
-export const RULES_VERSION = '0.2.9';
+export const RULES_VERSION = '0.3.0';
 
 /** Version of the JSON written under `.seekwide/`. */
 export const SCHEMA_VERSION = 1;
@@ -78,6 +78,12 @@ export const LIMITS = Object.freeze({
   appFileMaxBytes: 1024 * 1024,
   // /llms.txt (ai module): only its first part is read, enough for its title line and links.
   llmsTxtMaxBytes: 256 * 1024,
+  // WordPress (security module): a plugin's readme.txt or a theme's style.css names its version in its first lines.
+  wordpressFileReadBytes: 8 * 1024,
+  // Wordfence Intelligence's production feed is one JSON document of tens of megabytes, read once a day at most. The
+  // limit stays far below V8's largest string, so a larger answer is refused with a reason instead of crashing the parse.
+  wordfenceFeedMaxBytes: 150 * 1024 * 1024,
+  wordfenceTimeoutMs: 180_000,
 });
 
 export const MODULES = Object.freeze(['seo', 'links', 'security', 'media', 'smo', 'aso', 'ai', 'cro', 'sxo']);
@@ -86,9 +92,13 @@ export const MODULES = Object.freeze(['seo', 'links', 'security', 'media', 'smo'
  * Scores a module's checks can count toward instead of the module's own, with
  * the module they belong to. The security headers protect visitors and say
  * nothing about a hack, so they are scored apart from the signs of one: a clean
- * site is not read as insecure because of its headers alone.
+ * site is not read as insecure because of its headers alone. The WordPress
+ * vulnerability checks are scored apart for the same reason, in both directions:
+ * a listed vulnerability is not a sign of a hack, and most sites are not
+ * WordPress or have no Wordfence key set, so their skipped checks must not
+ * lower the coverage of the signs of a hack.
  */
-export const SCORE_GROUPS = Object.freeze({ security_headers: 'security' });
+export const SCORE_GROUPS = Object.freeze({ security_headers: 'security', security_wordpress: 'security' });
 
 /**
  * Scores given as a count of the scored checks that passed instead of 0–100,
@@ -97,9 +107,12 @@ export const SCORE_GROUPS = Object.freeze({ security_headers: 'security' });
  * recommended headers set" says what was measured. The ai module is counted
  * for the same reason, and so that it is never read as an "AI score": a few
  * documented readiness checks make a poor percentage and promise nothing about
- * AI answers. Such a score is null and comes with `count` (`checks/scoring.js`).
+ * AI answers. The WordPress vulnerability checks are three (core, plugins,
+ * themes), so they are counted too. Such a score is null and comes with `count` (`checks/scoring.js`).
  */
-export const COUNTED_SCORES = Object.freeze({ security_headers: 'recommended headers set', ai: 'AI readiness checks passed' });
+export const COUNTED_SCORES = Object.freeze({
+  security_headers: 'recommended headers set', security_wordpress: 'WordPress vulnerability checks passed', ai: 'AI readiness checks passed',
+});
 
 export const SEVERITIES = Object.freeze(['critical', 'high', 'medium', 'low', 'info']);
 
@@ -113,9 +126,10 @@ export const SEVERITIES = Object.freeze(['critical', 'high', 'medium', 'low', 'i
  * cro module's reading of forms (rule set 0.2.1 and later). The Core Web Vitals measurement provides `lab_audits` when its
  * lab tests carry Lighthouse's accessibility and best-practices audits (cro module). `live_site` is provided for
  * a crawl of a site that is not on this machine: the responses of a local development server (its headers, scheme and
- * redirects) say nothing about the deployed site.
+ * redirects) say nothing about the deployed site. `wordpress_feed` is provided when the crawl shows no WordPress on the site (there
+ * is nothing to compare) or when Wordfence Intelligence's feed was loaded for it (security module).
  */
-export const CAPABILITIES = Object.freeze(['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'product_pages', 'lab_audits']);
+export const CAPABILITIES = Object.freeze(['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'product_pages', 'lab_audits', 'wordpress_feed']);
 
 /** An API key is sent in a request header, so it must be printable ASCII without spaces. */
 const API_KEY_PATTERN = /^[\x21-\x7E]{1,256}$/;
@@ -147,9 +161,21 @@ export function googleApiKeySetting(env = process.env) {
 }
 
 /**
+ * What the plugin settings hold for the Wordfence Intelligence API key, read like the Google API key
+ * (`googleApiKeySetting`): the key, nothing, or a value that is set but cannot be sent in a header.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {{key: string|null, unusable: boolean}}
+ */
+export function wordfenceApiKeySetting(env = process.env) {
+  const value = (env.SEEKWIDE_WORDFENCE_API_KEY ?? '').trim();
+  if (value === '' || value.includes('${')) return { key: null, unusable: false };
+  return API_KEY_PATTERN.test(value) ? { key: value, unusable: false } : { key: null, unusable: true };
+}
+
+/**
  * The settings the tools read from the environment: the report brand and logo.
  * Nothing else is handed on, so a secret in the server's environment, such as
- * the Google API key, cannot reach a tool or its result.
+ * the Google or Wordfence API key, cannot reach a tool or its result.
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {{SEEKWIDE_REPORT_BRAND?: string, SEEKWIDE_REPORT_LOGO?: string}}
  */

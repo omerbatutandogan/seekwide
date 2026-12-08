@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CAPABILITIES, LIMITS, googleApiKey, googleApiKeySetting, toolSettings } from '../plugin/server/src/config.js';
+import { CAPABILITIES, LIMITS, googleApiKey, googleApiKeySetting, toolSettings, wordfenceApiKeySetting } from '../plugin/server/src/config.js';
 
 test('googleApiKey returns the key from the plugin settings, trimmed', () => {
   assert.equal(googleApiKey({ SEEKWIDE_GOOGLE_API_KEY: 'AIzaSyExample-Key_123' }), 'AIzaSyExample-Key_123');
@@ -32,12 +32,21 @@ test('googleApiKeySetting tells a key that is set but cannot be used from no key
   assert.deepEqual(googleApiKeySetting({ SEEKWIDE_GOOGLE_API_KEY: ' AIzaSyExample-Key_123\n' }), { key: 'AIzaSyExample-Key_123', unusable: false });
 });
 
+test('wordfenceApiKeySetting reads the Wordfence key like the Google key, and the tools never get it', () => {
+  assert.deepEqual(wordfenceApiKeySetting({ SEEKWIDE_WORDFENCE_API_KEY: ' wf-Key_123\n' }), { key: 'wf-Key_123', unusable: false });
+  assert.deepEqual(wordfenceApiKeySetting({ SEEKWIDE_WORDFENCE_API_KEY: 'two words' }), { key: null, unusable: true });
+  for (const value of [undefined, '', '${user_config.wordfence_api_key}']) {
+    assert.deepEqual(wordfenceApiKeySetting({ SEEKWIDE_WORDFENCE_API_KEY: value }), { key: null, unusable: false });
+  }
+  assert.ok(!JSON.stringify(toolSettings({ SEEKWIDE_WORDFENCE_API_KEY: 'wf-Secret' })).includes('wf-Secret'));
+});
+
 test('the Core Web Vitals budget is small and bounded', () => {
   assert.equal(LIMITS.vitalsPagesDefault, 3);
   assert.equal(LIMITS.vitalsPagesMax, 10);
   assert.ok(LIMITS.vitalsPagesDefault <= LIMITS.vitalsPagesMax);
   assert.ok(LIMITS.psiConcurrency >= 1 && LIMITS.psiConcurrency <= LIMITS.vitalsPagesMax);
-  assert.deepEqual([...CAPABILITIES], ['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'product_pages', 'lab_audits']);
+  assert.deepEqual([...CAPABILITIES], ['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'product_pages', 'lab_audits', 'wordpress_feed']);
 });
 
 test('the tools get the two report settings from the environment and nothing else, the Google API key least of all', () => {

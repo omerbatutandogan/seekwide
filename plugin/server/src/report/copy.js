@@ -24,7 +24,7 @@ export const SEVERITY_LABELS = Object.freeze({ critical: 'Critical', high: 'High
 export const CONFIDENCE_LABELS = Object.freeze({ confirmed: 'Confirmed', likely: 'Likely' });
 
 export const MODULE_LABELS = Object.freeze({
-  seo: 'SEO', links: 'Links', security: 'Security', security_headers: 'Security headers', media: 'Media', smo: 'Social sharing', aso: 'App links', ai: 'AI readiness', cro: 'Forms and contact', sxo: 'Search experience',
+  seo: 'SEO', links: 'Links', security: 'Security', security_headers: 'Security headers', security_wordpress: 'WordPress vulnerabilities', media: 'Media', smo: 'Social sharing', aso: 'App links', ai: 'AI readiness', cro: 'Forms and contact', sxo: 'Search experience',
 });
 
 export const BLOCK_REASONS = Object.freeze({
@@ -113,7 +113,8 @@ export const SUMMARY_NOTE = 'Written summary (interpretation, not scored). The m
 
 export const SCORE_NOTE =
   'A score is the weighted pass rate, from 0 to 100, of the checks that ran; 100 means no scored check found a failure. Coverage is the share of the module\'s checks that ran. Checks that did not run and informational checks do not change a score. ' +
-  'The security module has two results: Security, a score for signs that the site was hacked, and Security headers, a count of the recommended response headers the start page sets (Strict-Transport-Security on https, nosniff and protection against framing), which protect visitors and say nothing about a hack.';
+  'The security module has two results: Security, a score for signs that the site was hacked, and Security headers, a count of the recommended response headers the start page sets (Strict-Transport-Security on https, nosniff and protection against framing), which protect visitors and say nothing about a hack. ' +
+  'On a WordPress site with a Wordfence API key set, WordPress vulnerabilities is a third result: a count of the checks of WordPress core, plugins and themes that found no installed version Wordfence Intelligence lists as vulnerable.';
 
 /** What a score measures, next to it on the HTML report's tile, where the module name alone does not say (see SCORE_NOTE). */
 export const KIND_NOTES = Object.freeze({ security: 'signs of a hack' });
@@ -125,6 +126,10 @@ export const SECURITY_METHOD = Object.freeze([
   {
     label: 'How security signals are found',
     text: "The security checks read the same pages as the rest of the audit, with the same user agent: links and frames that the page's own markup hides, scripts and frames from other sites, spam terms, text in a writing system the site does not use, and the security headers of the start page. No other path is requested, nothing is tried against the site, and the crawler never pretends to be Google. Many hacks show their spam only to Google's crawler or to visitors who arrive from Google, so a clean result here does not prove that the site is clean; Search Console's Security issues report shows what Google found. Security headers protect visitors and are not Google ranking factors.",
+  },
+  {
+    label: 'How WordPress versions are compared',
+    text: "On a WordPress site, the version WordPress itself is read from the generator tag of the pages, or from the ver= value that at least two of its own files under /wp-includes/ carry (bundled libraries and editor packages left out); with a Wordfence API key set, up to 30 plugins and themes whose files the pages load from the site itself get their version from the first 8 KiB of the plugin's readme.txt (\"Stable tag\", which can differ from the installed version) or the theme's style.css (\"Version\"), one request at a time after robots.txt. The versions are compared on this machine with Wordfence Intelligence's vulnerability feed, which is downloaded whole at most once a day with the user's own free key; nothing about the site is sent to Wordfence. A finding means an installed version that Wordfence lists as vulnerable, not that the site was hacked; a component whose version could not be read is listed, not judged.",
   },
   {
     label: 'What an outside audit cannot see',
@@ -156,18 +161,37 @@ export const AI_METHOD = Object.freeze({
   text: "The AI checks read what the site's robots.txt, as the crawl read it, tells each AI crawler in Seekwide's vendor data, matched with the crawler's own token as RFC 9309 says; the robots and bingbot meta tags, the X-Robots-Tag header and data-nosnippet of the crawled pages; and whether a page's content is in the HTML the server sends. The site's /llms.txt is requested once, after robots.txt, and reported as information only. The vendor data (each crawler's token, purpose, what the vendor says robots.txt does to it, and the vendor's page) ships with the plugin and is re-read from the vendors' pages at every release and at least monthly; its date is in the AI search readiness section. No request goes to any AI vendor, and the crawler never pretends to be an AI crawler, so what a CDN or firewall does to the real crawlers is not tested. The result is a count, not a score, and the checks do not measure or promise visibility in AI answers.",
 });
 
+/** The attribution Wordfence Intelligence's terms ask for wherever its data is shown. */
+export const WORDFENCE_ATTRIBUTION =
+  'The WordPress vulnerability findings use data from Wordfence Intelligence (https://www.wordfence.com/threat-intel/), provided by Defiant Inc. under the Wordfence Intelligence Terms and Conditions (https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/).';
+
+/**
+ * The method section on the vulnerability data, with each distinct copyright notice and licence of the records the
+ * findings show, whole, as the licences ask.
+ * @param {{notice: string, license: string|null, license_url: string|null}[]} notices
+ * @returns {{label: string, text: string}}
+ */
+export function wordfenceSection(notices) {
+  const listed = notices.map(({ notice, license, license_url: url }) => [notice, license, url === null ? null : `(${url})`].filter(Boolean).join(' '));
+  const text = listed.length === 0 ? '' : ` Copyright notices and licences of the records shown, as the records give them: ${listed.join(' — ')}`;
+  return { label: 'Vulnerability data', text: `${WORDFENCE_ATTRIBUTION} Each record listed links to its page on wordfence.com.${text}` };
+}
+
 /**
  * @param {{pluginVersion: string, rulesVersion: string, vitals?: boolean, repo?: boolean, security?: boolean, media?: boolean,
- *          smo?: boolean, aso?: boolean, ai?: boolean, search?: boolean}} run
+ *          smo?: boolean, aso?: boolean, ai?: boolean, search?: boolean,
+ *          wordfence?: {notice: string, license: string|null, license_url: string|null}[]|null}} run
  *   `vitals`: the run asked for Core Web Vitals, so the method says how they are measured.
  *   `repo`: the findings name source files, so the method says how those were found.
  *   `security`: the run included the security module, so the method says what it can and cannot see.
  *   `media`: the run included the media module, so the method says what it requests and what it cannot see.
  *   `smo`, `aso`, `ai`: the run included the social sharing, app or AI module, so the method says what it requests and cannot see.
  *   `search`: the report shows imported search data, so the method says where it comes from and what it changes.
+ *   `wordfence`: the copyrights of the Wordfence records the findings show, when they show any; the method then
+ *   carries the attribution the feed's terms ask for.
  * @returns {{label: string, text: string}[]}
  */
-export function methodSections({ pluginVersion, rulesVersion, vitals = false, repo = false, security = false, media = false, smo = false, aso = false, ai = false, search = false }) {
+export function methodSections({ pluginVersion, rulesVersion, vitals = false, repo = false, security = false, media = false, smo = false, aso = false, ai = false, search = false, wordfence = null }) {
   const vitalsMethod = {
     label: 'How Core Web Vitals are measured',
     text: 'Only a few pages are measured, because each test takes many seconds: the start page, then one page from each of the largest groups of similar pages. Google loads each of them once on an emulated mid-range phone (PageSpeed Insights); that is the lab data, and it changes from run to run. Field data is what real Chrome users on phones experienced over 28 days (Chrome UX Report); it exists only for sites and pages with enough visits, and collecting it needs a Google API key. The URLs of the measured pages are sent to Google.',
@@ -187,6 +211,7 @@ export function methodSections({ pluginVersion, rulesVersion, vitals = false, re
       text: "The audit ran against the project's own local server. The address of each finding is matched to the file that answers it: by the routing rules of the Next.js App Router, or by its path for plain HTML. The file says where a fix belongs. Everything a finding reports was measured on the page the server sent, never read from the source code.",
     }] : []),
     ...(security ? SECURITY_METHOD : []),
+    ...(wordfence !== null ? [wordfenceSection(wordfence)] : []),
     ...(media ? [MEDIA_METHOD] : []),
     ...(smo ? [SMO_METHOD] : []),
     ...(aso ? [ASO_METHOD] : []),

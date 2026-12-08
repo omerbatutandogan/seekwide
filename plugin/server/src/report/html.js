@@ -350,9 +350,16 @@ function manyPages(g) {
   return html`${sharedBlock(common)}${tw(table)}`;
 }
 
+/** @param {Finding[]} shown The Wordfence records of the shown findings, whole and each with its link. */
+function recordsHtml(shown) {
+  return html`${shown.filter((f) => f.records.length > 0).map((f) => html`<div class="wf"><p class="mf">Wordfence records for ${f.selector ? html`<code>${f.selector}</code>` : 'this finding'}:</p>
+<ul>${f.records.map((record) => html`<li><a href="${record.link}" rel="noopener noreferrer nofollow">${record.title}</a>${[record.cve, record.cvss === null ? null : `CVSS ${record.cvss}`,
+    record.affected ? `affected ${record.affected}` : null, record.patched ? `patched: ${record.patched}` : null].filter((part) => part !== null).map((part) => html` · ${part}`)}</li>`)}</ul></div>`)}`;
+}
+
 /** @param {Report} r @param {Group} g One check: a row that opens into its card. Info rows start closed. */
 function checkRow(r, g) {
-  const evidence = g.shown.length === 1 ? hit(g.shown[0]) : manyPages(g);
+  const evidence = html`${g.shown.length === 1 ? hit(g.shown[0]) : manyPages(g)}${recordsHtml(g.shown)}`;
   return html`<details class="f" id="${checkAnchor(r, g)}"${g.severity === 'info' ? '' : raw(' open')}>
 <summary>${chip(g.severity, sevLabel(g.severity))}<span class="ft">${g.title}</span>${conf(g)}<span class="fn">${pagesText(g)}</span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
 <div class="card">${g.recommendation ? html`<div class="dobox"><p><span class="k">What to do</span>${g.recommendation}</p></div>` : ''}

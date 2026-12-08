@@ -2,6 +2,16 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+The `security` module compares WordPress core, plugins and themes of an audited WordPress site with Wordfence Intelligence's free vulnerability feed, downloaded with your own free key and matched on your machine. Rule set 0.3.0: four checks are added, so the audit has 165 checks, 115 of them scored.
+
+### Added
+
+- **WordPress vulnerabilities (`security` module).** `security.wordpress.core_vulnerable`, `security.wordpress.plugin_vulnerable` and `security.wordpress.theme_vulnerable` report an installed version that Wordfence lists as vulnerable, with up to five records each (title, CVE, CVSS, affected range, patched versions, a link to the record on wordfence.com); each finding's severity is the CVSS rating of its most severe record, at most critical, and a record Wordfence marks informational is left out. `security.wordpress.version_unknown` lists, as information, what showed WordPress but whose version could not be read. The three are scored and count toward a result of their own, "WordPress vulnerabilities" (a count, like the security headers), which never moves the security score. WordPress's version comes from the generator tag or the `ver=` that at least two of its own `/wp-includes/` files agree on (bundled libraries, editor packages and hash-like values left out); plugins and themes are those the pages load from the site's own host, and their versions are read from the plugin's `readme.txt` (`Stable tag:`, which can differ from the installed version) and the theme's `style.css` (`Version:`): at most 30 files of 8 KiB, one request at a time after robots.txt, with the crawler's user agent, only with a key set, stopping at a 429, a 503 or a bot challenge. `audit_run` has a new argument, `check_wordpress_versions` (true).
+- **A new optional setting, `wordfence_api_key`** (secret). The key is free with a wordfence.com account (Account → Integrations). It is sent only to `www.wordfence.com`, in the `Authorization` header, for the one download of the v3 production feed, which is kept in the plugin's data folder for 24 hours; a 429's `Retry-After` is honoured and nothing is retried. Without a key, or when Wordfence refuses, the four checks are skipped with the reason and the rest of the audit is unchanged. `www.wordfence.com` is added to the manifest's network hosts.
+- **Attribution.** A report that shows a WordPress vulnerability finding names Wordfence Intelligence as the source with its terms, lists each record with its link, and reproduces each distinct copyright notice and licence (Defiant's and MITRE's) whole; the saved run and `findings_query` (a new `wordfence` field) carry them too.
+
 ## 0.18.0 (2026-12-08)
 
 Seekwide no longer calls any API that bills you: the OpenAI answer sample of 0.17.0 is removed. No check is added or changed, so the rule set stays 0.2.9 and the audit still has 161 checks, 112 of them scored.

@@ -1,4 +1,4 @@
-/** @import { AiPolicy, AppFiles, AppsProfile, CheckContext, LlmsTxtResult, CheckDef, CheckResult, CheckStat, CrawlResult, Finding, AuditResult, ImageFileResult, InlinkRef, OutboundResult, PageRecord, VitalsData } from '../types.js' */
+/** @import { WordPressData, AiPolicy, AppFiles, AppsProfile, CheckContext, LlmsTxtResult, CheckDef, CheckResult, CheckStat, CrawlResult, Finding, AuditResult, ImageFileResult, InlinkRef, OutboundResult, PageRecord, VitalsData } from '../types.js' */
 
 import { LIMITS, SEVERITIES } from '../config.js';
 import { shortId } from '../util/hash.js';
@@ -42,6 +42,7 @@ const SKIP_REASONS = {
   product_pages: 'Needs what the pages\' Product markup says of names, offers and ratings. This crawl was made before rule set 0.2.8 and did not record it. Crawl the site again.',
   agent_pages: 'Needs the buttons and the WebMCP attributes of the pages\' forms. This crawl was made before rule set 0.2.2 and did not record them. Crawl the site again.',
   entity_pages: 'Needs the name, address and logo of the organisations in the pages\' JSON-LD. This crawl was made before rule set 0.2.2 and did not record them. Crawl the site again.',
+  wordpress_feed: 'Needs Wordfence Intelligence\'s vulnerability feed. It was not loaded.',
   ai_pages: 'Needs the page signals the AI checks read (Bing\'s directives, data-nosnippet, scripts). This crawl was made before rule set 0.2.0 and did not record them. Crawl the site again.',
 };
 
@@ -65,10 +66,12 @@ function unreadSitemapReason(crawl) {
  * @param {{outbound?: Map<string, OutboundResult>|null, vitals?: VitalsData|null, imageFiles?: Map<string, ImageFileResult>|null,
  *          imageFilesReason?: string, socialImages?: Map<string, ImageFileResult>|null, socialImagesReason?: string,
  *          appFiles?: AppFiles|null, appFilesReason?: string, apps?: AppsProfile|null,
- *          llmsTxt?: LlmsTxtResult|null, llmsTxtReason?: string, aiPolicy?: AiPolicy|null}} [extras]
+ *          llmsTxt?: LlmsTxtResult|null, llmsTxtReason?: string, aiPolicy?: AiPolicy|null,
+ *          wordpress?: WordPressData|null, wordpressReason?: string}} [extras]
  *   What was collected besides the crawl: external link results, Core Web Vitals, image files, sharing images and the app
  *   association files; a `…Reason` says why one was not collected, when the collector knows. `apps` is what the site
- *   profile declares about the site's apps, `aiPolicy` the AI policy it states, `llmsTxt` what the site answered at /llms.txt.
+ *   profile declares about the site's apps, `aiPolicy` the AI policy it states, `llmsTxt` what the site answered at /llms.txt,
+ *   `wordpress` the WordPress versions and the vulnerability feed (security module).
  * @returns {CheckContext}
  */
 export function buildContext(crawl, extras = {}) {
@@ -133,6 +136,9 @@ export function buildContext(crawl, extras = {}) {
   const llmsTxt = extras.llmsTxt ?? null;
   if (llmsTxt !== null) capabilities.add('llms_txt');
   else if (extras.llmsTxtReason) skipReasons.llms_txt = extras.llmsTxtReason;
+  const wordpress = extras.wordpress ?? null;
+  if (wordpress !== null) capabilities.add('wordpress_feed');
+  else if (extras.wordpressReason) skipReasons.wordpress_feed = extras.wordpressReason;
   if (vitals !== null) {
     if (vitals.lab.available) capabilities.add('lab_data');
     else if (vitals.lab.reason) skipReasons.lab_data = vitals.lab.reason;
@@ -184,6 +190,7 @@ export function buildContext(crawl, extras = {}) {
     apps: extras.apps ?? {},
     aiPolicy: extras.aiPolicy ?? null,
     llmsTxt,
+    wordpress,
     resolve,
   };
 }
@@ -215,6 +222,18 @@ function compareStrings(a, b) {
   const right = b ?? '';
   if (left < right) return -1;
   return left > right ? 1 : 0;
+}
+
+/**
+ * The lower of a result's severity and its check's; the check's when the result gives none, an unknown one or
+ * `info`, which only a check of weight 0 has.
+ * @param {string|undefined} result
+ * @param {CheckDef['severity']} check
+ * @returns {CheckDef['severity']}
+ */
+function lowerSeverity(result, check) {
+  const at = result === undefined || result === 'info' ? -1 : SEVERITIES.indexOf(result);
+  return at > SEVERITIES.indexOf(check) ? /** @type {CheckDef['severity']} */ (SEVERITIES[at]) : check;
 }
 
 /**
@@ -287,7 +306,8 @@ export function runChecks(checks, ctx, options) {
         module: check.module,
         engine: 'code',
         title: check.title,
-        severity: check.severity,
+        // A result can lower its finding's severity (a WordPress vulnerability's CVSS rating), never raise it.
+        severity: lowerSeverity(failure.severity, check.severity),
         weight: check.weight,
         impact: check.impact,
         effort: check.effort,

@@ -34,6 +34,7 @@ const NEEDS_TEXT = {
   ai_pages: 'the page signals the AI checks read (a crawl made with rule set 0.2.0 or later)',
   form_pages: 'the reading of forms (a crawl made with rule set 0.2.1 or later)',
   lab_audits: 'Lighthouse\'s accessibility and best-practices audits from PageSpeed Insights',
+  wordpress_feed: 'on a WordPress site, Wordfence Intelligence\'s vulnerability feed (needs a free Wordfence API key)',
 };
 
 /**
