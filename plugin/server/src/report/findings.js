@@ -1,6 +1,7 @@
 import { SEVERITIES } from '../config.js';
 import { clip } from '../util/strings.js';
 import { compareText, obj, str, text } from './values.js';
+import { wordfenceRecords } from './wordfence.js';
 
 const EXAMPLE_URLS = 3;
 const EVIDENCE_MAX = 300;
@@ -53,6 +54,8 @@ function evidenceText(value) {
  * @property {EvidencePart[]} evidence
  * @property {string[]} related
  * @property {string|null} target  The link target the finding is about (`evidence.observed.target_url`), when it names one.
+ * @property {import('./wordfence.js').WordfenceRecordView[]} records  The Wordfence records a vulnerability finding lists,
+ *   each with its link, shown whole beside the clipped evidence; empty for other findings.
  * @property {string} recommendation
  * @property {string} docRef
  * @property {{impressions: number, clicks: number}|null} [traffic]  Imported search data of the finding's page, set by
@@ -106,6 +109,7 @@ export function viewFinding(raw) {
     evidence: parts,
     related: (Array.isArray(f.related_urls) ? /** @type {unknown[]} */ (f.related_urls) : []).filter((u) => typeof u === 'string'),
     target: typeof observed.target_url === 'string' && observed.target_url !== '' ? clip(observed.target_url, EVIDENCE_MAX) : null,
+    records: wordfenceRecords(raw),
     recommendation: text(f.recommendation),
     docRef: str(f.doc_ref),
   };

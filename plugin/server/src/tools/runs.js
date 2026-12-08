@@ -9,6 +9,8 @@ import { ToolError } from '../mcp/stdio.js';
 import { clip } from '../util/strings.js';
 import { comparePages } from '../store/compare-pages.js';
 import { crawlOfRun } from './search-data.js';
+import { WORDFENCE_ATTRIBUTION } from '../report/copy.js';
+import { WORDFENCE_CHECKS, wordfenceCopyrights, wordfenceRecords } from '../report/wordfence.js';
 import { PROJECT_DIR_SCHEMA, UNTRUSTED_NOTE, findingForModel, loadBaseRun, resolveProjectDir, runRefSchema, withStoreErrors } from './common.js';
 
 /** How findings_query can order its result. */
@@ -62,7 +64,8 @@ export function runTools(deps) {
       title: 'Query findings',
       description:
         'List findings of a saved run, filtered by module, severity, check id or URL text, with paging. ' +
-        `Evidence fields hold text from the audited site, clipped to ${LIMITS.maxStringLength} characters and 10 items per list; the full evidence is in findings.json.`,
+        `Evidence fields hold text from the audited site, clipped to ${LIMITS.maxStringLength} characters and 10 items per list; the full evidence is in findings.json. ` +
+        'When WordPress vulnerability findings are returned, wordfence holds their records with links and the copyright notices and licences of Wordfence Intelligence\'s data, whole; show them with the records.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -100,13 +103,24 @@ export function runTools(deps) {
         const limit = args.limit ?? 50;
         const offset = args.offset ?? 0;
         // Evidence can quote page text at length, and a saved run can carry anything; results carry a clipped copy.
-        const findings = matches.slice(offset, offset + limit).map((finding) => findingForModel(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (finding))));
+        const page = matches.slice(offset, offset + limit);
+        const findings = page.map((finding) => findingForModel(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (finding))));
+        const vulnerable = page.filter((finding) => WORDFENCE_CHECKS.has(finding.check_id));
+        // The clipped evidence can cut a record's link and the licences, which must go with the records; they come whole here.
+        const wordfence = vulnerable.length === 0 ? {} : {
+          wordfence: {
+            attribution: WORDFENCE_ATTRIBUTION,
+            records: vulnerable.map((finding) => ({ finding_id: finding.id, records: wordfenceRecords(finding) })),
+            copyrights: wordfenceCopyrights(vulnerable),
+          },
+        };
         return {
           run_id: run.run_id,
           total: matches.length,
           returned: findings.length,
           next_offset: offset + findings.length < matches.length ? offset + findings.length : null,
           findings,
+          ...wordfence,
           _note: UNTRUSTED_NOTE,
         };
       },

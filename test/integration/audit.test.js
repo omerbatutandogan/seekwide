@@ -214,7 +214,7 @@ test('scores and coverage are reported for every module', () => {
   for (const module of [seo, links, security]) {
     assert.ok(module.score !== null && module.score >= 0 && module.score <= 100);
   }
-  // Neither Core Web Vitals, external links, image files, sharing images, app files nor /llms.txt were collected in this
+  // Neither Core Web Vitals, external links, image files, sharing images, app files, /llms.txt nor the WordPress data were collected in this
   // test, so exactly the checks that need them are skipped, and coverage shows it. The
   // site runs on this machine, so the header checks, the https checks of the origin and the ai module's refusal
   // check, which need the deployed site, are skipped as well.
@@ -227,6 +227,7 @@ test('scores and coverage are reported for every module', () => {
     'media.image.broken', 'media.image.large_file', 'media.image.legacy_format', 'media.image.robots_blocked',
     'security.headers.csp_missing', 'security.headers.framing_missing', 'security.headers.hsts_missing',
     'security.headers.nosniff_missing', 'security.headers.referrer_leaky',
+    'security.wordpress.core_vulnerable', 'security.wordpress.plugin_vulnerable', 'security.wordpress.theme_vulnerable', 'security.wordpress.version_unknown',
     'seo.cwv.field_cls', 'seo.cwv.field_inp', 'seo.cwv.field_lcp', 'seo.cwv.lab_cls', 'seo.cwv.lab_lcp', 'seo.cwv.lab_tbt',
     'seo.https.not_enforced', 'seo.https.site_not_https',
     'smo.og.image_broken', 'smo.og.image_heavy', 'smo.og.image_preview_shape', 'smo.og.image_too_small',
