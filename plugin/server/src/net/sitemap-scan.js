@@ -159,3 +159,49 @@ export function scanSitemap(xml, { partial = false } = {}) {
   if (stack.length > 0 && !partial) return invalid(`unclosed element <${stack[stack.length - 1].local}>`);
   return { type, locs, error: null };
 }
+
+/**
+ * Scan a plain-text sitemap (one absolute http(s) URL per non-empty line).
+ * Single-pass indexOf scan with no backtracking regex.
+ *
+ * @param {string} text
+ * @param {{partial?: boolean}} [options]
+ * @returns {ScanResult}
+ */
+export function scanTextSitemap(text, { partial = false } = {}) {
+  /** @type {string[]} */
+  const locs = [];
+  let pos = 0;
+  let lineNum = 0;
+
+  while (pos <= text.length) {
+    const nl = text.indexOf('\n', pos);
+    const end = nl === -1 ? text.length : nl;
+    lineNum += 1;
+    if (nl === -1 && partial && pos < text.length) break;
+
+    const line = text.slice(pos, end).trim();
+    if (line !== '') {
+      if (/\s/.test(line)) {
+        return { type: null, locs: [], error: `line ${lineNum} is not a valid URL` };
+      }
+      let parsed;
+      try {
+        parsed = new URL(line);
+      } catch {
+        return { type: null, locs: [], error: `line ${lineNum} is not a valid URL` };
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return { type: null, locs: [], error: `line ${lineNum} is not an http(s) URL` };
+      }
+      if (locs.length < MAX_LOCS) {
+        locs.push(line.length <= MAX_LOC_CHARS ? line : '');
+      }
+    }
+
+    if (nl === -1) break;
+    pos = nl + 1;
+  }
+
+  return { type: 'urlset', locs, error: null };
+}

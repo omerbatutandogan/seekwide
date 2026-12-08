@@ -6,7 +6,7 @@ import { LIMITS } from '../config.js';
 import { isInternalUrl, normalizeUrl } from '../util/url.js';
 import { followRedirects } from './polite.js';
 import { safeFetch } from './safe-fetch.js';
-import { scanSitemap } from './sitemap-scan.js';
+import { scanSitemap, scanTextSitemap } from './sitemap-scan.js';
 
 /** @import { FetchResult, SitemapFile, SitemapSummary } from '../types.js' */
 
@@ -206,11 +206,22 @@ export async function loadSitemaps(sitemapUrls, options = {}) {
       continue;
     }
     const decoded = bodyText(result.body ?? Buffer.alloc(0));
-    const scan = 'error' in decoded ? null : scanSitemap(decoded.text, { partial: result.truncated });
+    let scan = 'error' in decoded ? null : scanSitemap(decoded.text, { partial: result.truncated });
+    let tryText = false;
+    if (!('error' in decoded) && scan !== null && scan.type === null && !isGuess) {
+      try {
+        tryText = new URL(url).pathname.toLowerCase().endsWith('.txt');
+      } catch {
+        tryText = false;
+      }
+      if (tryText) {
+        scan = scanTextSitemap(decoded.text, { partial: result.truncated });
+      }
+    }
     if (scan === null || scan.type === null) {
       if (isGuess) return none();
       file.type = 'invalid';
-      file.error = 'error' in decoded ? decoded.error : `not a valid XML sitemap: ${scan?.error}`;
+      file.error = 'error' in decoded ? decoded.error : `not a valid ${tryText ? 'text' : 'XML'} sitemap: ${scan?.error}`;
       summary.files.push(file);
       continue;
     }

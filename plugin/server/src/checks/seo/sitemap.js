@@ -48,7 +48,7 @@ const fileError = {
   id: 'seo.sitemap.file_error',
   title: 'Sitemap file cannot be read',
   description:
-    'Checks that every sitemap file on the site answers 200 and is a valid XML sitemap or sitemap index. Search engines cannot use a file they cannot fetch or parse.',
+    'Checks that every sitemap file on the site answers 200 and is a valid XML or text sitemap or sitemap index. Search engines cannot use a file they cannot fetch or parse.',
   severity: 'medium',
   weight: 3,
   impact: 2,
@@ -58,7 +58,7 @@ const fileError = {
   requires: [],
   doc_ref: DOCS.SITEMAP_BUILD,
   recommendation:
-    'Make the sitemap URL return 200 with a UTF-8 XML <urlset> or <sitemapindex> document, or remove the reference to it from robots.txt.',
+    'Make the sitemap URL return 200 with a UTF-8 XML <urlset>/<sitemapindex> or plain-text (.txt) sitemap, or remove the reference to it from robots.txt.',
   run(ctx) {
     return ctx.crawl.sitemap.files
       .filter((file) => file.type !== 'external' && file.type !== 'disallowed' && !isRefusedSitemap(file))
@@ -69,13 +69,13 @@ const fileError = {
           url: file.url,
           evidence: {
             observed: { type: file.type, http_status: file.status },
-            expected: 'HTTP 200 with a valid XML sitemap',
+            expected: 'HTTP 200 with a valid XML or text sitemap',
             detail:
               file.type === 'unreachable'
                 ? file.status === 0
                   ? 'The request for the sitemap got no response.'
                   : `The sitemap answered with HTTP ${file.status}.`
-                : `The sitemap content is not a valid XML sitemap${file.error ? `: ${clip(file.error)}` : '.'}`,
+                : `The sitemap content is not a valid sitemap${file.error ? `: ${clip(file.error)}` : '.'}`,
           },
         };
       });
