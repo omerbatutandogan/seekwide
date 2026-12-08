@@ -2,7 +2,7 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.18.0 (2026-12-08)
 
 Seekwide no longer calls any API that bills you: the OpenAI answer sample of 0.17.0 is removed. No check is added or changed, so the rule set stays 0.2.9 and the audit still has 161 checks, 112 of them scored.
 
