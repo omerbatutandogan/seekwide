@@ -65,4 +65,4 @@ Follow a playbook only after the user chose the goal, and offer it, do not impos
 
 **Checks that matter**: `ai.access.search_bot_blocked`, `ai.access.search_bot_partial`, `ai.access.user_fetcher_blocked`, `ai.policy.not_applied`, `ai.snippet.nosnippet`, `ai.snippet.max_snippet_set`, `ai.entity.missing`, `ai.entity.inconsistent`, `ai.content.script_only`, `seo.structured_data.invalid_json`.
 
-**Not measured, suggestions only**: whether AI answers mention or cite the site (audits do not ask AI services; `/seekwide:visibility` samples OpenAI's API answers on request, and its figures describe that sample only), how a CDN or firewall treats the real crawlers, and what `/llms.txt` does for any service (it is read as information only). Never promise inclusion in AI answers.
+**Not measured, suggestions only**: whether AI answers mention or cite the site (Seekwide does not ask AI services), how a CDN or firewall treats the real crawlers, and what `/llms.txt` does for any service (it is read as information only). Never promise inclusion in AI answers.

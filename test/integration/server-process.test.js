@@ -47,8 +47,6 @@ function startProcess(extraEnv = {}, options = {}) {
     SEEKWIDE_REPORT_BRAND: '${user_config.report_brand_name}',
     SEEKWIDE_REPORT_LOGO: '',
     SEEKWIDE_GOOGLE_API_KEY: '${user_config.google_api_key}',
-    SEEKWIDE_OPENAI_API_KEY: '${user_config.openai_api_key}',
-    SEEKWIDE_AI_KEEP_ANSWERS: '${user_config.ai_visibility_keep_answers}',
     ...extraEnv,
   }, options);
 }
@@ -64,7 +62,7 @@ test('the server speaks both protocol styles over stdio and exits when stdin clo
 
   const modernList = await request({ id: 1, method: 'tools/list', params: { _meta: META } });
   assert.equal(modernList.result.resultType, 'complete');
-  assert.equal(modernList.result.tools.length, 18);
+  assert.equal(modernList.result.tools.length, 17);
 
   const runs = toolResult(await request({ id: 2, method: 'tools/call', params: { _meta: META, name: 'runs_list', arguments: {} } }));
   assert.deepEqual(runs, { project_dir: tmp, total: 0, runs: [], _note: UNTRUSTED_NOTE });
@@ -99,15 +97,14 @@ test('the server speaks both protocol styles over stdio and exits when stdin clo
   }
 });
 
-test('with a Google and an OpenAI API key set, nothing the server writes contains them: no tool result, log line or stored file', async () => {
+test('with a Google API key set, nothing the server writes contains it: no tool result, log line or stored file', async () => {
   const KEY = 'fake-ProcessTestKey-0123456789_abcdefghij';
-  const OPENAI_KEY = 'fake-OpenAiProcessKey-0123456789_klmnop';
   const site = await startServer({
     '/robots.txt': { headers: { 'content-type': 'text/plain' }, body: 'User-agent: *\nAllow: /\n' },
     '/': { body: '<!doctype html><html lang="en"><head><title>Home page of the site</title></head><body><h1>Home</h1><p>Some text.</p></body></html>' },
   });
   // The most verbose log level, so anything the server would ever log is written.
-  const { lines, io, request, toolResult, close } = startProcess({ SEEKWIDE_GOOGLE_API_KEY: KEY, SEEKWIDE_OPENAI_API_KEY: OPENAI_KEY, SEEKWIDE_LOG: 'debug' });
+  const { lines, io, request, toolResult, close } = startProcess({ SEEKWIDE_GOOGLE_API_KEY: KEY, SEEKWIDE_LOG: 'debug' });
   try {
     await request({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'key-test', version: '1' } } });
     /** @param {number} id @param {string} name @param {Record<string, unknown>} args */
@@ -126,23 +123,17 @@ test('with a Google and an OpenAI API key set, nothing the server writes contain
     await call(22, 'findings_query', {});
     await call(23, 'page_get', { job_id: started.job_id, url: `${site.origin}/` });
     await call(24, 'runs_list', {});
-    // A dry run of the AI answer sample says a key is set and sends nothing; no real run here, which would ask OpenAI.
-    await call(25, 'profile_set', { profile: { site_url: `${site.origin}/`, brand: { name: 'Acme' }, target_queries: ['best acme widgets'] } });
-    const dry = await call(26, 'ai_visibility_run', {});
-    assert.equal(dry.key, 'set');
 
     await close();
-    for (const secret of [KEY, OPENAI_KEY]) {
-      assert.ok(!lines.join('\n').includes(secret), 'a tool result or protocol message contains a key');
-      assert.ok(!io.stderr.includes(secret), 'a log line contains a key');
-    }
+    assert.ok(!lines.join('\n').includes(KEY), 'a tool result or protocol message contains the key');
+    assert.ok(!io.stderr.includes(KEY), 'a log line contains the key');
     const written = (await readdir(tmp, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile());
     assert.ok(written.some((entry) => entry.name === 'findings.json') && written.some((entry) => entry.name === path.basename(report.files.html)));
     for (const entry of written) {
       const content = await readFile(path.join(entry.parentPath, entry.name), 'utf8');
-      assert.ok(!content.includes(KEY) && !content.includes(OPENAI_KEY), `${entry.name} contains a key`);
+      assert.ok(!content.includes(KEY), `${entry.name} contains the key`);
     }
-    assert.ok(site.requests.every((seen) => !JSON.stringify(seen.headers).includes(KEY) && !JSON.stringify(seen.headers).includes(OPENAI_KEY)), 'the audited site was sent a key');
+    assert.ok(site.requests.every((seen) => !JSON.stringify(seen.headers).includes(KEY)), 'the audited site was sent the key');
   } finally {
     await site.close();
   }

@@ -13,10 +13,10 @@ const tools = createTools(makeDeps().deps);
 const problems = (name, args) => validate(toolNamed(tools, name).inputSchema, args);
 
 describe('createTools', () => {
-  it('defines the eighteen tools in a fixed order with titles and descriptions', () => {
+  it('defines the seventeen tools in a fixed order with titles and descriptions', () => {
     assert.deepEqual(tools.map((tool) => tool.name), [
       'crawl_start', 'crawl_status', 'page_get', 'project_detect', 'audit_run', 'fix_plan', 'findings_query',
-      'runs_list', 'runs_compare', 'search_data_import', 'log_import', 'report_render', 'profile_get', 'profile_set', 'plan_get', 'plan_update', 'check_info', 'ai_visibility_run',
+      'runs_list', 'runs_compare', 'search_data_import', 'log_import', 'report_render', 'profile_get', 'profile_set', 'plan_get', 'plan_update', 'check_info',
     ]);
     for (const tool of tools) {
       assert.ok(tool.title.length > 0 && tool.description.length > 0, tool.name);
