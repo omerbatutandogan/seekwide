@@ -39,6 +39,8 @@ export {};
  * @property {AiPolicy|null} aiPolicy     The AI policy the site profile states (`profile.ai_policy`), when the profile speaks for the
  *   audited site; null otherwise.
  * @property {LlmsTxtResult|null} llmsTxt What the site answered at /llms.txt (ai module), when it was asked.
+ * @property {import('./security.js').WordPressData|null} [wordpress]  The WordPress versions read and Wordfence Intelligence's
+ *   feed (security module), when they were collected.
  * @property {(url: string) => PageRecord|undefined} resolve  Record at the end of a URL's redirect chain, if crawled.
  */
 
@@ -57,6 +59,9 @@ export {};
  * @property {{type: string, snippet?: string}} [fix]
  * @property {'likely'} [confidence]  Lowers this finding's confidence from the check's `confirmed` to `likely`, for a unit
  *   with a known legitimate exception. A result never raises it.
+ * @property {'critical'|'high'|'medium'|'low'} [severity]  Lowers this finding's severity below the check's, for a check whose
+ *   units differ in weight by a published rating (the CVSS rating of a WordPress vulnerability). A result never raises it,
+ *   and it never changes the check's weight or the score.
  */
 
 /**
@@ -76,8 +81,8 @@ export {};
  * @property {string} doc_ref          Official documentation the rule is based on.
  * @property {string} last_verified    Date the rule was last checked against `doc_ref`, YYYY-MM-DD.
  * @property {string} recommendation   What to do about a failure, imperative mood.
- * @property {'security_headers'} [score_group]  The score the check counts toward instead of its module's
- *   (`SCORE_GROUPS`): the security header checks have a score of their own.
+ * @property {'security_headers'|'security_wordpress'} [score_group]  The score the check counts toward instead of its
+ *   module's (`SCORE_GROUPS`): the security header checks and the WordPress vulnerability checks have one of their own.
  * @property {(ctx: CheckContext) => CheckResult[]} run  Pure and deterministic. No I/O.
  */
 

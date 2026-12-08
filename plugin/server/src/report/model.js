@@ -18,6 +18,7 @@ import { viewProgress } from './progress.js';
 import { viewObservations } from './observations.js';
 import { aiAccessNotJudged } from '../util/ai-summary.js';
 import { methodSections, reportTitle } from './copy.js';
+import { WORDFENCE_CHECKS, wordfenceCopyrights } from './wordfence.js';
 import { changeList, groupByCheck, viewFinding, withLimits } from './findings.js';
 import { viewFixes } from './fixes.js';
 import { factualSummary, moduleLabel } from './facts.js';
@@ -30,6 +31,17 @@ const DEFAULT_MAX_URLS = 10;
 const TOP_FIX_GROUPS = 10;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const LOGO = /^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * The distinct copyrights of the Wordfence records a run's findings show, whole, or null when no finding shows a record.
+ * @param {Run} run
+ * @returns {import('./wordfence.js').WordfenceCopyrightView[]|null}
+ */
+export function wordfenceNotices(run) {
+  const findings = Array.isArray(run.findings) ? run.findings : [];
+  if (!findings.some((finding) => WORDFENCE_CHECKS.has(str(obj(finding).check_id)))) return null;
+  return wordfenceCopyrights(findings);
+}
 
 /**
  * @param {string} iso
@@ -322,6 +334,7 @@ export function buildReport(run, options = {}) {
       smo: Array.isArray(run.modules_requested) && run.modules_requested.includes('smo'),
       aso: Array.isArray(run.modules_requested) && run.modules_requested.includes('aso'),
       ai: aiView !== null,
+      wordfence: wordfenceNotices(run),
     }),
     pluginVersion: text(run.plugin_version, 'unknown'),
     rulesVersion: text(run.rules_version, 'unknown'),

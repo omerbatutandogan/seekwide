@@ -12,6 +12,7 @@ import { externalLinkUrls, notRequestedLinks } from './audit-links.js';
 import { runNotes, skippedChecks, startPage, topGroups } from './audit-summary.js';
 import { MEDIA_ARGUMENTS, collectImageFiles, imageFilesNotes } from './audit-media.js';
 import { AI_ARGUMENTS, aiNotes, aiSummary, collectAi } from './audit-ai.js';
+import { WORDPRESS_ARGUMENTS, collectWordpress, wordpressNotes } from './audit-wordpress.js';
 import { aiAccessNotJudged } from '../util/ai-summary.js';
 import { SHARING_ARGUMENTS, appFilesNotes, collectAppFiles, collectSocialImages, notRequestedNotes, notRequestedSummary, socialImagesNotes } from './audit-sharing.js';
 import { VITALS_ARGUMENTS, collectAds, collectVitals, labAuditsNotes, vitalsOutput } from './audit-vitals.js';
@@ -72,7 +73,8 @@ export function auditTools(deps) {
       description:
         'Run the SEO, link, security, media, social sharing (smo), app (aso), AI access and readiness (ai), forms and contact (cro) and search experience (sxo) checks on a finished crawl, save the run under <project>/.seekwide/runs/ and return ' +
         'scores, totals, the top problems and notes on coverage. Accepts crawls that are done or blocked. ' +
-        'The security module only reads the crawled pages and sends no request of its own. ' +
+        'The security module reads the crawled pages; on a WordPress site with a Wordfence API key set it also downloads Wordfence Intelligence\'s vulnerability feed (at most once a day, ' +
+        'naming nothing of the site) and reads the version of up to 30 plugins and themes from their readme.txt and style.css on the site itself, after robots.txt. ' +
         `The media module checks up to ${LIMITS.maxImageChecks} image files the pages show (robots.txt first, then a HEAD request each), which can take a minute. ` +
         `The smo module reads the first ${LIMITS.socialImageReadBytes / 1024} KiB of up to ${LIMITS.maxSocialImageChecks} sharing images (og:image); the aso module reads the site's ` +
         '/.well-known/apple-app-site-association and /.well-known/assetlinks.json, and the apps the site profile declares. ' +
@@ -103,6 +105,7 @@ export function auditTools(deps) {
           ...MEDIA_ARGUMENTS,
           ...SHARING_ARGUMENTS,
           ...AI_ARGUMENTS,
+          ...WORDPRESS_ARGUMENTS,
           project_dir: PROJECT_DIR_SCHEMA,
           source_dir: {
             ...SOURCE_DIR_SCHEMA,
@@ -156,10 +159,14 @@ export function auditTools(deps) {
         const socialDone = imagesDone.catch(() => null).then(() => collectSocialImages(deps, crawl, { requested: smoRequested, check: args.check_social_images ?? true, signal }));
         const appsDone = socialDone.catch(() => null).then(() => collectAppFiles(deps, crawl, projectDir, { requested: asoRequested, check: args.check_app_files ?? true, signal }));
         const aiDone = appsDone.catch(() => null).then(() => collectAi(deps, crawl, projectDir, { requested: aiRequested, check: args.check_llms_txt ?? true, signal }));
+        // The WordPress version files (security module) come after /llms.txt, one requester after another per host.
+        const wordpressDone = aiDone.catch(() => null).then(() => collectWordpress(deps, crawl, {
+          requested: modules.includes('security'), check: args.check_wordpress_versions ?? true, signal,
+        }));
         /** @type {[Map<string, OutboundResult>|null, VitalsData|null, Awaited<ReturnType<typeof collectImageFiles>>,
          *   Awaited<ReturnType<typeof collectSocialImages>>, Awaited<ReturnType<typeof collectAppFiles>>, Awaited<ReturnType<typeof collectAi>>,
-         *   Awaited<ReturnType<typeof collectAds>>]} */
-        const [outbound, vitals, images, social, apps, ai, ads] = await Promise.all([
+         *   Awaited<ReturnType<typeof collectAds>>, Awaited<ReturnType<typeof collectWordpress>>]} */
+        const [outbound, vitals, images, social, apps, ai, ads, wordpress] = await Promise.all([
           links,
           checkVitals ? collectVitals(deps, crawl, args.core_web_vitals_pages ?? LIMITS.vitalsPagesDefault, pendingVitals, signal, croRequested) : null,
           imagesDone,
@@ -167,6 +174,7 @@ export function auditTools(deps) {
           appsDone,
           aiDone,
           collectAds(deps, crawl, { requested: sxoRequested, check: askGoogle, signal }),
+          wordpressDone,
         ]);
         signal?.throwIfAborted();
         const notRequested = notRequestedSummary({
@@ -179,7 +187,7 @@ export function auditTools(deps) {
         const ctx = buildContext(crawl, {
           outbound, vitals, imageFiles: images.files, imageFilesReason: images.reason,
           socialImages: social.files, socialImagesReason: social.reason, appFiles: apps.files, appFilesReason: apps.reason, apps: apps.apps,
-          llmsTxt: ai.llms, llmsTxtReason: ai.reason, aiPolicy: ai.policy,
+          llmsTxt: ai.llms, llmsTxtReason: ai.reason, aiPolicy: ai.policy, wordpress: wordpress.data, wordpressReason: wordpress.reason,
         });
         const date = deps.now();
         const detectedAt = date.toISOString();
@@ -269,6 +277,7 @@ export function auditTools(deps) {
             ...socialImagesNotes(social),
             ...appFilesNotes(apps),
             ...aiNotes(run.ai ?? null, ai),
+            ...wordpressNotes(wordpress),
             ...observationNotes(ctx, modules),
             ...labAuditsNotes(vitals, croRequested),
             ...notRequestedNotes(notRequested),

@@ -43,13 +43,14 @@ Start a new Claude Code session, then audit a site:
 
 ## Settings
 
-All three are optional. Set them in Claude Code: run `/plugin`, pick Seekwide on the Installed tab and choose "Configure options".
+All four are optional. Set them in Claude Code: run `/plugin`, pick Seekwide on the Installed tab and choose "Configure options".
 
 | Setting | Meaning |
 |---|---|
 | Report brand name | Shown as "Prepared by" on reports |
 | Report logo file | Absolute path to a PNG, JPEG, WebP or SVG of 200 KB or less |
 | Google API key | Lets audits measure Core Web Vitals. Kept in your system's secure storage |
+| Wordfence API key | Lets audits compare WordPress, its plugins and its themes with Wordfence Intelligence's vulnerability feed. Free with a wordfence.com account (Account → Integrations). Kept in your system's secure storage |
 
 ## What it sends where
 
@@ -59,6 +60,7 @@ Seekwide has no telemetry and no backend. In short (the [full table](https://git
 - **Sites the audited site links to, and the hosts of its images:** the `robots.txt` of each, then a `HEAD` request (a `GET` when the `HEAD` fails or answers with an error status) for at most 50 links and 50 images, in the audits that include the `links` and `media` modules; and for at most 20 sharing images (`og:image`) one `GET` of at most their first 64 KiB, with the `smo` module.
 - **The audited site's app files:** `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`, one `GET` each after robots.txt, with the `aso` module.
 - **The audited site's `/llms.txt`:** one `GET` after robots.txt, with the `ai` module; only its title line and number of links are kept. What robots.txt tells AI crawlers is read from the file the crawl fetched anyway: no AI vendor is ever contacted, and Seekwide never pretends to be an AI crawler. The crawler data ships with the plugin (`references/ai-bots.md`).
+- **The audited site's WordPress plugin and theme files, and Wordfence:** on a WordPress site with a Wordfence API key set, the `security` module downloads Wordfence Intelligence's vulnerability feed from `www.wordfence.com` at most once a day (the key in a request header; nothing about the site is sent) and reads the first 8 KiB of the `readme.txt` or `style.css` of up to 30 plugins and themes the pages load from the site itself, one `GET` each after robots.txt. The versions are compared on your machine.
 - **Never:** Google Play and social platforms (Facebook, Instagram, X, LinkedIn, Pinterest, TikTok, YouTube, Telegram, Discord and others), not even their robots.txt. Links and images there are listed as not checked.
 - **Google PageSpeed Insights and Chrome UX Report APIs:** the URLs of the pages whose Core Web Vitals are measured (3 with `/seekwide:basic`, 5 with `/seekwide:seo` and `/seekwide:all`, never more than 10), and with a Google API key also the site's origin, unless you pass `--no-cwv` or the site is on your own machine. With the `cro` module (`/seekwide:cro`, `/seekwide:all`) the same PageSpeed Insights request also asks for the accessibility and best-practices categories; with the `sxo` module (`/seekwide:sxo`, `/seekwide:all`) and a key, one more Chrome UX Report request names the site's origin to ask for its experimental ad metrics. No form of the audited site is ever submitted, and no form's action address is requested. The key is sent to these two APIs only, in a request header, never in a URL.
 - **Anthropic:** the tool results that Claude reads during your session: scores, findings, Core Web Vitals values and short page excerpts. When you audit a project in its folder, the file paths it finds and the text of its `dev` script are part of those results, and with `/seekwide:fix` the source files Claude reads and the diffs it shows are part of your session like any file Claude reads. When you import a Search Console or Bing export (a file in the project folder; no request is sent), its totals and the pages' clicks and impressions are part of those results too.

@@ -1,7 +1,7 @@
 {
   "name": "seekwide",
   "displayName": "Seekwide",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Claude Code plugin for site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and fixes verified by a second audit.",
   "author": {
     "name": "omerbatutandogan",
@@ -51,12 +51,20 @@
       "description": "Optional. Used to measure Core Web Vitals with Google's PageSpeed Insights API and Chrome UX Report API; enable both for the key's Google Cloud project. The key is sent only to those two APIs. Without it, real-user data is not collected and Google usually refuses the lab test.",
       "sensitive": true,
       "default": ""
+    },
+    "wordfence_api_key": {
+      "type": "string",
+      "title": "Wordfence API key",
+      "description": "Optional. Used to compare WordPress core, plugin and theme versions with Wordfence Intelligence's vulnerability feed; the key is free with a wordfence.com account (Account, Integrations). The key is sent only to www.wordfence.com, in a request header, to download the feed at most once a day; nothing about the audited site is sent. Without it, the WordPress vulnerability checks are skipped.",
+      "sensitive": true,
+      "default": ""
     }
   },
   "network": {
     "hosts": [
       "pagespeedonline.googleapis.com",
-      "chromeuxreport.googleapis.com"
+      "chromeuxreport.googleapis.com",
+      "www.wordfence.com"
     ]
   }
 }

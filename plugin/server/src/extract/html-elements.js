@@ -13,6 +13,7 @@ import { parseJsonLd } from './jsonld.js';
 import { MAX_VIDEOS, MAX_VIDEO_EMBEDS, visitMedia } from './media.js';
 import { visitAi } from './ai.js';
 import { visitPlatform } from './platform.js';
+import { visitWordpress } from './wordpress.js';
 import { visitSocial } from './social.js';
 
 /** Script types a browser runs as JavaScript. */
@@ -95,6 +96,7 @@ const HEADING_LEVELS = new Map([['h1', 1], ['h2', 2], ['h3', 3], ['h4', 4], ['h5
  * @property {import('./social.js').SocialState} social  Meta tag places, Smart App Banners and rel="me" links so far (social.js).
  * @property {import('./ai.js').AiState} ai  What the ai module reads so far (ai.js).
  * @property {Set<string>} platform  The platform signs found so far (platform.js).
+ * @property {import('./wordpress.js').WordPressState} wordpress  What the markup says about a WordPress install so far (wordpress.js).
  * @property {string} pageUrl        The response URL of the page.
  * @property {{name: string|null, url: string|null}[]} jsonldProducts  The name and url of each JSON-LD product and of
  *   each group whose variants were read, so far, which the microdata reader leaves out (microdata.js).
@@ -160,6 +162,7 @@ export function visitElement(node, frame, state) {
   visitSocial(node, frame, state.social, state.baseUrl);
   visitAi(node, frame, state.ai);
   visitPlatform(node, state.baseUrl, state.platform);
+  visitWordpress(node, state.baseUrl, state.wordpress);
   if (tag === 'html') {
     const lang = attr(node, 'lang')?.trim();
     if (lang) state.out.html_lang = clip(lang, LIMITS.maxStringLength);

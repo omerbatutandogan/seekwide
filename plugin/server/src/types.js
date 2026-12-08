@@ -59,6 +59,14 @@ export {};
 /** @typedef {import('./types/security.js').TermHits} TermHits */
 /** @typedef {import('./types/security.js').SecurityHeaders} SecurityHeaders */
 /** @typedef {import('./types/security.js').PageSecurity} PageSecurity */
+/** @typedef {import('./types/security.js').WordPressPageRecord} WordPressPageRecord */
+/** @typedef {import('./types/security.js').VersionRange} VersionRange */
+/** @typedef {import('./types/security.js').WordfenceSoftware} WordfenceSoftware */
+/** @typedef {import('./types/security.js').WordfenceRecord} WordfenceRecord */
+/** @typedef {import('./types/security.js').WordfenceCopyright} WordfenceCopyright */
+/** @typedef {import('./types/security.js').WordfenceFeed} WordfenceFeed */
+/** @typedef {import('./types/security.js').ComponentVersion} ComponentVersion */
+/** @typedef {import('./types/security.js').WordPressData} WordPressData */
 
 // Image files: types/media.js
 /** @typedef {import('./types/media.js').ImageFileResult} ImageFileResult */

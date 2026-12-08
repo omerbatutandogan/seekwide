@@ -5,6 +5,8 @@
 /** @import { checkImageFiles } from '../net/image-check.js' */
 /** @import { fetchAppFiles } from '../net/app-files.js' */
 /** @import { fetchLlmsTxt } from '../net/llms-txt.js' */
+/** @import { readWordpressVersions } from '../net/wordpress-files.js' */
+/** @import { FeedResult } from '../net/wordfence.js' */
 /** @import { ToolDef } from '../mcp/stdio.js' */
 /** @import { AdMetrics } from '../vitals/crux.js' */
 /** @import { ProjectPaths } from '../store/project.js' */
@@ -69,6 +71,10 @@ import { searchDataTools } from './search-data.js';
  * @property {(urls: string[], options?: Parameters<typeof checkImageFiles>[1]) => Promise<Map<string, ImageFileResult>>} checkImageFiles
  * @property {(siteOrigin: string, options?: Parameters<typeof fetchAppFiles>[1]) => Promise<AppFiles>} fetchAppFiles
  * @property {(siteOrigin: string, options?: Parameters<typeof fetchLlmsTxt>[1]) => Promise<import('../types.js').LlmsTxtResult>} fetchLlmsTxt
+ * @property {(options: {signal?: AbortSignal}) => Promise<FeedResult>} loadWordfenceFeed
+ *   Wordfence Intelligence's vulnerability feed (security module), with the Wordfence API key and the data folder bound in
+ *   where the server is wired, so no tool ever holds the key.
+ * @property {(siteOrigin: string, components: {kind: 'plugin'|'theme', slug: string}[], options?: Parameters<typeof readWordpressVersions>[2]) => ReturnType<typeof readWordpressVersions>} readWordpressVersions
  * @property {(projectDir: string, sourceDir?: string) => Promise<ProjectSources>} loadProjectSources
  *   Repo mode: what kind of web project a folder holds and which file answers a URL. Reads file names and
  *   package.json as data; throws `RepoError` for a folder that is missing or outside the project.

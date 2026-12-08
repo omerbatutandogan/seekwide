@@ -1,7 +1,7 @@
 // HTML document → content fields of a PageRecord. Pure. This file walks the
 // document and collects the visible text; html-elements.js reads each element.
 
-/** @import { AiPageRecord, CanonicalRef, FormsRecord, Heading, HreflangRef, ImageRecord, JsonLdBlock, LinkRecord, MicrodataProduct, PageSecurity, SocialRecord, VideoEmbedRecord, VideoRecord } from '../types.js' */
+/** @import { WordPressPageRecord, AiPageRecord, CanonicalRef, FormsRecord, Heading, HreflangRef, ImageRecord, JsonLdBlock, LinkRecord, MicrodataProduct, PageSecurity, SocialRecord, VideoEmbedRecord, VideoRecord } from '../types.js' */
 /** @import { DomNode } from './dom.js' */
 /** @import { Frame, HtmlState } from './html-elements.js' */
 
@@ -19,6 +19,7 @@ import { streamedBoundaries } from './react-stream.js';
 import { emptyForms, formsLimits, formsRecord, formsState, visitForeignElement, visitForms } from './forms.js';
 import { documentSecurity, emptySecurity } from './security.js';
 import { platformSignsOf } from './platform.js';
+import { wordpressRecord, wordpressState } from './wordpress.js';
 import { emptySocial, socialRecord, socialState } from './social.js';
 import { siteIdentity } from '../util/site-identity.js';
 
@@ -60,6 +61,7 @@ const SPACE = Symbol('space');
  * @property {AiPageRecord} [ai]  The ai module's reading of the page (extract/ai.js).
  * @property {FormsRecord} [forms]  The cro module's reading of the page's forms (extract/forms.js).
  * @property {string[]} [platform_signs]  Signs of the system the site is built with (extract/platform.js); absent when none.
+ * @property {WordPressPageRecord} [wordpress]  What the markup says about a WordPress install (extract/wordpress.js).
  * @property {string[]} [limits_reached]  Set when a cap stopped the reading of the page (`PageRecord.limits_reached`).
  */
 
@@ -102,7 +104,7 @@ export function extractHtml(html, context) {
   const state = {
     out, baseUrl, https: context.responseUrl.startsWith('https:'), siteHost: context.siteHost, includeSubdomains: context.includeSubdomains,
     listChars: 0, upgradeInsecure: context.upgradeInsecure ?? false, nextFlight: false, bodyTitle: false, preloadImages: new Set(), pictures: new WeakMap(),
-    social: socialState(), ai: aiState(), platform: new Set(), pageUrl: context.responseUrl, jsonldProducts: [],
+    social: socialState(), ai: aiState(), platform: new Set(), wordpress: wordpressState(), pageUrl: context.responseUrl, jsonldProducts: [],
   };
   /** @type {string[]} */
   const text = [];
@@ -181,6 +183,7 @@ export function extractHtml(html, context) {
   if (microdata.products.length > 0) out.microdata_products = microdata.products;
   const platformSigns = platformSignsOf(state.platform);
   if (platformSigns.length > 0) out.platform_signs = platformSigns;
+  out.wordpress = wordpressRecord(state.wordpress);
   // A form's http action is upgraded too where the page upgrades insecure requests, as for mixed content.
   if (state.upgradeInsecure) out.forms.upgrade_insecure = true;
   const served = replacedText.length === 0 ? visible : collapseWhitespace(`${text.join('')} ${replacedText.join('')}`);

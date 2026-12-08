@@ -341,6 +341,22 @@ function topFixes(r) {
   return lines;
 }
 
+/**
+ * The Wordfence records of the shown findings, whole and each with its link, as the feed's licence asks.
+ * @param {Report['groups'][number]['shown']} shown
+ * @returns {string[]}
+ */
+function wordfenceRecordLines(shown) {
+  return shown.filter((f) => f.records.length > 0).flatMap((f) => [
+    `Wordfence records for ${f.selector ? mdCode(f.selector) : 'this finding'}:`,
+    '',
+    ...f.records.map((record) => `- [${mdText(record.title)}](${record.link})${[record.cve, record.cvss === null ? null : `CVSS ${record.cvss}`,
+      record.affected ? `affected ${record.affected}` : null, record.patched ? `patched: ${record.patched}` : null]
+      .filter((part) => part !== null).map((part) => ` · ${mdText(part)}`).join('')}`),
+    '',
+  ]);
+}
+
 /** @param {Report} r */
 function allFindings(r) {
   const lines = ['## All findings by check', ''];
@@ -350,6 +366,7 @@ function allFindings(r) {
     lines.push(`${severity(group.severity)} · ${confidenceText(group)} · ${affectedText(group)}`, '');
     const rows = group.shown.map((f) => [f.url === null ? 'Whole site' : mdUrl(f.url, true), evidenceCell(f)]);
     lines.push(...table(['URL', 'Evidence'], rows), '');
+    lines.push(...wordfenceRecordLines(group.shown));
     if (group.more > 0) lines.push(`+${group.more} more ${group.more === 1 ? 'finding' : 'findings'} not shown.`, '');
   }
   return lines;

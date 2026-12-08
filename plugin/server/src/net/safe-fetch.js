@@ -31,11 +31,15 @@ const KEEPS_STATUS = new Set(['too_many_redirects', 'redirect_loop']);
  * @property {number} [maxRedirects]
  * @property {boolean|string} [allowLoopback]  true: any loopback address (tests). An origin such as
  *   "http://localhost:3000": loopback only for URLs with exactly that origin.
+ * @property {string} [bearer]  An API key sent as `Authorization: Bearer <key>` (Wordfence Intelligence). Only with
+ *   `maxRedirects: 0`, so it reaches the URL the caller named and no other, and only over https unless `allowLoopback`
+ *   is true (tests).
+ * @property {AbortSignal} [signal]  Ends the request as a `connection_error` ("cancelled") when it fires.
  */
 
 /**
  * @param {SafeFetchOptions} options
- * @returns {Required<Omit<SafeFetchOptions, 'headers'|'allowLoopback'|'body'>> & {headers: Record<string,string>, allowLoopback: boolean, loopbackOrigin: string|null, body: Buffer|null}}
+ * @returns {Required<Omit<SafeFetchOptions, 'headers'|'allowLoopback'|'body'|'bearer'|'signal'>> & {headers: Record<string,string>, allowLoopback: boolean, loopbackOrigin: string|null, body: Buffer|null, bearer: string|null, signal: AbortSignal|null}}
  */
 function validateOptions(options) {
   if (options === null || typeof options !== 'object') throw new TypeError('safeFetch options must be an object');
@@ -69,7 +73,14 @@ function validateOptions(options) {
   } else if (typeof allowLoopback !== 'boolean') {
     throw new TypeError('safeFetch allowLoopback must be a boolean or an http(s) origin');
   }
-  return { method, headers, userAgent, timeoutMs, maxBytes, maxRedirects, allowLoopback: allowLoopback === true, loopbackOrigin, body };
+  const bearer = options.bearer ?? null;
+  if (bearer !== null) {
+    if (typeof bearer !== 'string' || !/^[\x21-\x7E]{1,256}$/.test(bearer)) throw new TypeError('safeFetch bearer must be printable ASCII without spaces');
+    if (maxRedirects !== 0) throw new TypeError('safeFetch bearer is only sent with maxRedirects: 0');
+  }
+  const signal = options.signal ?? null;
+  if (signal !== null && !(signal instanceof AbortSignal)) throw new TypeError('safeFetch signal must be an AbortSignal');
+  return { method, headers, userAgent, timeoutMs, maxBytes, maxRedirects, allowLoopback: allowLoopback === true, loopbackOrigin, body, bearer, signal };
 }
 
 
@@ -148,11 +159,13 @@ function collectHeaders(rawHeaders) {
  * - loopback is reachable only with `allowLoopback` (with an origin string, only for that origin), other non-public ranges never;
  * - Google Play and social platforms (`offLimitsReason`) are never contacted: such a URL or redirect is `blocked_address`;
  * - user names and passwords in the URL or a redirect are removed before the request, never reported and never sent;
+ * - no `Authorization` header is sent except `bearer`, which needs `maxRedirects: 0` and https (or `allowLoopback: true`);
  * - when `error` is set, `status` is 0 and there are no headers, except for `too_many_redirects` and `redirect_loop`,
  *   which keep the last redirect's status and headers;
  * - the identifying user agent is always sent; TLS verification is never disabled;
  * - a POST is never redirected: a 3xx answer is its final response, so a request body and the headers
  *   that came with it are sent to the URL the caller named and nowhere else;
+ * - when `signal` fires, the request ends as a `connection_error` and no further hop is sent;
  * - network failures are returned in `error`, never thrown. Only invalid options throw `TypeError`.
  *
  * @param {string} url
@@ -168,6 +181,16 @@ export async function safeFetch(url, options = {}) {
   for (const [name, value] of Object.entries(opts.headers)) headers[name.toLowerCase()] = value;
   delete headers.authorization;
   delete headers['proxy-authorization'];
+  if (opts.bearer !== null) {
+    let protocol = '';
+    try {
+      protocol = new URL(url).protocol;
+    } catch {
+      protocol = '';
+    }
+    if (protocol !== 'https:' && !opts.allowLoopback) throw new TypeError('safeFetch bearer is only sent over https');
+    headers.authorization = `Bearer ${opts.bearer}`;
+  }
   headers['user-agent'] = opts.userAgent;
   headers['accept-encoding'] = 'gzip, deflate, br';
   if (opts.body !== null) headers['content-length'] = String(opts.body.length);
@@ -183,6 +206,9 @@ export async function safeFetch(url, options = {}) {
   const timeoutError = new FetchFailure('timeout', `No complete response within ${opts.timeoutMs} ms`);
   const timer = setTimeout(() => controller.abort(timeoutError), opts.timeoutMs);
   const { signal } = controller;
+  const cancel = () => controller.abort(new FetchFailure('connection_error', 'The request was cancelled'));
+  if (opts.signal?.aborted) cancel();
+  else opts.signal?.addEventListener('abort', cancel, { once: true });
 
   try {
     /** @type {URL} */
@@ -274,6 +300,7 @@ export async function safeFetch(url, options = {}) {
     result.bytes = 0;
   } finally {
     clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', cancel);
   }
   result.elapsedMs = Math.round(performance.now() - started);
   return result;
