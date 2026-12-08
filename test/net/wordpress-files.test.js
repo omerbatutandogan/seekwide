@@ -79,7 +79,7 @@ test('a redirect off the site is not followed', async () => {
   const { versions, calls } = await readWith({
     ...ROBOTS, [`${SITE}/wp-content/plugins/a/readme.txt`]: { status: 301, headers: { location: 'https://other.test/readme.txt' } },
   }, [{ kind: 'plugin', slug: 'a' }]);
-  assert.ok(calls.every((call) => call.url.startsWith(SITE)));
+  assert.ok(calls.every((call) => new URL(call.url).origin === SITE), 'every request stays on the site');
   assert.equal(versions.get('plugin:a')?.outcome, 'unverifiable');
 });
 
