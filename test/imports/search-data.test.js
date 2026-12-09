@@ -5,6 +5,7 @@ import { ImportError } from '../../plugin/server/src/imports/errors.js';
 import { importExport } from '../../plugin/server/src/imports/parse.js';
 import { parseCount, parseDate, parsePosition } from '../../plugin/server/src/imports/values.js';
 import { SITE, bingPagesCsv, csv, googleXlsx, googleZipEnglish, googleZipTurkish, googleZipTurkishDownload, bingPageTrafficDownload } from '../helpers/exports.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { makeZip } from '../helpers/zip.js';
 
 const AT = '2026-11-13T10:00:00.000Z';
@@ -190,10 +191,15 @@ describe('importExport', () => {
   it('merges many rows of one address in linear time (CPU time), with the position weighted by impressions (review of 2026-11-13)', async () => {
     const rows = Array.from({ length: 49_999 }, (_, i) => [`${SITE}/p?utm_source=${i}`, 1, i % 2 === 0 ? 10 : 30, '1%', i % 2 === 0 ? 2 : 6]);
     const text = csv(PAGES_HEADER, rows);
-    const start = process.cpuUsage();
+    // The same rows with an address of their own each, which merge nothing, are timed first on the same machine, so the
+    // speed of the machine cancels out. Re-averaging the position at every row took 4 to 6 s here, 20 times as long.
+    const distinct = csv(PAGES_HEADER, rows.map(([, ...rest], i) => [`${SITE}/p${i}`, ...rest]));
+    const control = cpuNow();
+    await read(distinct);
+    const without = cpuNow() - control;
+    const start = cpuNow();
     const data = await read(text);
-    const used = process.cpuUsage(start);
-    assert.ok((used.user + used.system) / 1000 < 1500, 'merging took too long');
+    assertWithin(cpuNow() - start, 6 * without + 300, `merging 49,999 rows of one address (${Math.round(without)} ms for as many addresses)`);
     assert.deepEqual(data.pages, [{ url: `${SITE}/p`, clicks: 49_999, impressions: 25_000 * 10 + 24_999 * 30, position: 5 }]);
     assert.equal(data.counts.merged_pages, 49_998);
   });

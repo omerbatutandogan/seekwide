@@ -2,16 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { extractPage } from '../../plugin/server/src/extract/page.js';
+import { assertWithin, cpuMs, cpuNow } from '../helpers/timing.js';
 import { makeFetch, makeInput } from './fetch-result.js';
-
-/**
- * CPU time this process has used, in milliseconds. The speed limits below use it
- * instead of the wall clock, so a busy machine does not fail them.
- */
-const cpuMs = () => {
-  const usage = process.cpuUsage();
-  return (usage.user + usage.system) / 1000;
-};
 
 /**
  * Extract a record from an HTML string served at `url`.
@@ -329,29 +321,39 @@ test('at most 5000 links and 2000 images are kept', () => {
   assert.equal(small.links.length, 10);
 });
 
-test('nested headings extract in linear time (n = 8000 in well under a second)', () => {
-  const html = `<body>${'<h2><div>x'.repeat(8000)}</body>`;
-  const started = cpuMs();
-  const record = page(html);
-  const elapsed = cpuMs() - started;
+test('nested headings extract in linear time', () => {
+  // With 48,000 nested headings that each read their whole subtree, this took about 4 s of CPU, ten times the time of
+  // the same markup in <section>s, which is timed first on the same machine, so the speed of the machine cancels out.
+  const nested = (/** @type {string} */ tag, /** @type {string} */ text) => `<body>${`<${tag}><div>${text}`.repeat(48_000)}</body>`;
+  const timed = (/** @type {string} */ html) => {
+    const started = cpuNow();
+    const record = page(html);
+    return { record, ms: cpuNow() - started };
+  };
+  timed(nested('section', 'x'));
+  const without = timed(nested('section', 'x')).ms;
+  const { record, ms } = timed(nested('h2', 'x'));
   assert.equal(record.headings.length, 500);
   assert.equal(record.headings[0].text.length, 300);
-  assert.ok(elapsed < 4000, `took ${Math.round(elapsed)} ms`);
-  const empty = `<body>${'<h2><div>'.repeat(8000)}</body>`;
-  const startedEmpty = cpuMs();
-  page(empty);
-  assert.ok(cpuMs() - startedEmpty < 4000);
+  assertWithin(ms, 4 * without + 300, `48,000 nested headings with text (${Math.round(without)} ms as sections)`);
+  timed(nested('section', ''));
+  const withoutEmpty = timed(nested('section', '')).ms;
+  assertWithin(timed(nested('h2', '')).ms, 4 * withoutEmpty + 300, `48,000 nested headings without text (${Math.round(withoutEmpty)} ms as sections)`);
 });
 
 test('a heading reads a bounded part of a large subtree', () => {
-  // 500 nested headings around 60,000 text elements: reading every subtree whole would visit 30 million nodes.
-  const html = `<body>${'<h2><div>'.repeat(500)}${'<span>word </span>'.repeat(60000)}</body>`;
-  const started = cpuMs();
-  const record = page(html);
-  const elapsed = cpuMs() - started;
+  // 500 nested headings around 30,000 text elements: reading every subtree whole would visit 15 million elements and
+  // took about 3.5 s of CPU, twenty times the time of the same markup in <section>s, which is timed first on the same
+  // machine, so the speed of the machine cancels out.
+  const around = (/** @type {string} */ tag) => `<body>${`<${tag}><div>`.repeat(500)}${'<span>word </span>'.repeat(30_000)}</body>`;
+  page(around('section'));
+  const without = cpuMs(() => page(around('section')));
+  const started = cpuNow();
+  const record = page(around('h2'));
+  const elapsed = cpuNow() - started;
   assert.equal(record.headings.length, 500);
   assert.equal(record.headings[499].text.length, 300);
-  assert.ok(elapsed < 4000, `took ${Math.round(elapsed)} ms`);
+  assertWithin(elapsed, 5 * without + 300, `500 nested headings around 30,000 text elements (${Math.round(without)} ms as sections)`);
 });
 
 test('bounded text collection still reads the whole text of an indented card link', () => {

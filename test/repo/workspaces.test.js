@@ -13,6 +13,7 @@ import { listDirs } from '../../plugin/server/src/repo/scan.js';
 import { loadProjectSources } from '../../plugin/server/src/repo/sources.js';
 import { MAX_WORKSPACE_FOLDERS, workspaceFolders } from '../../plugin/server/src/repo/workspaces.js';
 import { MONOREPO_FIXTURE, makeTree } from '../helpers/repo.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 
 const WEB_PKG = JSON.stringify({ name: '@x/web', dependencies: { next: '16.4.6' }, scripts: { dev: 'next dev' } });
 const ROOT_PKG = JSON.stringify({ name: 'x', private: true, workspaces: ['apps/*', 'packages/*'] });
@@ -185,9 +186,9 @@ describe('workspace patterns: limits and forms', () => {
       { 'package.json': '{}', 'pnpm-workspace.yaml': `packages:\n  - ${'/'.repeat(60_000)}x\n` },
     ]) {
       await withTree(files, async (dir) => {
-        const started = performance.now();
+        const started = cpuNow();
         assert.deepEqual(await workspaceFolders(dir, JSON.parse(files['package.json'])), []);
-        assert.ok(performance.now() - started < 1000, `took ${Math.round(performance.now() - started)} ms`);
+        assertWithin(cpuNow() - started, 1000, 'a workspace pattern of slashes');
       });
     }
   });

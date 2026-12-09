@@ -16,6 +16,7 @@ import { logImportProblem } from '../../plugin/server/src/logs/record.js';
 import { LOG_LIMITS, LogSummary } from '../../plugin/server/src/logs/summary.js';
 import { AI_BOTS_VERIFIED } from '../../plugin/server/src/util/ai-bots.js';
 import { logLine } from '../helpers/logs.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 
 const GPTBOT = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)';
 
@@ -49,10 +50,9 @@ describe('parseLogLine', () => {
   });
 
   it('stays linear on a long line built to be slow, and reads only its start', () => {
-    const started = process.cpuUsage();
+    const started = cpuNow();
     for (let i = 0; i < 20; i += 1) parseLogLine(`1 - - [23/Nov/2026:10:00:00 +0000] "${'\\"'.repeat(200_000)}`);
-    const { user } = process.cpuUsage(started);
-    assert.ok(user < 2_000_000, `${user} µs`);
+    assertWithin(cpuNow() - started, 2000, '20 lines of 200,000 escaped quotes');
     assert.ok(MAX_LINE_CHARS >= 8192);
   });
 });

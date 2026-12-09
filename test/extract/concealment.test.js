@@ -2,12 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { MAX_STYLE_CHARS, VISIBLE, concealments, enterElement, lengthPx, parseStyle, tinyFrame } from '../../plugin/server/src/extract/concealment.js';
-
-/** CPU time this process has used, in milliseconds. */
-const cpuMs = () => {
-  const usage = process.cpuUsage();
-  return (usage.user + usage.system) / 1000;
-};
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 
 /**
  * How a chain of elements, outermost first, hides the innermost one; null when it does not.
@@ -132,12 +127,12 @@ test('a frame of 2 pixels or less in either direction is tiny', () => {
 });
 
 test('reading a style takes linear time, however the value is built', () => {
-  const started = cpuMs();
+  const started = cpuNow();
   lengthPx(`${'1'.repeat(40_000)}x`);
   parseStyle('/* '.repeat(80_000));
   parseStyle(`opacity:${'1'.repeat(40_000)}x; height:${'1'.repeat(40_000)}x; left:${'1'.repeat(40_000)}x`);
   enterElement(VISIBLE, { tag: 'div', hidden: null, style: `transform:${'translate('.repeat(20_000)}; font-size:${'9'.repeat(40_000)}x`, line: 1 });
-  const elapsed = cpuMs() - started;
-  assert.ok(elapsed < 2000, `took ${elapsed} ms of CPU time`);
+  const elapsed = cpuNow() - started;
+  assertWithin(elapsed, 2000, 'reading styles built to be slow');
   assert.equal(parseStyle(`${'a:b;'.repeat(MAX_STYLE_CHARS)}display:none`).has('display'), false, 'only the start of a long style is read');
 });

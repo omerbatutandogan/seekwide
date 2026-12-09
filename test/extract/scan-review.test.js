@@ -8,15 +8,10 @@ import { test } from 'node:test';
 import { extractPage } from '../../plugin/server/src/extract/page.js';
 import { MAX_TRACKED_HOSTS } from '../../plugin/server/src/extract/security.js';
 import { registrableDomain } from '../../plugin/server/src/util/public-suffix.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { makeFetch, makeInput } from './fetch-result.js';
 
 /** @import { PageSecurity } from '../../plugin/server/src/types.js' */
-
-/** CPU time this process has used, in milliseconds. */
-const cpuMs = () => {
-  const usage = process.cpuUsage();
-  return (usage.user + usage.system) / 1000;
-};
 
 /** @param {string} html */
 const record = (html) => extractPage(makeInput(makeFetch({ html })));
@@ -80,12 +75,12 @@ test('padding with hosts that are both visible and hidden no longer fills the ro
   assert.deepEqual(/** @type {PageSecurity} */ (page.security).hidden_links.map((link) => link.host), ['spam.test']);
 });
 
-test('a page of hosts with hundreds of labels is scanned in well under a second of CPU time (C1)', () => {
-  const label = (/** @type {number} */ i) => Array.from({ length: 400 }, () => 'a').join('.') + `.h${i}.test`;
-  const html = `<body>${Array.from({ length: 2400 }, (_, i) => `<div hidden><a href="https://${label(i)}/">x</a></div>`).join('')}</body>`;
-  const started = cpuMs();
+test('a page of hosts with more than a thousand labels is scanned in well under a second of CPU time (C1)', () => {
+  const label = (/** @type {number} */ i) => Array.from({ length: 1600 }, () => 'a').join('.') + `.h${i}.test`;
+  const html = `<body>${Array.from({ length: 600 }, (_, i) => `<div hidden><a href="https://${label(i)}/">x</a></div>`).join('')}</body>`;
+  const started = cpuNow();
   record(html);
-  const elapsed = cpuMs() - started;
-  assert.ok(elapsed < 3000, `took ${elapsed} ms of CPU time`);
+  const elapsed = cpuNow() - started;
+  assertWithin(elapsed, 4000, '600 hosts of 1600 labels each');
   assert.equal(registrableDomain(label(1)), null, 'a name longer than 253 characters has no registered domain');
 });
