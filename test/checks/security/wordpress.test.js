@@ -89,6 +89,48 @@ test('an installed version Wordfence lists as vulnerable fails, with the severit
   assert.equal(result.modules.security, undefined, 'the signs of a hack are not mixed in');
 });
 
+test('the evidence shows the patched versions above the installed one, and the detail the lowest that fixes every record', () => {
+  // WordPress backports fixes, so a record lists the fixed release of each branch, oldest first.
+  const backports = ['4.7.40', '4.8.35', '4.9.36', '5.0.32', '5.1.29', '6.9.9'];
+  const feed = feedOf([
+    record({ id: 'a', type: 'core', slug: 'wordpress', ranges: [['7.1.0', true, '7.1.3', true]], patched: [...backports, '7.1.4', '7.2.1'], cvss: { score: 8.1, rating: 'High' } }),
+    record({ id: 'b', type: 'core', slug: 'wordpress', ranges: [['7.1.0', true, '7.1.4', true]], patched: [...backports, '7.1.5'], cvss: { score: 7.5, rating: 'High' } }),
+    record({ id: 'c', type: 'core', slug: 'wordpress', ranges: [['7.1.0', true, '7.1.5', false]], patched: ['7.1.3', '7.1.5', '7.1.5'], cvss: { score: 5, rating: 'Medium' } }),
+  ]);
+  const core = (version, records = feed) => audit([wordpressPage(version)], { feed: records, versions: new Map(), versions_reason: null })
+    .findings.find((finding) => finding.check_id === 'security.wordpress.core_vulnerable');
+  const found = /** @type {any} */ (core('7.1.3'));
+  assert.deepEqual(found.evidence.observed.vulnerabilities.map((/** @type {any} */ v) => v.patched), ['7.1.4, 7.2.1', '7.1.5', '7.1.5'],
+    'the other branches\' fixes and a listed 7.1.3 are left out, duplicates once, lowest first');
+  assert.match(found.evidence.detail, /Update to a patched version: 7\.1\.5 is the lowest one listed for them that Wordfence does not list as vulnerable\./,
+    '7.1.4 is still in record b\'s range');
+
+  // A record that affects only the fix release: 7.1.4 fixes the installed version's record but is itself vulnerable.
+  const regression = feedOf([
+    record({ id: 'e', type: 'core', slug: 'wordpress', ranges: [['*', true, '7.1.3', true]], patched: ['7.1.4'], cvss: { score: 8.1, rating: 'High' } }),
+    record({ id: 'f', type: 'core', slug: 'wordpress', ranges: [['7.1.4', true, '7.1.4', true]], patched: ['7.1.5'], cvss: { score: 9.8, rating: 'Critical' } }),
+  ]);
+  const regressed = /** @type {any} */ (core('7.1.3', regression));
+  assert.equal(regressed.evidence.observed.listed, 1);
+  assert.match(regressed.evidence.detail, /Every patched version above 7\.1\.3 listed for it is itself listed as vulnerable: see its page on Wordfence for what to do\.$/,
+    'never names 7.1.4, which Wordfence lists as vulnerable');
+
+  const stuck = feedOf([
+    record({ id: 'd', type: 'core', slug: 'wordpress', ranges: [['7.0', true, '*', true]], patched: ['6.9.9'], cvss: { score: 5, rating: 'Medium' } }),
+    record({ id: 'g', type: 'core', slug: 'wordpress', ranges: [['*', true, '7.1.3', true]], patched: ['7.1.4'], cvss: { score: 5, rating: 'Medium' } }),
+  ]);
+  const none = /** @type {any} */ (core('7.1.3', stuck));
+  assert.deepEqual(none.evidence.observed.vulnerabilities.map((/** @type {any} */ v) => v.patched).sort(), ['7.1.4', 'no patched version above 7.1.3 listed']);
+  assert.match(none.evidence.detail, /Wordfence lists no patched version above 7\.1\.3 for one of them: see its page on Wordfence for what to do; for the other, update to a patched version\.$/,
+    'no version is named when a record has no fix above the installed one');
+
+  const plugin = feedOf([record({ id: 'h', type: 'plugin', slug: 'contact-form-7', ranges: [['*', true, '*', true]], cvss: { score: 5, rating: 'Medium' } })]);
+  const unpatched = audit([wordpressPage('6.4.3')], { feed: plugin, versions: new Map([read('plugin', 'contact-form-7', '5.8.3')]), versions_reason: null })
+    .findings.find((finding) => finding.check_id === 'security.wordpress.plugin_vulnerable');
+  assert.equal(/** @type {any} */ (unpatched?.evidence.observed).vulnerabilities[0].patched, 'no patched version listed');
+  assert.match(String(unpatched?.evidence.detail), /Wordfence lists no patched version above 5\.8\.3 for it: if no later release fixes it, replace the plugin\.$/);
+});
+
 test('a version outside every range passes, and a range\'s exclusive end is respected', () => {
   const result = audit([wordpressPage('6.4.3')], { feed: FEED, versions: new Map([read('plugin', 'contact-form-7', '5.8.4'), read('theme', 'astra', '4.0')]), versions_reason: null });
   assert.deepEqual(result.findings.filter((finding) => finding.check_id !== 'security.wordpress.version_unknown'), []);
