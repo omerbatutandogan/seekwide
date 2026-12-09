@@ -9,24 +9,40 @@ import { test } from 'node:test';
 import { allChecks } from '../../plugin/server/src/checks/registry.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
-const spec = readFileSync(path.join(ROOT, 'docs', 'CHECKS-SPEC.md'), 'utf8').split('\n');
 const checks = new Map(allChecks().map((check) => [check.id, check]));
+
+// The spec's lines, with the lines of a fenced code block blanked (their numbers stay), so that an example is not read as a table.
+let fenced = false;
+const spec = readFileSync(path.join(ROOT, 'docs', 'CHECKS-SPEC.md'), 'utf8').split('\n').map((text) => {
+  const fence = text.startsWith('```');
+  if (fence) fenced = !fenced;
+  return fence || fenced ? '' : text;
+});
 
 // module.group.name. Other tables of the spec also start rows with code (the alt text table has `alt=""`), so rows are matched by form.
 const ID_FORM = /^[a-z]+\.[a-z0-9_]+\.[a-z0-9_]+$/;
 // The three Wordfence checks say "by CVSS, at most critical / 5": the code declares the most severe rating a finding can have.
 const SEVERITY_WEIGHT = /^(?:by CVSS, at most )?([a-z]+) \/ (\d+)$/;
+// The Article table names its columns in full; every table's header is read under the short names.
+/** @type {Record<string, string>} */
+const COLUMN_NAMES = { Check: 'Id', 'Severity / weight': 'Sev / W', Confidence: 'Conf', Source: 'Doc' };
 
 /** The cells of a table row, without the outer pipes. A pipe inside a cell is written `\|`. */
 const cellsOf = (/** @type {string} */ line) => line.split(/(?<!\\)\|/).slice(1, -1).map((cell) => cell.trim());
 
-/** @type {{ id: string, line: number, header: string[], cells: string[] }[]} */
+/** @type {{ id: string, line: number, table: number, header: string[] | null, cells: string[] }[]} */
 const rows = [];
-let header = /** @type {string[]} */ ([]);
+// A table's header is the line before its `|---|` line. A line that is not part of a table ends the table, so the next one needs a header of its own.
+let header = /** @type {string[] | null} */ (null);
+let table = 0;
 spec.forEach((text, index) => {
-  if (text.startsWith('| Id |')) header = cellsOf(text);
+  if (!text.startsWith('|')) header = null;
+  else if (/^\|(?:\s*:?-+:?\s*\|)+$/.test(text)) {
+    header = cellsOf(spec[index - 1]).map((name) => COLUMN_NAMES[name] ?? name);
+    table += 1;
+  }
   const id = /^\| `([^`]+)` \|/.exec(text)?.[1];
-  if (id !== undefined && ID_FORM.test(id)) rows.push({ id, line: index + 1, header, cells: cellsOf(text) });
+  if (id !== undefined && ID_FORM.test(id)) rows.push({ id, line: index + 1, table, header, cells: cellsOf(text) });
 });
 
 /** The check a row is about. */
@@ -38,9 +54,11 @@ function checkOf(/** @type {(typeof rows)[number]} */ row) {
 
 /** The cell of a row under a column of its table's header. */
 function cell(/** @type {(typeof rows)[number]} */ row, /** @type {string} */ column) {
-  const at = row.header.indexOf(column);
+  const columns = row.header;
+  assert.ok(columns?.[0] === 'Id', `${row.id}: CHECKS-SPEC.md line ${row.line} is in a table whose header (the line before its |---| line) does not start with Id or Check`);
+  const at = columns.indexOf(column);
   assert.ok(at >= 0, `${row.id}: CHECKS-SPEC.md line ${row.line} is in a table without a "${column}" column`);
-  assert.equal(row.cells.length, row.header.length, `${row.id}: CHECKS-SPEC.md line ${row.line} has ${row.cells.length} cells, its table has ${row.header.length} columns`);
+  assert.equal(row.cells.length, columns.length, `${row.id}: CHECKS-SPEC.md line ${row.line} has ${row.cells.length} cells, its table has ${columns.length} columns`);
   return row.cells[at];
 }
 
@@ -76,8 +94,13 @@ test('the key in the Doc column of a CHECKS-SPEC.md row, which "as above" takes 
   assert.ok(referenceStart >= 0 && references.size > 0, 'CHECKS-SPEC.md has a reference list with keys');
   for (const [key, urls] of references) assert.deepEqual([...new Set(urls)], [urls[0]], `${key}: the reference list gives it more than one URL`);
   let previous = '';
+  let previousTable = 0;
   for (const row of rows) {
     const text = cell(row, 'Doc');
+    // "as above" is the row before in the same table.
+    if (row.table !== previousTable) previous = '';
+    previousTable = row.table;
+    assert.ok(text !== 'as above' || previous !== '', `${row.id}: CHECKS-SPEC.md line ${row.line} says "as above" for Doc, and no row of its table comes before it`);
     // A cell can give more than one key ("LLMSTXT, GOOGLE_AI_OPT"); the first is the check's doc_ref and the others are further sources.
     const key = text === 'as above' ? previous : text.split(',')[0].trim();
     previous = key;
