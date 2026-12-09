@@ -92,7 +92,7 @@ function readOptions(run, options) {
   const social = o.social ?? null;
   if (social !== null && (obj(social).source !== 'social_search_terms' || !Array.isArray(obj(social).rows))) throw new TypeError('social must be an import of social search terms.');
   const reach = o.reach ?? [];
-  if (!Array.isArray(reach) || !reach.every((entry) => ['tiktok_overview', 'x_post_analytics'].includes(String(obj(entry).source)))) throw new TypeError('reach must be an array of social reach imports.');
+  if (!Array.isArray(reach) || !reach.every((entry) => ['tiktok_overview', 'x_post_analytics', 'instagram_content'].includes(String(obj(entry).source)))) throw new TypeError('reach must be an array of social reach imports.');
   const logs = o.logs ?? null;
   if (logs !== null && (obj(logs).source !== 'server_logs' || !Array.isArray(obj(logs).bots))) throw new TypeError('logs must be a log import.');
   const comparison = o.comparison ?? null;

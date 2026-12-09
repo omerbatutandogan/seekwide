@@ -18,7 +18,7 @@ import { YOUTUBE_SOURCES, youtubeTables } from '../imports/youtube-data.js';
 import { YOUTUBE_IMPORT_SCHEMA_VERSION } from '../imports/youtube-record.js';
 import { PLATFORM_NAMES, SOCIAL_SOURCES, socialTables } from '../imports/social-data.js';
 import { SOCIAL_IMPORT_SCHEMA_VERSION } from '../imports/social-record.js';
-import { REACH_PLATFORM, REACH_SOURCES, tiktokTables, xTables } from '../imports/reach-data.js';
+import { REACH_PLATFORM, REACH_SOURCES, instagramTables, tiktokTables, xTables } from '../imports/reach-data.js';
 import { REACH_IMPORT_SCHEMA_VERSION } from '../imports/reach-record.js';
 import { ImportError } from '../imports/errors.js';
 import { matchPages, trafficOf } from '../imports/match.js';
@@ -260,9 +260,12 @@ async function importReach(deps, projectDir, source, period, input) {
     };
     if (source === 'tiktok_overview') {
       record = { ...base, source, ...tiktokTables(tables, file.relative, period) };
-    } else {
+    } else if (source === 'x_post_analytics') {
       if (period !== undefined) throw new ImportError('UNSUPPORTED', 'X\'s export states its dates in each post and in its file name. Leave period_start and period_end out.');
       record = { ...base, source, ...xTables(tables, file.relative) };
+    } else {
+      if (period !== undefined) throw new ImportError('UNSUPPORTED', 'Meta\'s Instagram export states its dates in each post and in its file name. Leave period_start and period_end out.');
+      record = { ...base, source, ...instagramTables(tables, file.relative) };
     }
   } catch (error) {
     if (!(error instanceof ImportError)) throw error;
@@ -284,7 +287,12 @@ async function importReach(deps, projectDir, source, period, input) {
     if (record.counts.negative_values > 0) notes.push(`TikTok wrote ${record.counts.negative_values} negative daily count${record.counts.negative_values === 1 ? '' : 's'} (a correction, such as removed comments); they are kept as written.`);
   } else {
     if (record.counts.skipped_rows > 0) notes.push(`${record.counts.skipped_rows} row${record.counts.skipped_rows === 1 ? ' has' : 's have'} no date Seekwide can read and ${record.counts.skipped_rows === 1 ? 'was' : 'were'} left out.`);
-    notes.push('The text of the posts is not stored. URL clicks are clicks on links in the posts, to any address, not only to the site.');
+    if (record.source === 'x_post_analytics') notes.push('The text of the posts is not stored. URL clicks are clicks on links in the posts, to any address, not only to the site.');
+    else {
+      notes.push('The captions, the account\'s name and handle and the ids of the posts are not stored.');
+      notes.push('The figures are each post\'s lifetime totals up to the day of the export. Reach is the sum of each post\'s reach, so an account reached by two posts counts twice.');
+      if (record.by_type.other.posts > 0) notes.push(`${record.by_type.other.posts} post${record.by_type.other.posts === 1 ? ' has' : 's have'} a type Seekwide does not know and ${record.by_type.other.posts === 1 ? 'is' : 'are'} counted as other.`);
+    }
   }
   const chosen = (await withStoreErrors(() => deps.readProfile(projectDir)))?.social_platforms ?? null;
   if (chosen !== null && !chosen.includes(REACH_PLATFORM[source])) notes.push(`The project profile does not list ${PLATFORM_NAMES[REACH_PLATFORM[source]]} among its social platforms.`);
@@ -295,7 +303,7 @@ async function importReach(deps, projectDir, source, period, input) {
     file: { path: record.file.path, format: record.file.format, bytes: record.file.bytes },
     period: record.period,
     totals: record.totals,
-    ...(record.source === 'tiktok_overview' ? { days: record.days.length } : { top_posts: record.top.slice(0, LISTED) }),
+    ...(record.source === 'tiktok_overview' ? { days: record.days.length } : record.source === 'x_post_analytics' ? { top_posts: record.top.slice(0, LISTED) } : { by_type: record.by_type, top_posts: record.top.slice(0, LISTED) }),
     counts: record.counts,
     notes,
     _note: IMPORT_NOTE,
@@ -518,7 +526,8 @@ export function searchDataTools(deps) {
         '(youtube_traffic_sources) or its YouTube search terms (youtube_search_terms); or a table of search terms on social platforms the user filled in from ' +
         'what TikTok, Instagram, Facebook, Pinterest and others show in their analytics (CSV or Excel, header "Platform,Search term,Views,Share (%)"; ' +
         'source social_search_terms); or an analytics export of reach on a social platform, not search: TikTok Studio\'s Overview download ' +
-        '(the zip; tiktok_overview) or X\'s content export (CSV; x_post_analytics). The file must be inside the project folder. It is stored in ' +
+        '(the zip; tiktok_overview), X\'s content export (CSV; x_post_analytics) or the Instagram content export of Meta Business Suite at post level ' +
+        'with lifetime totals (CSV; instagram_content). The file must be inside the project folder. It is stored in ' +
         '.seekwide/imports/ (replacing the previous import from the same source) and used by report_render. The result says how its pages match the latest audit. ' +
         'Nothing is sent anywhere.',
       inputSchema: {

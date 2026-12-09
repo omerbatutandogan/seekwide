@@ -545,7 +545,10 @@ ${notes(v.tiktok.notes)}</div>`;
   const x = v.x === null ? '' : html`<div class="panel pad"><h3>X</h3><p class="meta-p">From the file <code>${v.x.file}</code>, imported on ${v.x.imported}. Period: ${v.x.period}.</p>${figs(v.x.figures)}
 ${tw(html`<table><thead><tr><th scope="col">Date</th><th scope="col" class="n">Impressions</th><th scope="col" class="n">Engagements</th><th scope="col" class="n">URL clicks</th><th scope="col" class="n">Profile visits</th><th scope="col">Post</th></tr></thead><tbody>${v.x.posts.map((p) => html`<tr><td>${p.date}</td><td class="n">${p.impressions}</td><td class="n">${p.engagements}</td><td class="n">${p.url_clicks}</td><td class="n">${p.profile_visits}</td><td>${link(p.url)}</td></tr>`)}</tbody></table>`)}
 ${notes(v.x.notes)}</div>`;
-  return html`<section id="social-reach"><h2>Reach on social platforms (imported)</h2><p class="note">${v.supplied}</p>${tiktok}${x}</section>`;
+  const instagram = v.instagram === null ? '' : html`<div class="panel pad"><h3>Instagram</h3><p class="meta-p">From the file <code>${v.instagram.file}</code>, imported on ${v.instagram.imported}. Period: ${v.instagram.period}.</p>${figs(v.instagram.figures)}
+${tw(html`<table><thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col" class="n">Views</th><th scope="col" class="n">Reach</th><th scope="col" class="n">Likes</th><th scope="col" class="n">Comments</th><th scope="col" class="n">Saves</th><th scope="col">Post</th></tr></thead><tbody>${v.instagram.posts.map((p) => html`<tr><td>${p.date}</td><td>${p.type}</td><td class="n">${p.views}</td><td class="n">${p.reach}</td><td class="n">${p.likes}</td><td class="n">${p.comments}</td><td class="n">${p.saves}</td><td>${link(p.url)}</td></tr>`)}</tbody></table>`)}
+${notes(v.instagram.notes)}</div>`;
+  return html`<section id="social-reach"><h2>Reach on social platforms (imported)</h2><p class="note">${v.supplied}</p>${tiktok}${x}${instagram}</section>`;
 }
 
 /** @param {Report} r */

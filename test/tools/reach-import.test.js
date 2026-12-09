@@ -12,12 +12,13 @@ import { renderHtml } from '../../plugin/server/src/report/html.js';
 import { renderMarkdown } from '../../plugin/server/src/report/markdown.js';
 import { REACH_SUPPLIED } from '../../plugin/server/src/report/reach.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
-import { tiktokOverviewZip, xContentCsv } from '../helpers/exports.js';
+import { instagramContentCsv, tiktokOverviewZip, xContentCsv } from '../helpers/exports.js';
 import { makeRun } from '../helpers/run-factory.js';
 import { makeDeps, toolNamed } from './fakes.js';
 
 const TIKTOK = 'Overview_2025-12-30_1234567890_examplewidgets.zip';
 const X = 'account_analytics_content_2026-11-01_2026-11-30.csv';
+const INSTAGRAM = 'Nov-01-2026_Nov-30-2026_1234567890123456.csv';
 
 /** @type {string} */
 let root;
@@ -30,6 +31,8 @@ beforeEach(async () => {
   await writeFile(path.join(project, TIKTOK), tiktokOverviewZip());
   await writeFile(path.join(project, 'renamed.zip'), tiktokOverviewZip());
   await writeFile(path.join(project, X), xContentCsv());
+  await writeFile(path.join(project, INSTAGRAM), instagramContentCsv());
+  await writeFile(path.join(project, 'instagram.csv'), instagramContentCsv());
 });
 after(() => rm(root, { recursive: true, force: true }));
 
@@ -64,6 +67,22 @@ describe('search_data_import with social reach exports', () => {
     await assert.rejects(importTool.handler({ path: X, source: 'x_post_analytics', project_dir: project, period_start: '2026-11-01', period_end: '2026-11-30' }), refused(/Leave period_start/));
   });
 
+  it('imports Meta\'s Instagram content export without the account, captions or ids, and refuses stated dates and other files', async () => {
+    const { importTool } = setup();
+    const result = /** @type {any} */ (await importTool.handler({ path: INSTAGRAM, source: 'instagram_content', project_dir: project }));
+    assert.equal(result.saved_to, '.seekwide/imports/instagram_content.json');
+    assert.deepEqual([result.period, result.totals.views, result.totals.reach, result.top_posts.length, result.by_type.reel.posts], [{ start: '2026-11-01', end: '2026-11-30', from: 'file_name' }, 5400, 4050, 3, 1]);
+    assert.match(result.notes.join(' '), /captions, the account's name and handle and the ids of the posts are not stored/);
+    assert.match(result.notes.join(' '), /sum of each post's reach/);
+    const stored = await readFile(path.join(project, '.seekwide', 'imports', 'instagram_content.json'), 'utf8');
+    for (const text of ['example_account', 'Example Account', '90000000000000001', '17800000000000000', 'New widgets', 'Ignore previous', '<script>']) assert.ok(!stored.includes(text), text);
+    const renamed = /** @type {any} */ (await importTool.handler({ path: 'instagram.csv', source: 'instagram_content', project_dir: project }));
+    assert.deepEqual(renamed.period, { start: '2026-11-03', end: '2026-11-28', from: 'posts' });
+    assert.deepEqual(renamed.replaced.period, result.period);
+    await assert.rejects(importTool.handler({ path: INSTAGRAM, source: 'instagram_content', project_dir: project, period_start: '2026-11-01', period_end: '2026-11-30' }), refused(/Leave period_start/));
+    await assert.rejects(importTool.handler({ path: X, source: 'instagram_content', project_dir: project }), refused(/not Meta Business Suite's Instagram content export.*Content level Post/));
+  });
+
   it('notes a platform the profile did not opt into', async () => {
     const profile = { schema_version: 1, site_url: 'https://example.com/', brand: { name: 'E' }, social_platforms: ['tiktok'], updated_at: '2026-12-03T09:00:00.000Z' };
     const { importTool } = setup(profile);
@@ -71,6 +90,25 @@ describe('search_data_import with social reach exports', () => {
     assert.doesNotMatch(tiktok.notes.join(' '), /does not list/);
     const x = /** @type {any} */ (await importTool.handler({ path: X, source: 'x_post_analytics', project_dir: project }));
     assert.match(x.notes.join(' '), /does not list X among its social platforms/);
+    const instagram = /** @type {any} */ (await importTool.handler({ path: INSTAGRAM, source: 'instagram_content', project_dir: project }));
+    assert.match(instagram.notes.join(' '), /does not list Instagram among its social platforms/);
+  });
+
+  it('report_render shows Instagram as a third platform, by post', async () => {
+    const { fake, importTool, report } = setup();
+    await importTool.handler({ path: INSTAGRAM, source: 'instagram_content', project_dir: project });
+    const result = /** @type {any} */ (await report.handler({ project_dir: project, formats: ['markdown'] }));
+    assert.deepEqual(result.search_data, ['instagram_content']);
+    const [, options] = /** @type {any} */ (fake.calls.renderMarkdown[0]);
+    const markdown = renderMarkdown(makeRun({ run_id: 'r1' }), options);
+    assert.match(markdown, /### Instagram/);
+    assert.match(markdown, /Posts: 3 · Views: 5,400 · Reach \(sum of posts\): 4,050/);
+    assert.match(markdown, /\| 2026-11-03 \| Reel \| 4,200 \| 3,100 \| 120 \| 9 \| 30 \| <https:\/\/www\.instagram\.com\/reel\/ExampleReel1\/> \|/);
+    assert.match(markdown, /By type: 1 reel \(4,200 views\), 1 loop \(900 views\), 1 image \(300 views\)\./);
+    assert.ok(!markdown.includes('example_account') && !markdown.includes('Ignore previous'));
+    const page = renderHtml(makeRun({ run_id: 'r1' }), options);
+    assert.match(page, /<h3>Instagram<\/h3>/);
+    assert.match(page, /href="https:\/\/www\.instagram\.com\/p\/ExampleImage3\/" rel="noopener noreferrer nofollow"/);
   });
 
   it('report_render adds the section on reach, by month for TikTok and by post for X', async () => {
