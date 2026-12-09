@@ -35,11 +35,14 @@ const KEEPS_STATUS = new Set(['too_many_redirects', 'redirect_loop']);
  *   `maxRedirects: 0`, so it reaches the URL the caller named and no other, and only over https unless `allowLoopback`
  *   is true (tests).
  * @property {AbortSignal} [signal]  Ends the request as a `connection_error` ("cancelled") when it fires.
+ * @property {(chunk: Buffer, status: number) => void} [onChunk]  Streams the final response's decompressed body: each
+ *   chunk is handed on with the response's status and nothing is kept (`body` is empty, `bytes` counts what was handed
+ *   on, `maxBytes` caps it). An error it throws ends the request as a `body_error`.
  */
 
 /**
  * @param {SafeFetchOptions} options
- * @returns {Required<Omit<SafeFetchOptions, 'headers'|'allowLoopback'|'body'|'bearer'|'signal'>> & {headers: Record<string,string>, allowLoopback: boolean, loopbackOrigin: string|null, body: Buffer|null, bearer: string|null, signal: AbortSignal|null}}
+ * @returns {Required<Omit<SafeFetchOptions, 'headers'|'allowLoopback'|'body'|'bearer'|'signal'|'onChunk'>> & {headers: Record<string,string>, allowLoopback: boolean, loopbackOrigin: string|null, body: Buffer|null, bearer: string|null, signal: AbortSignal|null, onChunk: ((chunk: Buffer, status: number) => void)|null}}
  */
 function validateOptions(options) {
   if (options === null || typeof options !== 'object') throw new TypeError('safeFetch options must be an object');
@@ -80,7 +83,9 @@ function validateOptions(options) {
   }
   const signal = options.signal ?? null;
   if (signal !== null && !(signal instanceof AbortSignal)) throw new TypeError('safeFetch signal must be an AbortSignal');
-  return { method, headers, userAgent, timeoutMs, maxBytes, maxRedirects, allowLoopback: allowLoopback === true, loopbackOrigin, body, bearer, signal };
+  const onChunk = options.onChunk ?? null;
+  if (onChunk !== null && typeof onChunk !== 'function') throw new TypeError('safeFetch onChunk must be a function');
+  return { method, headers, userAgent, timeoutMs, maxBytes, maxRedirects, allowLoopback: allowLoopback === true, loopbackOrigin, body, bearer, signal, onChunk };
 }
 
 
@@ -277,10 +282,12 @@ export async function safeFetch(url, options = {}) {
         break;
       }
       try {
-        const { body, truncated } = await readBody(res, opts.maxBytes, signal);
+        const status = result.status;
+        const stream = opts.onChunk;
+        const { body, truncated, bytes } = await readBody(res, opts.maxBytes, signal, stream === null ? null : (chunk) => stream(chunk, status));
         result.body = body;
         result.truncated = truncated;
-        result.bytes = body.length;
+        result.bytes = bytes;
       } catch (error) {
         if (error instanceof FetchFailure) throw error;
         throw new FetchFailure('body_error', /** @type {Error} */ (error)?.message ?? 'Could not read the body');

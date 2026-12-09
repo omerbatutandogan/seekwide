@@ -117,6 +117,7 @@ export {};
  * @typedef {Object} WordfenceFeed
  * @property {string} downloaded_at   ISO 8601.
  * @property {boolean} cached         Read from the copy in the plugin's data folder rather than downloaded for this audit.
+ * @property {number} unread          Records of the feed left out: larger than the limit for one record, or not JSON.
  * @property {Map<string, WordfenceRecord[]>} index  By `<type>:<slug>`.
  */
 

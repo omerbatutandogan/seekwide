@@ -56,12 +56,19 @@ function createDecoder(contentEncoding) {
  * error when the connection breaks or the compressed data is invalid, and with
  * `signal.reason` when the signal aborts. Always releases the socket.
  *
+ * With `onChunk`, each decompressed chunk is handed to it as it arrives and
+ * nothing is kept: the body is empty, `bytes` counts what was passed on, and
+ * `maxBytes` caps that count (the chunk that would pass it is cut and the
+ * reading stops, `truncated`). An error `onChunk` throws ends the reading
+ * like a broken connection.
+ *
  * @param {IncomingMessage} res
  * @param {number} maxBytes
  * @param {AbortSignal} signal
- * @returns {Promise<{body: Buffer, truncated: boolean}>}
+ * @param {((chunk: Buffer) => void)|null} [onChunk]
+ * @returns {Promise<{body: Buffer, truncated: boolean, bytes: number}>}
  */
-export function readBody(res, maxBytes, signal) {
+export function readBody(res, maxBytes, signal, onChunk = null) {
   return new Promise((resolve, reject) => {
     const decoder = createDecoder(res.headers['content-encoding']);
     const source = decoder ?? res;
@@ -83,7 +90,7 @@ export function readBody(res, maxBytes, signal) {
       if (settled) return;
       settled = true;
       cleanup();
-      resolve({ body: Buffer.concat(chunks, total), truncated });
+      resolve({ body: onChunk ? Buffer.alloc(0) : Buffer.concat(chunks, total), truncated, bytes: total });
     };
     /** @param {unknown} error */
     const fail = (error) => {
@@ -100,17 +107,26 @@ export function readBody(res, maxBytes, signal) {
     }
     signal.addEventListener('abort', onAbort);
 
+    /** @param {Buffer} part */
+    const take = (part) => {
+      if (onChunk) onChunk(part);
+      else chunks.push(part);
+    };
     source.on('data', (/** @type {Buffer} */ chunk) => {
       if (settled) return;
-      if (total + chunk.length > maxBytes) {
-        const room = maxBytes - total;
-        if (room > 0) chunks.push(chunk.subarray(0, room));
-        total += Math.max(0, room);
-        finish(true);
-        return;
+      try {
+        if (total + chunk.length > maxBytes) {
+          const room = maxBytes - total;
+          if (room > 0) take(chunk.subarray(0, room));
+          total += Math.max(0, room);
+          finish(true);
+          return;
+        }
+        take(chunk);
+        total += chunk.length;
+      } catch (error) {
+        fail(error);
       }
-      chunks.push(chunk);
-      total += chunk.length;
     });
     source.on('end', () => finish(false));
     source.on('error', fail);
