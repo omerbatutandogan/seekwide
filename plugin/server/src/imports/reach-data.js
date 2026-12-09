@@ -17,6 +17,16 @@
 //   olarak yayınla, Gönderi Bağlantısı, Görüntülenmeler, Beğeni, Etkileşimler,
 //   ..., Profil ziyaretleri, ..., URL Tıklanma Sayısı, ...), one row per post,
 //   the date written "Wed, Nov 25, 2026". A post's text is never kept.
+//
+//   Meta Business Suite, Insights, Content, Export data, Instagram, post level
+//   (instagram_content; read 2026-12-10): <Mon>-<DD>-<YYYY>_<Mon>-<DD>-<YYYY>_
+//   <digits>.csv, UTF-8 with a byte order mark, headers in the interface's
+//   language (Turkish seen: Gönderi Kodu, Hesap No, Hesap kullanıcı adı, Hesap
+//   adı, Açıklama, Süre (sn), Yayınlanma zamanı, Sabit bağlantı, Gönderi türü,
+//   Veri yorumu, Tarih, Görüntülemeler, Erişim, Beğenmeler, Paylaşımlar,
+//   Takipler, Yorumlar, Kaydedilenler), one row per post with its lifetime
+//   totals (Tarih "Toplam"), published "11/03/2026 09:15". The ids, the
+//   account's handle and name and the caption are never kept.
 
 /** @import { Cell } from './xlsx.js' */
 
@@ -24,13 +34,13 @@ import { fold } from './columns.js';
 import { ImportError, malformed } from './errors.js';
 import { parseCount, parseDate } from './values.js';
 
-export const REACH_SOURCES = /** @type {const} */ (['tiktok_overview', 'x_post_analytics']);
+export const REACH_SOURCES = /** @type {const} */ (['tiktok_overview', 'x_post_analytics', 'instagram_content']);
 /** @typedef {typeof REACH_SOURCES[number]} ReachSource */
 
 /** The platform of each source, as the profile's social_platforms names it. */
-export const REACH_PLATFORM = Object.freeze(/** @type {Record<ReachSource, 'tiktok'|'x'>} */ ({ tiktok_overview: 'tiktok', x_post_analytics: 'x' }));
+export const REACH_PLATFORM = Object.freeze(/** @type {Record<ReachSource, 'tiktok'|'x'|'instagram'>} */ ({ tiktok_overview: 'tiktok', x_post_analytics: 'x', instagram_content: 'instagram' }));
 
-/** Posts kept from an X export, most URL clicks first. */
+/** Posts kept from an X export, most URL clicks first, and from an Instagram export, most views first. */
 export const TOP_POSTS = 20;
 /** Days in a TikTok export. TikTok offers at most a year. */
 export const MAX_DAYS = 400;
@@ -43,8 +53,12 @@ const X_DATE = /^[A-Za-z]{3}, ([A-Za-z]{3}) (\d{1,2}), (\d{4})$/;
 const X_FILE = /^account_analytics_content_(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})\b/;
 const X_POST = /^https:\/\/(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d{1,25}$/;
 const SIGNED = /^-\d{1,12}$/;
+const IG_FILE = /^([A-Za-z]{3})-(\d{2})-(\d{4})_([A-Za-z]{3})-(\d{2})-(\d{4})_\d{1,30}\b/;
+const IG_TIME = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) \d{1,2}:\d{2}$/;
+export const IG_POST = /^https:\/\/(?:www\.)?instagram\.com\/(?:p|reel|reels|tv)\/[A-Za-z0-9_-]{1,64}\/?$/;
 
 const TIKTOK_HOW = 'In TikTok Studio on the desktop site open Analytics, the Overview tab, choose the date range, and use the download button; import the zip as it was downloaded.';
+const IG_HOW = 'In Meta Business Suite open Insights, then Content, and use Export data: choose Instagram and the account, a date range, Data view Lifetime and Content level Post, Generate, then Download export; import the CSV as it was downloaded.';
 const X_HOW = 'On x.com open Analytics, the Content tab, choose the date range, and use Export data; import the CSV as it was downloaded.';
 
 const TIKTOK_COLUMNS = /** @type {const} */ ({ date: 'date', video_views: 'video views', profile_views: 'profile views', likes: 'likes', comments: 'comments', shares: 'shares' });
@@ -66,6 +80,36 @@ const X_COLUMNS = /** @type {const} */ ({
  * @property {TiktokDay[]} days  One per day, in order.
  * @property {{video_views: number, profile_views: number, likes: number, comments: number, shares: number}} totals
  * @property {{negative_values: number}} counts
+ */
+
+const IG_COLUMNS = /** @type {const} */ ({
+  published: ['yayinlanma zamani'],
+  url: ['sabit baglanti'],
+  type: ['gonderi turu'],
+  lifetime: ['tarih'],
+  views: ['goruntulemeler'],
+  reach: ['erisim'],
+  likes: ['begenmeler'],
+  shares: ['paylasimlar'],
+  follows: ['takipler'],
+  comments: ['yorumlar'],
+  saves: ['kaydedilenler'],
+});
+/** Gönderi türü as Meta writes it in Turkish, folded, and the key it is kept under; any other value is kept as other. */
+const IG_TYPES = Object.freeze(/** @type {Record<string, InstagramType>} */ ({ 'ig reels': 'reel', 'ig dongu': 'loop', 'ig gorseli': 'image' }));
+export const IG_TYPE_KEYS = /** @type {const} */ (['reel', 'loop', 'image', 'other']);
+export const IG_COUNTS = /** @type {const} */ (['views', 'reach', 'likes', 'comments', 'shares', 'saves', 'follows']);
+
+/**
+ * @typedef {typeof IG_TYPE_KEYS[number]} InstagramType
+ * @typedef {{date: string, url: string|null, type: InstagramType, views: number, reach: number, likes: number, comments: number, shares: number, saves: number, follows: number}} InstagramPost
+ * @typedef {Object} InstagramTables
+ * @property {{start: string, end: string, from: 'file_name'|'posts'}} period
+ * @property {{posts: number, views: number, reach: number, likes: number, comments: number, shares: number, saves: number, follows: number}} totals
+ *   Lifetime totals of the posts in the file; reach is the sum of each post's reach.
+ * @property {Record<InstagramType, {posts: number, views: number, reach: number}>} by_type
+ * @property {InstagramPost[]} top  At most TOP_POSTS, most views first, then most reach, then the date and address.
+ * @property {{skipped_rows: number}} counts
  */
 
 /**
@@ -90,6 +134,18 @@ const safe = (value) => {
   if (!Number.isSafeInteger(value)) throw malformed('the counts add up to more than a number Seekwide can count exactly');
   return value;
 };
+
+/**
+ * A count of a post in X's or Instagram's export: a whole number of 0 or more. Both leave a cell empty where nothing was counted.
+ * @param {Cell|undefined} cell
+ * @param {string} where
+ */
+function count(cell, where) {
+  if (textOf(cell) === '') return 0;
+  const value = parseCount(cell);
+  if (value === undefined) throw malformed(`${where} has a count that is not a whole number`);
+  return value;
+}
 
 /**
  * A daily count of TikTok's: a whole number, which can be negative.
@@ -190,14 +246,6 @@ export function xTables(tables, fileName) {
   let skipped = 0;
   let first = '';
   let last = '';
-  /** @param {Cell|undefined} cell @param {string} where */
-  const count = (cell, where) => {
-    // X leaves a cell empty where nothing was counted.
-    if (textOf(cell) === '') return 0;
-    const value = parseCount(cell);
-    if (value === undefined) throw malformed(`${where} has a count that is not a whole number`);
-    return value;
-  };
   rows.slice(1).forEach((row, index) => {
     if (isBlank(row)) return;
     const where = `row ${index + 2}`;
@@ -238,4 +286,86 @@ export function xTables(tables, fileName) {
     .sort((a, b) => b.url_clicks - a.url_clicks || b.impressions - a.impressions || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (String(a.url) < String(b.url) ? -1 : String(a.url) > String(b.url) ? 1 : 0))
     .slice(0, TOP_POSTS);
   return { period, totals, top, counts: { skipped_rows: skipped } };
+}
+
+/**
+ * A day as Meta writes it in a file name ("Nov-30-2026"), or null.
+ * @param {string} month @param {string} day @param {string} year
+ */
+function igNameDate(month, day, year) {
+  const index = SHORT_MONTHS.indexOf(month.toLowerCase());
+  return index === -1 ? null : parseDate(`${year}-${String(index + 1).padStart(2, '0')}-${day}`);
+}
+
+/**
+ * The posts of Meta Business Suite's Instagram content export, at post level with lifetime totals.
+ * @param {{rows: Cell[][]}[]} tables
+ * @param {string} fileName  The name of the imported file, which states the date range.
+ * @returns {InstagramTables}
+ */
+export function instagramTables(tables, fileName) {
+  const found = tables.filter(({ rows }) => columnOf(rows[0] ?? [], IG_COLUMNS.url) !== -1 && columnOf(rows[0] ?? [], IG_COLUMNS.views) !== -1);
+  if (found.length !== 1) {
+    // Meta's other exports, such as the summary of content formats, are UTF-16 text starting with a line "sep=,".
+    const other = tables.some(({ rows }) => /^sep=/i.test(textOf(rows[0]?.[0])));
+    throw new ImportError('UNSUPPORTED', `The file is not Meta Business Suite's Instagram content export at post level as Seekwide has seen it: a table with the columns Sabit bağlantı and Görüntülemeler (an interface in Turkish; other languages are not read yet).${other ? ' It looks like another Meta Business Suite export, which lists no posts.' : ''} ${IG_HOW}`);
+  }
+  const { rows } = found[0];
+  const header = rows[0];
+  const columns = /** @type {Record<keyof typeof IG_COLUMNS, number>} */ (Object.fromEntries(Object.entries(IG_COLUMNS).map(([key, names]) => [key, columnOf(header, names)])));
+  const missing = Object.entries(columns).filter(([, index]) => index === -1).map(([key]) => key);
+  if (missing.length > 0) throw new ImportError('UNSUPPORTED', `The table lacks columns Seekwide reads (${missing.join(', ')}). ${IG_HOW}`);
+  /** @type {InstagramPost[]} */
+  const posts = [];
+  const totals = { posts: 0, views: 0, reach: 0, likes: 0, comments: 0, shares: 0, saves: 0, follows: 0 };
+  const byType = /** @type {Record<InstagramType, {posts: number, views: number, reach: number}>} */ (Object.fromEntries(IG_TYPE_KEYS.map((key) => [key, { posts: 0, views: 0, reach: 0 }])));
+  let skipped = 0;
+  let first = '';
+  let last = '';
+  rows.slice(1).forEach((row, index) => {
+    if (isBlank(row)) return;
+    const where = `row ${index + 2}`;
+    if (row.length > header.length) throw malformed(`${where} has more values than the header has columns`);
+    if (row[columns.lifetime] === undefined) throw malformed(`${where} has fewer values than the header has columns`);
+    // A row of one day's figures beside the lifetime totals would count a post twice.
+    if (fold(textOf(row[columns.lifetime])) !== 'toplam') {
+      throw new ImportError('UNSUPPORTED', `${where} does not hold the post's lifetime totals (its Tarih is not Toplam). Export again with Data view Lifetime and Content level Post. ${IG_HOW}`);
+    }
+    const time = IG_TIME.exec(textOf(row[columns.published]));
+    const date = time === null ? null : parseDate(`${time[3]}-${time[1].padStart(2, '0')}-${time[2].padStart(2, '0')}`);
+    if (date === null) {
+      skipped += 1;
+      return;
+    }
+    const link = textOf(row[columns.url]);
+    const written = fold(textOf(row[columns.type]));
+    const type = Object.hasOwn(IG_TYPES, written) ? IG_TYPES[written] : 'other';
+    /** @type {InstagramPost} */
+    const post = { date, url: IG_POST.test(link) ? link : null, type, views: 0, reach: 0, likes: 0, comments: 0, shares: 0, saves: 0, follows: 0 };
+    for (const key of IG_COUNTS) {
+      post[key] = count(row[columns[key]], where);
+      totals[key] = safe(totals[key] + post[key]);
+    }
+    totals.posts += 1;
+    byType[type].posts += 1;
+    byType[type].views += post.views;
+    byType[type].reach += post.reach;
+    if (first === '' || date < first) first = date;
+    if (last === '' || date > last) last = date;
+    posts.push(post);
+  });
+  if (posts.length === 0 && skipped > 0) {
+    throw new ImportError('UNSUPPORTED', `No post has a publishing time (Yayınlanma zamanı) in the form Seekwide reads, MM/DD/YYYY HH:MM as Meta wrote it in the export seen (11/03/2026 09:15). ${IG_HOW}`);
+  }
+  if (posts.length === 0) throw new ImportError('EMPTY', `The table has no post. Choose a longer date range, then export again. ${IG_HOW}`);
+  const named = IG_FILE.exec(fileName.split(/[\\/]/).pop() ?? '');
+  const nameStart = named === null ? null : igNameDate(named[1], named[2], named[3]);
+  const nameEnd = named === null ? null : igNameDate(named[4], named[5], named[6]);
+  const period = nameStart !== null && nameEnd !== null && nameStart <= first && last <= nameEnd
+    ? { start: nameStart, end: nameEnd, from: /** @type {const} */ ('file_name') }
+    : { start: first, end: last, from: /** @type {const} */ ('posts') };
+  const top = posts
+    .sort((a, b) => b.views - a.views || b.reach - a.reach || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (String(a.url) < String(b.url) ? -1 : String(a.url) > String(b.url) ? 1 : 0))
+    .slice(0, TOP_POSTS);
+  return { period, totals, by_type: byType, top, counts: { skipped_rows: skipped } };
 }

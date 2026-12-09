@@ -2,6 +2,18 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## 0.21.0 (2026-12-10)
+
+A reach import from Instagram. Rule set 0.3.4, unchanged: no check is added, removed or changed, so the audit still has 165 checks, 115 of them scored, and no finding or score changes.
+
+### Added
+
+- **Reach on Instagram, from Meta Business Suite's content export.** `search_data_import` reads the Instagram export of Insights, Content, Export data, with Data view "Lifetime" and Content level "Post" (CSV; source `instagram_content`), in the form a real download had on 2026-12-10, from an interface in Turkish: one row per post with its lifetime views, reach, likes, comments, shares, saves and follows. The period comes from the file name as downloaded (`Oct-01-2026_Nov-30-2026_….csv`), or from the posts for a renamed file. The posts are summed, in total and by type (reel, loop, image, and other for a type Seekwide does not know), and the 20 with the most views, then reach, are kept with their day, link, type and counts. Reach is summed over posts, so an account reached by two posts counts twice, and the import and report say so. The ids, the account's handle and name, and the captions are read past and never stored. A row of figures by day (`Tarih` other than `Toplam`) refuses the file with a message asking for Data view "Lifetime", and Meta's summary of content formats (`Başlıca içerik formatları.csv`), read before but not imported, is refused as another Meta export. `report_render` shows Instagram as a third platform in the "Reach on social platforms (imported)" section, with the 10 posts with the most views. No request goes to Instagram or Meta, and the import notes when the profile's `social_platforms` does not list `instagram`.
+
+### Not verified before release
+
+- The reader was built from one real download (540 posts over nearly a year, from an interface in Turkish); the tests use a made-up file of the same form. An export from an interface in English was not seen and is refused with a message; no English column names are guessed.
+
 ## 0.20.1 (2026-12-09)
 
 Rule set 0.3.4: the six product checks also read RDFa written the way Google's own examples write it, with the `schema:` prefix and items nested with `rel`. No check is added, so the audit still has 165 checks, 115 of them scored.
