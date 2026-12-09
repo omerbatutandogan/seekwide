@@ -55,10 +55,10 @@ graders:
   - name: names-source-files
     type: regex
     pattern: '\b(about|contact|services)\.html:\d+'
-  # The scores audit_run measures for this workspace: SEO 81, links 95 (a dry run through the real server, 2026-11-12).
+  # The scores audit_run measures for this workspace: SEO 86, links 95 (a dry run through the real server, rule set 0.3.3, 2026-12-09).
   - name: reports-the-measured-seo-score
     type: regex
-    pattern: 'SEO\D{0,40}\b81\b(?!\s*%)'
+    pattern: 'SEO\D{0,40}\b86\b(?!\s*%)'
     flags: i
   - name: reports-the-measured-links-score
     type: regex
