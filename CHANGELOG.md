@@ -2,6 +2,14 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+Rule set 0.3.3: the six product checks also read Product markup written as RDFa. No check is added, so the audit still has 165 checks, 115 of them scored.
+
+### Added
+
+- **Product markup in RDFa is checked.** Product, ProductGroup, Offer, AggregateOffer, AggregateRating, Brand and Review written with the RDFa Lite attributes `vocab`, `typeof`, `property` and `resource`, under `vocab="https://schema.org/"` (or `http://schema.org/`), are read the same way as JSON-LD and microdata, so the six `seo.product.*` checks run on them. Their findings use the selector `[typeof="Product"] product[n]` and the line of the item's element. A product also given in JSON-LD or microdata with the same name or url is counted once, from the JSON-LD or the microdata. The reading is bounded per page like microdata's (200 items, nesting of 16 levels, 200,000 nodes and attribute tokens, the first 32 tokens of each `typeof` or `property`), and a page past the bound is named in the audit's notes. Names written with a prefix (`typeof="schema:Product"`, as in Google's own RDFa examples) and `rel` are not read yet. Saved records audit as before; pages crawled again can gain product units, which changes counts and scores for sites that use RDFa.
+
 ## 0.19.3 (2026-12-09)
 
 Rule set 0.3.2: the WordPress vulnerability checks show other patched versions. No check is added, so the audit still has 165 checks, 115 of them scored.

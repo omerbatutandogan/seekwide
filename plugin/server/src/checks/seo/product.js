@@ -11,6 +11,7 @@ export const PRODUCT_VERIFIED = '2026-12-04';
 const BASE = { ...SEO, last_verified: PRODUCT_VERIFIED, scope: /** @type {const} */ ('page'), requires: ['product_pages'], confidence: /** @type {const} */ ('confirmed') };
 const SELECTOR = 'script[type="application/ld+json"]';
 const MICRODATA_SELECTOR = '[itemtype="https://schema.org/Product"]';
+const RDFA_SELECTOR = '[typeof="Product"]';
 /** ISO 4217 codes are three letters. */
 const CURRENCY = /^[A-Za-z]{3}$/;
 
@@ -20,8 +21,8 @@ const CURRENCY = /^[A-Za-z]{3}$/;
 
 /**
  * Every Product of every html page with its selector (its place among the page's products) and its line: the JSON-LD
- * products with their block's line, then the microdata products with their element's line, counted apart. Records
- * made before microdata was read have none.
+ * products with their block's line, then the microdata products and then the RDFa products with their element's line,
+ * each counted apart. Records made before microdata or RDFa was read have none.
  * @param {CheckContext} ctx
  * @returns {Generator<{url: string, product: ProductSummary, selector: string, line: number|null}>}
  */
@@ -39,6 +40,11 @@ function* eachProduct(ctx) {
     for (const { line, ...product } of page.microdata_products ?? []) {
       position += 1;
       yield { url: page.url, product, selector: `${MICRODATA_SELECTOR} product[${position}]`, line };
+    }
+    let rdfa = 0;
+    for (const { line, ...product } of page.rdfa_products ?? []) {
+      rdfa += 1;
+      yield { url: page.url, product, selector: `${RDFA_SELECTOR} product[${rdfa}]`, line };
     }
   }
 }
@@ -93,7 +99,7 @@ const requiredMissing = {
   ...BASE,
   id: 'seo.product.required_missing',
   title: 'Product markup lacks its name, or an offer, review or rating',
-  description: 'Checks each Product in the JSON-LD or microdata of html pages (and each variant of a ProductGroup) for the properties Google requires for product snippets: `name`, and one of `offers`, `review` and `aggregateRating`. Without them the product is not eligible for a product rich result.',
+  description: 'Checks each Product in the JSON-LD, microdata or RDFa of html pages (and each variant of a ProductGroup) for the properties Google requires for product snippets: `name`, and one of `offers`, `review` and `aggregateRating`. Without them the product is not eligible for a product rich result.',
   severity: 'medium',
   weight: 2,
   impact: 2,
@@ -123,7 +129,7 @@ const priceMissing = {
   ...BASE,
   id: 'seo.product.price_missing',
   title: 'Product offer gives no price',
-  description: 'Checks each offer of a Product in the JSON-LD or microdata of html pages for its price: `price` or `priceSpecification.price` on an Offer, `lowPrice` on an AggregateOffer. Google requires it for product snippets and merchant listings.',
+  description: 'Checks each offer of a Product in the JSON-LD, microdata or RDFa of html pages for its price: `price` or `priceSpecification.price` on an Offer, `lowPrice` on an AggregateOffer. Google requires it for product snippets and merchant listings.',
   severity: 'medium',
   weight: 2,
   impact: 2,
@@ -146,7 +152,7 @@ const priceFormat = {
   ...BASE,
   id: 'seo.product.price_format',
   title: 'Product price is not written as a plain number',
-  description: 'Checks the price of each offer of a Product in the JSON-LD or microdata of html pages. schema.org asks for a full stop as the decimal point, no separators and the currency in `priceCurrency` instead of a symbol in the value, so a price such as "£14", "14,99" or "1,299.00" may be misread or ignored.',
+  description: 'Checks the price of each offer of a Product in the JSON-LD, microdata or RDFa of html pages. schema.org asks for a full stop as the decimal point, no separators and the currency in `priceCurrency` instead of a symbol in the value, so a price such as "£14", "14,99" or "1,299.00" may be misread or ignored.',
   severity: 'low',
   weight: 1,
   impact: 1,
@@ -170,7 +176,7 @@ const currencyMissing = {
   ...BASE,
   id: 'seo.product.currency_missing',
   title: 'Product offer gives no currency code',
-  description: 'Checks each offer of a Product in the JSON-LD or microdata of html pages that gives a price for its currency, a three-letter ISO 4217 code in `priceCurrency` next to the price. Google recommends it for product snippets and requires it for merchant listings and AggregateOffer.',
+  description: 'Checks each offer of a Product in the JSON-LD, microdata or RDFa of html pages that gives a price for its currency, a three-letter ISO 4217 code in `priceCurrency` next to the price. Google recommends it for product snippets and requires it for merchant listings and AggregateOffer.',
   severity: 'low',
   weight: 1,
   impact: 1,
@@ -194,7 +200,7 @@ const ratingIncomplete = {
   ...BASE,
   id: 'seo.product.rating_incomplete',
   title: 'Product rating lacks its value or count',
-  description: 'Checks the aggregateRating of each Product in the JSON-LD or microdata of html pages for the properties Google requires: `ratingValue`, and `ratingCount` or `reviewCount`.',
+  description: 'Checks the aggregateRating of each Product in the JSON-LD, microdata or RDFa of html pages for the properties Google requires: `ratingValue`, and `ratingCount` or `reviewCount`.',
   severity: 'low',
   weight: 1,
   impact: 1,
@@ -222,7 +228,7 @@ const merchantFieldsMissing = {
   ...BASE,
   id: 'seo.product.merchant_fields_missing',
   title: 'Product markup lacks what merchant listings use',
-  description: 'Checks each Product with an Offer in the JSON-LD or microdata of html pages for what Google\'s merchant listing page requires or recommends beyond the product snippet: an image, a price above zero, availability, a description, a brand name and an identifier (sku, mpn, gtin or isbn). Only pages where a shopper can buy the product are eligible for merchant listings, which the markup does not say, so this is information.',
+  description: 'Checks each Product with an Offer in the JSON-LD, microdata or RDFa of html pages for what Google\'s merchant listing page requires or recommends beyond the product snippet: an image, a price above zero, availability, a description, a brand name and an identifier (sku, mpn, gtin or isbn). Only pages where a shopper can buy the product are eligible for merchant listings, which the markup does not say, so this is information.',
   severity: 'info',
   weight: 0,
   impact: 1,

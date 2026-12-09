@@ -32,7 +32,7 @@ test('the work is bounded: an itemref that many items name is walked within one 
   assert.deepEqual([large.visits, large.limited], [MAX_VISITS, true]);
   const html = `<!doctype html><html><body>${body(8000, 8000)}</body></html>`;
   assert.ok(extractHtml(html, { responseUrl: PAGE, siteHost: 'example.test', includeSubdomains: false }).limits_reached?.includes('microdata'));
-  assert.deepEqual(read('<p itemscope itemtype="https://schema.org/WebPage"><span itemprop="name">x</span></p>'), { products: [], visits: 0, limited: false },
+  assert.deepEqual(read('<p itemscope itemtype="https://schema.org/WebPage"><span itemprop="name">x</span></p>'), { products: [], identities: [], visits: 0, limited: false },
     'a page without a Product or ProductGroup item is not read');
 });
 

@@ -227,7 +227,10 @@ test('seo.product.merchant_fields_missing: an isVariantOf variant whose group gi
 const htmlPage = (path, body) => {
   const html = `<!doctype html><html><head><title>Plate</title></head><body>\n${body}\n</body></html>`;
   const out = extractHtml(html, { responseUrl: `${SITE}${path}`, siteHost: 'example.test', includeSubdomains: false });
-  return makePage({ url: `${SITE}${path}`, jsonld: out.jsonld, ...(out.microdata_products ? { microdata_products: out.microdata_products } : {}) });
+  return makePage({
+    url: `${SITE}${path}`, jsonld: out.jsonld, ...(out.microdata_products ? { microdata_products: out.microdata_products } : {}),
+    ...(out.rdfa_products ? { rdfa_products: out.rdfa_products } : {}),
+  });
 };
 
 const MICRODATA = `<div itemscope itemtype="https://schema.org/Product">
@@ -322,4 +325,88 @@ test('page records saved before microdata was read still audit as before', () =>
     assert.deepEqual([stat.status, stat.applicable, stat.failed], ['run', 1, id === 'seo.product.required_missing' ? 0 : 1], id);
   }
   assert.equal(audit('seo.product.price_missing', { pages: [saved] }).findings[0].selector, 'script[type="application/ld+json"] product[1] offer[1]');
+});
+
+// Google's product snippet page gives its examples in JSON-LD, Microdata and RDFa (read on 2026-12-09).
+const RDFA = `<div vocab="https://schema.org/" typeof="Product">
+  <h1 property="name">Dinner plate</h1>
+  <img property="image" src="/plate.jpg" alt="">
+  <p property="description">A stoneware plate.</p>
+  <meta property="sku" content="PL-1">
+  <div property="brand" typeof="Brand"><span property="name">Acme</span></div>
+  <div property="aggregateRating" typeof="AggregateRating">
+    <span property="ratingValue">4.4</span> from <span property="reviewCount">12</span> reviews
+  </div>
+  <div property="offers" typeof="Offer">
+    <span property="price" content="14.00">£14.00</span><meta property="priceCurrency" content="GBP">
+    <link property="availability" href="https://schema.org/InStock">
+  </div>
+</div>`;
+const RDFA_SELECTOR = '[typeof="Product"] product[1]';
+
+test('RDFa: a Product with an Offer, an AggregateRating and a nested Brand is read like JSON-LD and passes every check', () => {
+  const record = htmlPage('/plate', RDFA);
+  assert.deepEqual(record.rdfa_products, [{
+    variant: false, name: true, image: true, description: true, brand: true, identifier: true, review: false,
+    rating: { rating_value: true, count: true },
+    offers: [{ kind: 'Offer', price: '14.00', price_number: true, price_value: 14, currency: 'GBP', availability: true }],
+    line: 2,
+  }]);
+  assert.equal(record.microdata_products, undefined);
+  for (const id of ['seo.product.required_missing', 'seo.product.price_missing', 'seo.product.price_format', 'seo.product.currency_missing', 'seo.product.rating_incomplete', 'seo.product.merchant_fields_missing']) {
+    const { stat } = audit(id, { pages: [record] });
+    assert.deepEqual([stat.applicable, stat.failed], [1, 0], id);
+  }
+});
+
+test('RDFa: each failing case is reported with an RDFa selector and the line of the item\'s element', () => {
+  const price = '<span property="price" content="14.00">£14.00</span>';
+  const cases = /** @type {[string, string, string, Record<string, unknown>][]} */ ([
+    ['seo.product.required_missing', RDFA.replace('<h1 property="name">Dinner plate</h1>', '<h1>Dinner plate</h1>'), RDFA_SELECTOR, { missing: ['name'], variant: false }],
+    ['seo.product.price_missing', RDFA.replace(price, '<span>£14.00</span>'), `${RDFA_SELECTOR} offer[1]`, { kind: 'Offer' }],
+    ['seo.product.price_format', RDFA.replace(price, '<span property="price">£14.00</span>'), `${RDFA_SELECTOR} offer[1]`, { kind: 'Offer', price: '£14.00' }],
+    ['seo.product.currency_missing', RDFA.replace('<meta property="priceCurrency" content="GBP">', ''), `${RDFA_SELECTOR} offer[1]`, { currency: null }],
+    ['seo.product.rating_incomplete', RDFA.replace('<span property="reviewCount">12</span>', '12'), RDFA_SELECTOR, { missing: ['ratingCount or reviewCount'] }],
+    ['seo.product.merchant_fields_missing', RDFA.replace('<meta property="sku" content="PL-1">', ''), RDFA_SELECTOR, { missing: ['sku, mpn, gtin or isbn'], variant: false }],
+  ]);
+  for (const [id, body, selector, observed] of cases) {
+    const { stat, findings } = audit(id, { pages: [htmlPage('/plate', body)] });
+    assert.deepEqual([stat.applicable, stat.failed], [1, 1], id);
+    assert.deepEqual([findings[0].selector, findings[0].line], [selector, 2], id);
+    const evidence = /** @type {Record<string, unknown>} */ (findings[0].evidence.observed);
+    for (const [key, value] of Object.entries(observed)) assert.deepEqual(evidence[key], value, `${id} ${key}`);
+  }
+});
+
+test('RDFa: markup that is not a Product, or not under a schema.org vocab, is no unit', () => {
+  const event = htmlPage('/e', '<div vocab="https://schema.org/" typeof="Event"><span property="name">Sale</span></div>');
+  // Written with the schema: prefix, as on Google's product snippet page; prefixes are not read in this version.
+  const prefixed = htmlPage('/s', '<div typeof="schema:Product"><div property="schema:name" content="Anvil"></div></div>');
+  for (const record of [event, prefixed, htmlPage('/n', '<p>No markup</p>')]) {
+    assert.equal(record.rdfa_products, undefined);
+    assert.equal(audit('seo.product.required_missing', { pages: [record] }).stat.applicable, 0);
+  }
+});
+
+test('RDFa: a product the page also gives in JSON-LD or microdata, by name or url, is counted once', () => {
+  const jsonld = `<script type="application/ld+json">${JSON.stringify(FULL)}</script>`;
+  const both = htmlPage('/plate', `${jsonld}\n${RDFA.replace('Dinner plate', '  dinner   PLATE ')}`);
+  assert.equal(both.rdfa_products, undefined, 'the same name, letter case and spaces aside');
+  assert.equal(audit('seo.product.required_missing', { pages: [both] }).stat.applicable, 1);
+  const withUrl = RDFA.replace('Dinner plate', 'Plate').replace('<meta property="sku"', `<link property="url" href="${SITE}/plate"><meta property="sku"`);
+  const byUrl = htmlPage('/plate', `<script type="application/ld+json">${JSON.stringify({ ...FULL, url: '/plate' })}</script>\n${withUrl}`);
+  assert.equal(byUrl.rdfa_products, undefined, 'the same url');
+  const microdata = htmlPage('/plate', `${MICRODATA}\n${RDFA}`);
+  assert.deepEqual([microdata.microdata_products?.length, microdata.rdfa_products], [1, undefined], 'the microdata one is read');
+  assert.equal(audit('seo.product.required_missing', { pages: [microdata] }).stat.applicable, 1);
+  const other = htmlPage('/plate', `${jsonld}\n${RDFA.replace('Dinner plate', 'Side plate')}`);
+  assert.equal(other.rdfa_products?.length, 1, 'a different product is read');
+});
+
+test('RDFa: the products of a page are counted apart from its JSON-LD and microdata ones', () => {
+  const nameless = RDFA.replace('<h1 property="name">Dinner plate</h1>', '');
+  const record = htmlPage('/plate', `<script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: 'Cup' })}</script>\n${nameless}\n${nameless}`);
+  const { findings } = audit('seo.product.required_missing', { pages: [record] });
+  assert.deepEqual(findings.map((finding) => finding.selector).sort(),
+    ['[typeof="Product"] product[1]', '[typeof="Product"] product[2]', 'script[type="application/ld+json"] product[1]']);
 });
