@@ -24,9 +24,10 @@ const DATA = new URL('../../data/public-suffixes.txt', import.meta.url);
  * - ghost.io: "The ghost.io subdomain (e.g. yoursite.ghost.io)"
  *   (https://ghost.org/help/change-ghost-io-subdomain/);
  * - tilda.ws: "Any website made on Tilda has a service address that looks like
- *   this: http://project12345255.tilda.ws." (https://help.tilda.cc/search-engine);
- * - hashnode.dev: "each publication receives a free subdomain (e.g.,
- *   yourname.hashnode.dev) by default." (https://hashnode.com/terms, section 3).
+ *   this: http://project12345255.tilda.ws"
+ *   (https://help.tilda.cc/search-engine);
+ * - hashnode.dev: "By default, each publication is assigned a free subdomain
+ *   under hashnode.dev" (https://hashnode.com/terms).
  * Others of the kind (tumblr.com, substack.com, weebly.com, squarespace.com,
  * medium.com) are not on the list either, but their pages refused a script
  * or did not say it, so they are not added. Blogger's country domains

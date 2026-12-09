@@ -8,7 +8,7 @@ Rule set 0.3.3: the hand list of hosting services that give each customer a host
 
 ### Changed
 
-- **Two customers of tilda.ws, and two of hashnode.dev, are now two sites, not one organisation.** Neither is on the Public Suffix List copy (VERSION 2026-11-13_14-44-35_UTC), so on `acme.tilda.ws` a hidden link to `spam.tilda.ws`, and on `acme.hashnode.dev` one to `spam.hashnode.dev`, was never reported. Each is added to `TENANT_DOMAINS` only with the service's own page, quoted in the comment above the list with its address and the date it was read (2026-12-09): Tilda's help centre says any website made on Tilda has a service address of the form `project12345255.tilda.ws`, and Hashnode's terms of use say each publication receives a free subdomain such as `yourname.hashnode.dev`.
+- **Two customers of tilda.ws, and two of hashnode.dev, are now two sites, not one organisation.** Neither is on the Public Suffix List copy (VERSION 2026-11-13_14-44-35_UTC), so on `acme.tilda.ws` a hidden link to `spam.tilda.ws`, and on `acme.hashnode.dev` one to `spam.hashnode.dev`, was never reported. Each is added to `TENANT_DOMAINS` only with the service's own page, quoted in the comment above the list with its address and the date it was read (2026-12-09): Tilda's help centre says any website made on Tilda has a service address of the form `project12345255.tilda.ws`, and Hashnode's terms of use say each publication is assigned a free subdomain under `hashnode.dev`.
 
 ## 0.19.3 (2026-12-09)
 
