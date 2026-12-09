@@ -51,7 +51,7 @@ test('the versions are read on the site only, at most 30, after the feed; not wh
   const collected = await collectWordpress(/** @type {any} */ (fake.deps), wordpressCrawl(), { requested: true, check: true });
   const [[origin, components, options]] = /** @type {any[][]} */ (fake.calls.readWordpressVersions);
   assert.equal(origin, SITE);
-  assert.deepEqual(components, [{ kind: 'plugin', slug: 'contact-form-7' }], 'the plugin on a CDN is not the site');
+  assert.deepEqual(components, [{ kind: 'plugin', slug: 'contact-form-7', base: '' }], 'the plugin on a CDN is not the site');
   assert.equal(options.max, 30);
   assert.equal(options.sameSite(`${SITE}/x`), true);
   assert.equal(options.sameSite('https://www.example.test/x'), true);

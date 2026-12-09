@@ -63,12 +63,14 @@ export {};
  * What a page's markup says about a WordPress install (`extract/wordpress.js`). Absent in records made before rule set 0.3.0.
  * @typedef {Object} WordPressPageRecord
  * @property {string|null} generator  The version `<meta name="generator" content="WordPress x.y.z">` names; null without one.
- * @property {{origin: string, path?: string, version: string|null}[]} core_files  Origins, paths and `ver=` values of the
+ * @property {{origin: string, base?: string, path?: string, version: string|null}[]} core_files  Origins, install folders
+ *   (`base`: "" at the root, "/tr" for WordPress in /tr/; absent before rule set 0.3.1, read as ""), paths and `ver=` values of the
  *   files the page loads from /wp-includes/, at most 20; `version` is null when `ver=` is not a WordPress release or the
  *   file is a bundled library or an editor package, whose `ver=` is not WordPress's version. `path` is absent in a crawl
  *   made before it was recorded.
- * @property {{kind: 'plugin'|'theme', slug: string, origin: string}[]} components  Plugins and themes the page loads files
- *   from (/wp-content/plugins/<slug>/, /wp-content/themes/<slug>/), each slug once per origin, at most 100.
+ * @property {{kind: 'plugin'|'theme', slug: string, origin: string, base?: string}[]} components  Plugins and themes the
+ *   page loads files from (<base>/wp-content/plugins/<slug>/, <base>/wp-content/themes/<slug>/), each slug once per origin
+ *   and install folder, at most 100; `base` as in `core_files`.
  */
 
 /**

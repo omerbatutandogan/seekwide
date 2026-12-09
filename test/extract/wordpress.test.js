@@ -22,13 +22,13 @@ test('the markup gives the generator version, the ver= of core files without jQu
   assert.deepEqual(read(PAGE), {
     generator: '6.4.2',
     core_files: [
-      { origin: SITE, path: '/wp-includes/css/dist/block-library/style.min.css', version: '6.4.2' },
-      { origin: SITE, path: '/wp-includes/js/jquery/jquery.min.js', version: null },
+      { origin: SITE, base: '', path: '/wp-includes/css/dist/block-library/style.min.css', version: '6.4.2' },
+      { origin: SITE, base: '', path: '/wp-includes/js/jquery/jquery.min.js', version: null },
     ],
     components: [
-      { kind: 'plugin', slug: 'contact-form-7', origin: SITE },
-      { kind: 'theme', slug: 'twenty-twenty', origin: 'https://www.example.test' },
-      { kind: 'plugin', slug: 'elementor', origin: 'https://cdn.other.test' },
+      { kind: 'plugin', slug: 'contact-form-7', origin: SITE, base: '' },
+      { kind: 'theme', slug: 'twenty-twenty', origin: 'https://www.example.test', base: '' },
+      { kind: 'plugin', slug: 'elementor', origin: 'https://cdn.other.test', base: '' },
     ],
   });
   assert.deepEqual(read('<title>Plain</title>'), { generator: null, core_files: [], components: [] });
@@ -108,4 +108,60 @@ test('a crawl made before the reading is not WordPress unless its platform signs
   assert.equal(old([]).recorded, true);
   assert.equal(old([]).wordpress, false);
   assert.equal(old(['wordpress.paths']).recorded, false);
+});
+
+const TR = 'https://w3.example.test';
+/** @param {string} html */
+const readTr = (html) => extractHtml(html, { responseUrl: `${TR}/tr/`, siteHost: 'w3.example.test', includeSubdomains: false }).wordpress;
+
+test('WordPress installed in a subfolder: plugins and a theme under /tr/wp-content/ are found, with their folder', () => {
+  const reading = readTr(`<html><head>
+<link rel="stylesheet" href="/tr/wp-content/plugins/tablepress/css/build/default.css?ver=2.4">
+<script src="https://w3.example.test/tr/wp-content/plugins/incluaccess/js/app.js"></script>
+<link rel="stylesheet" href="wp-content/themes/capital/style.css?ver=1.2">
+<link rel="stylesheet" href="/tr/wp-includes/css/dashicons.min.css?ver=6.5.2">
+<script src="/tr/wp-includes/js/wp-emoji-release.min.js?ver=6.5.2"></script>
+<script src="/tr/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script>
+</head></html>`);
+  assert.deepEqual(reading.components, [
+    { kind: 'plugin', slug: 'tablepress', origin: TR, base: '/tr' },
+    { kind: 'plugin', slug: 'incluaccess', origin: TR, base: '/tr' },
+    { kind: 'theme', slug: 'capital', origin: TR, base: '/tr' },
+  ]);
+  assert.deepEqual(reading.core_files.map((file) => [file.base, file.version]), [['/tr', '6.5.2'], ['/tr', '6.5.2'], ['/tr', null]], 'jQuery under the folder is still left out');
+  const found = detectWordpress(makeCrawl({ site_origin: TR, site_host: 'w3.example.test', pages: [makePage({ url: `${TR}/tr/`, wordpress: reading })] }));
+  assert.deepEqual(found.components.map((c) => [c.kind, c.slug, c.base]), [['theme', 'capital', '/tr'], ['plugin', 'incluaccess', '/tr'], ['plugin', 'tablepress', '/tr']]);
+  assert.deepEqual(found.core, { version: '6.5.2', source: 'core_files', page: `${TR}/tr/` }, 'two core files under /tr agree');
+  assert.equal(versionFileUrl(TR, { kind: 'plugin', slug: 'tablepress', base: '/tr' }), `${TR}/tr/wp-content/plugins/tablepress/readme.txt`);
+  assert.equal(versionFileUrl(TR, { kind: 'theme', slug: 'capital', base: '/tr' }), `${TR}/tr/wp-content/themes/capital/style.css`);
+  assert.equal(versionFileUrl(TR, { kind: 'theme', slug: 'capital', base: '/../x' }), `${TR}/wp-content/themes/capital/style.css`, 'a base no reading could hold is not used');
+});
+
+test('a folder an install cannot have is ignored: .., %2e, more than five segments, an empty segment', () => {
+  for (const path of ['/a/%2e%2e/wp-content/plugins/x/a.js', '/%2e/wp-content/plugins/x/a.js', '/a/b/c/d/e/f/wp-content/plugins/x/a.js', '/a//wp-content/plugins/x/a.js', '/t%20r/wp-content/plugins/x/a.js']) {
+    assert.deepEqual(readTr(`<script src="${path}"></script>`).components, [], path);
+  }
+  assert.deepEqual(readTr('<script src="/tr/../wp-content/plugins/x/a.js"></script>').components, [{ kind: 'plugin', slug: 'x', origin: TR, base: '' }], 'a resolved .. is the root');
+  assert.deepEqual(readTr('<script src="/a/b/c/d/e/wp-content/plugins/x/a.js"></script>').components, [{ kind: 'plugin', slug: 'x', origin: TR, base: '/a/b/c/d/e' }], 'five segments are allowed');
+});
+
+test('the same slug under two folders is read at the first, and an old reading without a folder is the root', () => {
+  const plugin = (/** @type {string|undefined} */ base) => ({ kind: /** @type {const} */ ('plugin'), slug: 'tablepress', origin: SITE, ...(base === undefined ? {} : { base }) });
+  const found = detectWordpress(crawlOf([
+    { wordpress: { generator: null, core_files: [], components: [plugin('/tr')] } },
+    { wordpress: { generator: null, core_files: [], components: [plugin('/en'), plugin('/tr')] } },
+  ]));
+  assert.deepEqual(found.components.map((c) => [c.slug, c.base, c.other_bases, c.pages]), [['tablepress', '/tr', ['/en'], 2]]);
+  const old = detectWordpress(crawlOf([{ wordpress: { generator: null, core_files: [{ origin: SITE, path: '/wp-includes/a.css', version: '6.5' }, { origin: SITE, path: '/wp-includes/b.js', version: '6.5' }], components: [plugin(undefined)] } }]));
+  assert.deepEqual(old.components.map((c) => [c.slug, c.base]), [['tablepress', '']]);
+  assert.equal(old.core?.version, '6.5');
+  const planted = detectWordpress(crawlOf([{ wordpress: { generator: null, core_files: [], components: [plugin('/../../etc')] } }]));
+  assert.equal(planted.components[0].base, '', 'a folder a damaged crawl file names is not used');
+  const pathSlug = detectWordpress(crawlOf([{ wordpress: { generator: null, core_files: [], components: [
+    { kind: 'plugin', slug: '../../wp-admin/x', origin: SITE, base: '' }, { kind: 'theme', slug: 'a/b', origin: SITE, base: '' }, { kind: 'plugin', slug: 'ok-one', origin: SITE, base: '' },
+  ] } }]));
+  assert.deepEqual(pathSlug.components.map((c) => c.slug), ['ok-one'], 'a slug a damaged crawl file names is checked again before it can reach an address');
+  // Two files that agree but sit in different folders are one file each: no version.
+  const split = detectWordpress(crawlOf([{ wordpress: { generator: null, core_files: [{ origin: SITE, base: '/tr', path: '/tr/wp-includes/a.css', version: '6.5' }, { origin: SITE, base: '/en', path: '/en/wp-includes/b.js', version: '6.5' }], components: [] } }]));
+  assert.equal(split.core, null);
 });
