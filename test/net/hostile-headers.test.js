@@ -7,12 +7,7 @@ import { parseLinkHeaders } from '../../plugin/server/src/extract/headers.js';
 import { mdText } from '../../plugin/server/src/report/escape.js';
 import { safeFetch } from '../../plugin/server/src/net/safe-fetch.js';
 import { startServer } from '../helpers/http-server.js';
-
-/** CPU time of this process in milliseconds; a busy machine does not change it. */
-const cpuMs = () => {
-  const usage = process.cpuUsage();
-  return (usage.user + usage.system) / 1000;
-};
+import { assertWithin, cpuMs } from '../helpers/timing.js';
 
 test('a header named __proto__ or constructor is read like any other header', async () => {
   const server = await startServer({
@@ -36,9 +31,7 @@ test('a header named __proto__ or constructor is read like any other header', as
 
 test('a Link header of many "<" is parsed in linear time, an ordinary one as before', () => {
   // 16,000 "<" took up to half a second with the old pattern; 160,000 would have taken 40 s.
-  const started = cpuMs();
-  parseLinkHeaders([`${'<'.repeat(160_000)}x`], 'https://example.test/');
-  assert.ok(cpuMs() - started < 2000, `took ${cpuMs() - started} ms`);
+  assertWithin(cpuMs(() => parseLinkHeaders([`${'<'.repeat(160_000)}x`], 'https://example.test/')), 2000, 'a Link header of 160,000 "<"');
   const parsed = parseLinkHeaders(['<https://example.test/a>; rel="canonical"'], 'https://example.test/');
   assert.equal(parsed.canonicals[0].url, 'https://example.test/a');
 });

@@ -6,22 +6,17 @@ import { test } from 'node:test';
 import { MAX_PARSED_TAGS } from '../../plugin/server/src/extract/dom.js';
 import { extractHtml } from '../../plugin/server/src/extract/html.js';
 import { MAX_URL_LENGTH, normalizeUrl } from '../../plugin/server/src/util/url.js';
+import { assertWithin, cpuMs, cpuNow } from '../helpers/timing.js';
 
 const CONTEXT = { responseUrl: 'https://example.test/', siteHost: 'example.test', includeSubdomains: false };
-
-/** CPU time of this process in milliseconds; a busy machine does not change it. */
-const cpuMs = () => {
-  const usage = process.cpuUsage();
-  return (usage.user + usage.system) / 1000;
-};
 
 test('a script of spaces does not make the Next.js data test slow', () => {
   // 200 KB of spaces took about 25 s of CPU with the old pattern.
   const streamed = '<title>T</title><meta name="description" content="D"><link rel="canonical" href="/x">';
   const html = `<html><head></head><body><h1>A</h1><script>${' '.repeat(200_000)}x</script>${streamed}</body></html>`;
-  const started = cpuMs();
+  const started = cpuNow();
   const fields = extractHtml(html, CONTEXT);
-  assert.ok(cpuMs() - started < 3000, `took ${cpuMs() - started} ms`);
+  assertWithin(cpuNow() - started, 3000, 'a script of 200,000 spaces');
   assert.equal(fields.canonicals[0].streamed, undefined, 'spaces are not a Next.js data script');
 });
 
@@ -34,12 +29,17 @@ test('a Next.js data script is still recognized, with or without leading spaces 
 });
 
 test('deeply nested formatting tags are parsed only up to the tag limit', () => {
-  // 5 MiB of nested <b><p> took about 8 s of CPU and 2.3 GB of memory to parse whole.
+  // 5 MiB of nested <b><p> took 8 s to 20 s of CPU and 2.3 GB of memory to parse whole, over 20 times as long as a page
+  // of half the limit, which is timed first on the same machine, so the speed of the machine cancels out. Parsed up to
+  // the limit it takes about one and a half times as long.
   const unit = '<b><p>';
-  const html = `<html><body>${unit.repeat(Math.ceil((5 * 1024 * 1024) / unit.length))}<a href="/late">late</a></body></html>`;
-  const started = cpuMs();
+  const page = (/** @type {number} */ units) => `<html><body>${unit.repeat(units)}<a href="/late">late</a></body></html>`;
+  const atHalf = page(MAX_PARSED_TAGS / 4);
+  const html = page(Math.ceil((5 * 1024 * 1024) / unit.length));
+  const half = cpuMs(() => extractHtml(atHalf, CONTEXT));
+  const started = cpuNow();
   const fields = extractHtml(html, CONTEXT);
-  assert.ok(cpuMs() - started < 6000, `took ${cpuMs() - started} ms`);
+  assertWithin(cpuNow() - started, 6 * half + 300, `5 MiB of nested formatting tags (${Math.round(half)} ms for half the limit)`);
   assert.deepEqual(fields.links, [], 'a link after the limit is not read');
 });
 

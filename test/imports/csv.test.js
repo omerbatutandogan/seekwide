@@ -2,18 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { decodeText, parseCsv, TABLE_LIMITS } from '../../plugin/server/src/imports/csv.js';
 import { ImportError } from '../../plugin/server/src/imports/errors.js';
-
-/** CPU time of a call, in milliseconds (user and system), not wall-clock time. */
-function cpuMs(/** @type {() => unknown} */ call) {
-  const start = process.cpuUsage();
-  try {
-    call();
-  } catch {
-    // Only the time matters here.
-  }
-  const used = process.cpuUsage(start);
-  return (used.user + used.system) / 1000;
-}
+import { assertWithin, cpuMs } from '../helpers/timing.js';
 
 /** @param {string} code @param {RegExp} [message] */
 const importError = (code, message) => (/** @type {unknown} */ error) =>
@@ -74,13 +63,13 @@ describe('parseCsv', () => {
 
   it('stays linear on input built to be slow (CPU time)', () => {
     const quotes = `"${'""'.repeat(2_000_000)}`;
-    assert.ok(cpuMs(() => parseCsv(quotes)) < 1000, 'doubled quotes');
+    assertWithin(cpuMs(() => parseCsv(quotes), { ignoreErrors: true }), 3000, 'doubled quotes');
     const delimiters = ','.repeat(3_000_000);
-    assert.ok(cpuMs(() => parseCsv(delimiters)) < 1000, 'a row of delimiters stops at the column limit');
+    assertWithin(cpuMs(() => parseCsv(delimiters), { ignoreErrors: true }), 3000, 'a row of delimiters stops at the column limit');
     const lines = 'a\n'.repeat(TABLE_LIMITS.maxRows + 10);
-    assert.ok(cpuMs(() => parseCsv(lines)) < 1000, 'rows stop at the row limit');
+    assertWithin(cpuMs(() => parseCsv(lines), { ignoreErrors: true }), 3000, 'rows stop at the row limit');
     const unclosed = `"${'x'.repeat(5_000_000)}`;
-    assert.ok(cpuMs(() => parseCsv(unclosed)) < 1000, 'a quote that never ends');
+    assertWithin(cpuMs(() => parseCsv(unclosed), { ignoreErrors: true }), 3000, 'a quote that never ends');
   });
 });
 

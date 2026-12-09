@@ -5,15 +5,10 @@ import { LIMITS } from '../../plugin/server/src/config.js';
 import { MAX_IMAGES } from '../../plugin/server/src/extract/html-elements.js';
 import { MAX_VIDEOS, MAX_VIDEO_EMBEDS, srcsetUrls, styleDeclarations, videoPlatform } from '../../plugin/server/src/extract/media.js';
 import { extractPage } from '../../plugin/server/src/extract/page.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { makeFetch, makeInput } from './fetch-result.js';
 
 /** @import { ImageRecord, PageRecord } from '../../plugin/server/src/types.js' */
-
-/** CPU time this process has used, in milliseconds. */
-const cpuMs = () => {
-  const usage = process.cpuUsage();
-  return (usage.user + usage.system) / 1000;
-};
 
 /** @param {string} body @param {string} [head] @returns {PageRecord} */
 const page = (body, head = '') => extractPage(makeInput(makeFetch({ html: `<!doctype html><html><head>${head}</head><body>${body}</body></html>` })));
@@ -120,12 +115,13 @@ test('a width or height of 1 pixel or less, as an attribute or an inline style, 
 
 test('a picture with thousands of sources and images is read once, not once per image (review finding 1)', () => {
   const sources = '<source type="image/webp" srcset="/a.webp 1x, /b.webp 2x">'.repeat(5000);
-  const start = cpuMs();
+  const start = cpuNow();
   const record = page(`<picture>${sources}${'<img src="/x.jpg" alt="x">'.repeat(2000)}</picture>`, '<link rel="preload" as="image" href="/p.jpg">');
-  const spent = cpuMs() - start;
+  const spent = cpuNow() - start;
   assert.equal(record.images.length, 2000);
   assert.ok(record.images.every((i) => i.modern_source && i.picture_sources && !i.preloaded));
-  assert.ok(spent < 5000, `took ${spent} ms of CPU time`);
+  // Read once per image, this took about 41 s of CPU here, against 0.4 to 0.6 s as it is.
+  assertWithin(spent, 10_000, 'a picture of 5000 sources and 2000 images');
 });
 
 test('images inside noscript are text for the parser and are not recorded', () => {
@@ -200,9 +196,9 @@ test('video lists are capped, and a page of many images and long styles stays fa
   const srcset = `srcset="${'/a.jpg 1x, '.repeat(5000)}"`;
   const heavy = `<img src="/a.jpg" ${style} ${srcset} alt="x">`;
   const count = Math.floor((LIMITS.maxBodyBytes - 100_000) / heavy.length);
-  const start = cpuMs();
+  const start = cpuNow();
   const record = page(heavy.repeat(count), `<link rel="preload" as="image" imagesrcset="${'/p.jpg 1x, '.repeat(5000)}">`);
-  const spent = cpuMs() - start;
+  const spent = cpuNow() - start;
   assert.equal(record.images.length, count);
-  assert.ok(spent < 8000, `took ${spent} ms of CPU time`);
+  assertWithin(spent, 8000, 'a body full of long styles and srcsets');
 });

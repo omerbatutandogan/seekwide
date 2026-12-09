@@ -5,13 +5,8 @@ import { buildContext, runChecks } from '../../../plugin/server/src/checks/engin
 import { checks } from '../../../plugin/server/src/checks/media/index.js';
 import { selectImageFiles } from '../../../plugin/server/src/checks/media/select.js';
 import { SITE, makeCrawl } from '../../helpers/factories.js';
+import { assertWithin, cpuNow } from '../../helpers/timing.js';
 import { NOW, imageFile, mediaImage, mediaPage } from './support.js';
-
-/** CPU time this process has used, in milliseconds. */
-const cpuMs = () => {
-  const usage = process.cpuUsage();
-  return (usage.user + usage.system) / 1000;
-};
 
 /** @param {string} url */
 const shown = (url) => mediaImage({ src: url, url });
@@ -59,16 +54,24 @@ test('a site that refused the crawler gets no image request on any host of its o
   assert.deepEqual(selectImageFiles(crawl, 50, false).urls.length, 6);
 });
 
-test('the media checks stay fast on 500 pages of 2,000 images each', () => {
+test('the media checks stay fast on many pages of 2,000 images each', () => {
   const images = Array.from({ length: 2000 }, (_, i) => mediaImage({ src: `/i/${i}.jpg`, url: `${SITE}/i/${i}.jpg`, alt: i % 2 === 0 ? null : 'IMG_1' }));
-  const pages = Array.from({ length: 500 }, (_, i) => mediaPage(`/p/${i}`, { images }));
-  const crawl = makeCrawl({ pages });
-  const start = cpuMs();
-  const { urls } = selectImageFiles(crawl);
-  const files = urls.map((url) => imageFile(url, { content_type: 'image/jpeg', bytes: 900_000 }));
-  const result = runChecks(checks, buildContext(crawl, { imageFiles: new Map(files.map((file) => [file.url, file])) }), { modules: ['media'], detectedAt: NOW });
-  const spent = cpuMs() - start;
-  assert.equal(urls.length, 50);
-  assert.equal(result.findings.filter((finding) => finding.check_id === 'media.image.alt_missing').length, 500);
-  assert.ok(spent < 15_000, `took ${spent} ms of CPU time`);
+  // Four times the pages should take about four times as long. 20 and 80 pages are timed one after the other on the
+  // same machine, so the speed of the machine cancels out; a cost that is quadratic in the pages takes 16 times as long.
+  const run = (/** @type {number} */ count) => {
+    const pages = Array.from({ length: count }, (_, i) => mediaPage(`/p/${i}`, { images }));
+    const crawl = makeCrawl({ pages });
+    const start = cpuNow();
+    const { urls } = selectImageFiles(crawl);
+    const files = urls.map((url) => imageFile(url, { content_type: 'image/jpeg', bytes: 900_000 }));
+    const result = runChecks(checks, buildContext(crawl, { imageFiles: new Map(files.map((file) => [file.url, file])) }), { modules: ['media'], detectedAt: NOW });
+    const spent = cpuNow() - start;
+    assert.equal(urls.length, 50);
+    assert.equal(result.findings.filter((finding) => finding.check_id === 'media.image.alt_missing').length, count);
+    return spent;
+  };
+  const few = run(20);
+  const many = run(80);
+  assertWithin(many, 8 * few + 300, `80 pages of 2,000 images (${Math.round(few)} ms for 20)`);
+  assertWithin(many, 20_000, '80 pages of 2,000 images');
 });

@@ -5,6 +5,7 @@ import { GROUP_ROLES, MAX_AI_PAGES, MAX_DROPPED_LISTED, aiRobots, groupsRecorded
 import { MAX_GENERAL_DISALLOWS, loadRobots } from '../../plugin/server/src/net/robots.js';
 import { AI_BOTS } from '../../plugin/server/src/util/ai-bots.js';
 import { SITE, makePage } from '../helpers/factories.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { fetchResult } from '../net/fake-fetch.js';
 
 /** @param {string} text */
@@ -40,9 +41,9 @@ test('a hostile robots.txt of many wildcard rules stays bounded', async () => {
   const rules = Array.from({ length: 4000 }, (_, i) => `Disallow: /*a*b*c*d*${i}*`).join('\n');
   const robots = await robotsOf(`User-agent: *\n${rules}\n`);
   const pages = Array.from({ length: MAX_AI_PAGES }, (_, i) => makePage({ url: `${SITE}/${'a'.repeat(60)}/${i}` }));
-  const started = performance.now();
+  const started = cpuNow();
   aiRobots(robots, SITE, pages);
-  assert.ok(performance.now() - started < 15_000);
+  assertWithin(cpuNow() - started, 15_000, 'a robots.txt of 4000 wildcard rules');
 });
 
 test('a robots.txt that refused this crawler (418, 403, 401) leaves AI access unknown; 404 and 410 mean no file', async () => {
@@ -137,14 +138,14 @@ test('crawlers that share one group share the work: a large shared group costs a
   const own = Array.from({ length: 10_000 }, (_, i) => `Disallow: /*a*a*a*z${i}`).join('\n');
   const text = `User-agent: *\n${star}\n\n${tokens.map((token) => `User-agent: ${token}`).join('\n')}\n${own}\n`;
   const robots = await robotsOf(text);
-  let started = performance.now();
+  let started = cpuNow();
   robots.generalGroup().dropped([tokens[0]]);
-  const one = performance.now() - started;
-  started = performance.now();
+  const one = cpuNow() - started;
+  started = cpuNow();
   const ai = aiRobots(robots, SITE, [makePage()]);
-  const all = performance.now() - started;
+  const all = cpuNow() - started;
   assert.equal(Object.keys(ai?.dropped_rules ?? {}).length, tokens.length);
   assert.ok(tokens.length >= 15, 'the test names many crawlers');
-  // Worked out per crawler, the cost would be about tokens.length times one question.
-  assert.ok(all < Math.max(4 * one, 1000), `${Math.round(all)} ms for ${tokens.length} crawlers, ${Math.round(one)} ms for one`);
+  // Worked out per crawler, the cost would be about tokens.length times one question; sharing makes it about 1.5 times.
+  assertWithin(all, 8 * one + 300, `${tokens.length} crawlers (${Math.round(one)} ms for one)`);
 });

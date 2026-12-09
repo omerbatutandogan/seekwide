@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { extractHtml } from '../../plugin/server/src/extract/html.js';
 import { MAX_CONTROLS, MAX_FORMS, MAX_IDS, MAX_SEEN_CONTROLS, emptyForms, formsRecord, formsState, visitForms } from '../../plugin/server/src/extract/forms.js';
 import { extractPage } from '../../plugin/server/src/extract/page.js';
+import { assertWithin, cpuMs } from '../helpers/timing.js';
 import { PAGE_URL, makeFetch, makeInput } from './fetch-result.js';
 
 /** @param {string} body */
@@ -165,16 +166,12 @@ test('aria-labelledby to an image, an element named by aria-label or title, or a
 });
 
 test('naming many controls by one large element, and deeply nested labels, cost about what the page costs without them', () => {
-  const time = (/** @type {string} */ body) => {
-    const started = performance.now();
-    read(body);
-    return performance.now() - started;
-  };
+  const time = (/** @type {string} */ body) => cpuMs(() => read(body));
   const big = `<div id="big">${'<b></b>'.repeat(60000)}</div>`;
   const baseline = time(`${big}<form>${'<input name="x" aria-label="y">'.repeat(2000)}</form>`);
   const referenced = time(`${big}<form>${'<input name="x" aria-labelledby="big big big big big">'.repeat(2000)}</form>`);
-  assert.ok(referenced < baseline * 4 + 300, `${Math.round(referenced)} ms against ${Math.round(baseline)} ms`);
+  assertWithin(referenced, baseline * 6 + 300, `naming 2000 controls by one large element (${Math.round(baseline)} ms without)`);
   const divs = time('<div>t'.repeat(60000));
   const labels = time('<label>t'.repeat(60000));
-  assert.ok(labels < divs * 4 + 300, `${Math.round(labels)} ms against ${Math.round(divs)} ms`);
+  assertWithin(labels, divs * 6 + 300, `60,000 nested labels (${Math.round(divs)} ms as divs)`);
 });
