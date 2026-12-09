@@ -87,7 +87,9 @@ export function assignProperty(object, name, value) {
  * The Products of a page's microdata or RDFa items (`productUnits`), at most `MAX_PRODUCTS` in document order, each
  * with the line of its element, without those that a product the page gives in another syntax (`known`) gives by the
  * same name (letter case and runs of spaces aside) or the same `url` (both resolved against the page). `identities`
- * holds the name and url of each product kept, and of the group of each variant kept, for the next reader.
+ * holds the name and url of each product kept, of the group of each variant kept, and of each product left out as one
+ * given before (so that a product of the next reader that shares only the url of one left out here is left out too),
+ * for the next reader.
  * @param {Record<string, unknown>[]} items
  * @param {Map<Record<string, unknown>, DomNode>} elementOf  Each item object and its element.
  * @param {{name: string|null, url: string|null}[]} known
@@ -108,8 +110,10 @@ export function distinctProducts(items, elementOf, known, baseUrl, pageUrl) {
   for (const { node, group, summary } of productUnits(items, { pageUrl, baseUrl })) {
     if (products.length >= MAX_PRODUCTS) break;
     const { name, url } = productIdentity(node);
-    if (name !== null && names.has(fold(name))) continue;
-    if (url !== null && urls.has(normalizeUrl(url, baseUrl) ?? url)) continue;
+    if ((name !== null && names.has(fold(name))) || (url !== null && urls.has(normalizeUrl(url, baseUrl) ?? url))) {
+      identities.push({ name, url });
+      continue;
+    }
     const element = elementOf.get(node);
     products.push({ ...summary, line: element === undefined ? null : lineOf(element) });
     identities.push({ name, url });
@@ -124,8 +128,8 @@ export function distinctProducts(items, elementOf, known, baseUrl, pageUrl) {
 /**
  * @typedef {Object} MicrodataRead
  * @property {MicrodataProduct[]} products
- * @property {{name: string|null, url: string|null}[]} identities  The name and url of each product read, and of the group of
- *   each variant read, for the RDFa reader (extract/rdfa.js).
+ * @property {{name: string|null, url: string|null}[]} identities  The name and url of each product read, of the group of
+ *   each variant read, and of each product left out as one the JSON-LD gives, for the RDFa reader (extract/rdfa.js).
  * @property {number} visits   Nodes pushed and attribute tokens used while reading items (at most `MAX_VISITS`).
  * @property {boolean} limited  A cap stopped the reading: `MAX_VISITS`, more than `MAX_ITEMS` top-level items, nesting
  *   past `MAX_DEPTH`, or an attribute with more than `MAX_TOKENS` tokens.
@@ -371,7 +375,10 @@ export function readMicrodata(document, baseUrl, jsonld, pageUrl) {
   /** @type {Record<string, unknown>[]} */
   const items = [];
   for (const item of tops) {
-    if (visits >= MAX_VISITS) break;
+    if (visits >= MAX_VISITS) {
+      limited = true;
+      break;
+    }
     items.push(read(item, new Set()));
   }
 

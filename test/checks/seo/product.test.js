@@ -403,6 +403,16 @@ test('RDFa: a product the page also gives in JSON-LD or microdata, by name or ur
   assert.equal(other.rdfa_products?.length, 1, 'a different product is read');
 });
 
+test('RDFa: a product that shares only the url of a microdata product left out as the JSON-LD one is counted once', () => {
+  // JSON-LD names the product, microdata gives the same name and a url, RDFa another name and that url.
+  const jsonld = `<script type="application/ld+json">${JSON.stringify(FULL)}</script>`;
+  const microdata = MICRODATA.replace('<meta itemprop="sku"', `<link itemprop="url" href="${SITE}/plate"><meta itemprop="sku"`);
+  const rdfa = RDFA.replace('Dinner plate', 'Plate').replace('<meta property="sku"', '<link property="url" href="/plate"><meta property="sku"');
+  const record = htmlPage('/plate', `${jsonld}\n${microdata}\n${rdfa}`);
+  assert.deepEqual([record.microdata_products, record.rdfa_products], [undefined, undefined]);
+  assert.equal(audit('seo.product.required_missing', { pages: [record] }).stat.applicable, 1);
+});
+
 test('RDFa: the products of a page are counted apart from its JSON-LD and microdata ones', () => {
   const nameless = RDFA.replace('<h1 property="name">Dinner plate</h1>', '');
   const record = htmlPage('/plate', `<script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: 'Cup' })}</script>\n${nameless}\n${nameless}`);

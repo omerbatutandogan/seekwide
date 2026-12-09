@@ -63,6 +63,15 @@ test('caps: 20 products, 200 top-level items, nesting depth', () => {
   assert.deepEqual([deep.products.length, deep.limited], [1, true]);
 });
 
+test('a page whose visits run out before its last item is limited', () => {
+  // The Product costs its itemtype (1), its empty itemref (1) and its children; a second item past the budget is not read.
+  const body = (/** @type {number} */ children) => `<div ${PRODUCT}>${'<b></b>'.repeat(children)}</div><p itemscope></p>`;
+  const all = read(body(MAX_VISITS - 4));
+  assert.deepEqual([all.visits, all.limited], [MAX_VISITS, false], 'every item read');
+  const spent = read(body(MAX_VISITS - 2));
+  assert.deepEqual([spent.visits, spent.limited, spent.products.length], [MAX_VISITS, true, 1]);
+});
+
 test('an itemref loop ends, and a property named by itemref is read once', () => {
   const loop = read(`<div id=p ${PRODUCT} itemref="o p"><span itemprop="name">P</span></div>
 <div id=o itemprop="offers" itemscope itemtype="https://schema.org/Offer" itemref="p o"><meta itemprop="price" content="3"></div>`);

@@ -30,12 +30,25 @@ const PRODUCT_TYPES = new Set(['Product', 'ProductGroup']);
 const NO_TEXT = new Set(['script', 'style', 'template', 'noscript']);
 
 /**
- * The RDFa attributes of an element, read once per page, and whether a schema.org `vocab` is in scope there (its own
- * `vocab`, else the nearest one above it).
- * @typedef {{type: string|null, prop: string|null, resource: string|null, schema: boolean}} RdfaAttributes
+ * The RDFa attributes of an element, read once per page, whether a schema.org `vocab` is in scope there (its own
+ * `vocab`, else the nearest one above it), and whether the element starts another subject (`startsSubject`).
+ * @typedef {{type: string|null, prop: string|null, resource: string|null, schema: boolean, subject: boolean}} RdfaAttributes
  */
 /** @type {RdfaAttributes} */
-const NO_MARK = Object.freeze({ type: null, prop: null, resource: null, schema: false });
+const NO_MARK = Object.freeze({ type: null, prop: null, resource: null, schema: false, subject: false });
+
+/**
+ * True when what is inside an element describes another subject than the item around it (RDFa Core 1.1, section 7.5,
+ * step 5, without `about`, `rel` and `rev`): it has `typeof`, or it has `resource`, `href` or `src` and either no
+ * `property` (step 5.2: that IRI is the new subject) or a `content` (with `property` and no `content`, step 5.1 keeps
+ * the parent's subject, and the IRI is only the property's value).
+ * @param {{type: string|null, prop: string|null}} mark
+ * @param {boolean} iri  The element has `resource`, `href` or `src`.
+ * @param {boolean} content  The element has `content`.
+ */
+function startsSubject(mark, iri, content) {
+  return mark.type !== null || (iri && (mark.prop === null || content));
+}
 
 /**
  * @typedef {Object} RdfaRead
@@ -51,7 +64,7 @@ const NO_MARK = Object.freeze({ type: null, prop: null, resource: null, schema: 
  * of its `typeof`) and its properties, a nested item (an element with `typeof` and `property`) as an object. A name is
  * a schema.org name when it is a term (no prefix) under a schema.org `vocab`, or a schema.org URL; any other name,
  * such as `schema:Product`, is not read. An item's properties are the elements with `property` among its descendants,
- * not looking inside an element that starts another subject (`typeof` or `resource`), in document order. A product
+ * not looking inside an element that starts another subject (`startsSubject`), in document order. A product
  * that the page also gives in JSON-LD or microdata (`known`) by the same name or `url` is left out
  * (`distinctProducts`). At most 20, in document order.
  * The page is walked once for the RDFa attributes, each element's attributes scanned once; nothing more is read when
@@ -120,17 +133,22 @@ export function readRdfa(document, baseUrl, known, pageUrl) {
     let schema = outer;
     if (node.tagName) {
       /** @type {RdfaAttributes} */
-      const mark = { type: null, prop: null, resource: null, schema };
+      const mark = { type: null, prop: null, resource: null, schema, subject: false };
       let vocab = null;
+      let iri = false;
+      let content = false;
       for (const { name, value } of node.attrs ?? []) {
         if (name === 'vocab') vocab ??= value;
         else if (name === 'typeof') mark.type ??= value;
         else if (name === 'property') mark.prop ??= value;
         else if (name === 'resource') mark.resource ??= value;
+        else if (name === 'content') content = true;
+        if (name === 'resource' || name === 'href' || name === 'src') iri = true;
       }
       if (vocab !== null) schema = SCHEMA_VOCAB.test(vocab.trim());
       mark.schema = schema;
-      if (mark.type !== null || mark.prop !== null || mark.resource !== null) marks.set(node, mark);
+      mark.subject = startsSubject(mark, iri, content);
+      if (mark.type !== null || mark.prop !== null || mark.subject) marks.set(node, mark);
       if (mark.type !== null) {
         if (!wanted && parseTypes(node).some((type) => PRODUCT_TYPES.has(type))) wanted = true;
         if (mark.prop === null) {
@@ -252,15 +270,18 @@ export function readRdfa(document, baseUrl, known, pageUrl) {
           for (const name of names) assignProperty(object, name, value);
         }
       }
-      // An element with typeof or resource starts another subject: what is inside it is not this item's.
-      if (mark.type === null && mark.resource === null) push(pending, node.childNodes ?? []);
+      // What is inside an element that starts another subject is not this item's.
+      if (!mark.subject) push(pending, node.childNodes ?? []);
     }
     return object;
   };
   /** @type {Record<string, unknown>[]} */
   const items = [];
   for (const item of tops) {
-    if (visits >= MAX_VISITS) break;
+    if (visits >= MAX_VISITS) {
+      limited = true;
+      break;
+    }
     items.push(read(item, 0));
   }
   const { products } = distinctProducts(items, elementOf, known, baseUrl, pageUrl);

@@ -70,6 +70,30 @@ test('RDFa that is not a Product is not read, nor a Product that is another item
   assert.deepEqual(list.products, [], 'a category page\'s list is not read');
   const main = read(`<div ${VOCAB} typeof="ItemPage"><div property="mainEntity" typeof="Product"><span property="name">A</span>${OFFER}</div></div>`);
   assert.equal(main.products.length, 1, 'the mainEntity of a top-level item is read, as in JSON-LD');
+  const unenclosed = read(`<div ${VOCAB} property="about" typeof="Product"><span property="name">A</span>${OFFER}</div>`);
+  assert.deepEqual(unenclosed.products, [], 'a Product with property and typeof that no item encloses describes the document');
+});
+
+test('subjects follow RDFa Core 1.1 (7.5, step 5): property with resource and no content keeps the item\'s subject', () => {
+  const [kept] = read(`<div ${PRODUCT}><div property="image" resource="/a.jpg"><span property="name">P</span></div>${OFFER}</div>`).products;
+  assert.deepEqual([kept.image, kept.name], [true, true], 'step 5.1: the name inside is still the Product\'s');
+  const [linked] = read(`<div ${PRODUCT}><a property="url" href="/p"><span property="name">P</span></a></div>`).products;
+  assert.equal(linked.name, true, 'property with href and no content: step 5.1 too');
+  const [withContent] = read(`<div ${PRODUCT}><div property="image" resource="/a.jpg" content="x"><span property="name">P</span></div></div>`).products;
+  assert.equal(withContent.name, false, 'with content, step 5.2: the resource is the subject inside');
+  for (const element of ['<a href="/p"><span property="name">P</span></a>', '<div resource="#p"><span property="name">P</span></div>',
+    '<object src="/p"><span property="name">P</span></object>']) {
+    const [item] = read(`<div ${PRODUCT}>${element}${OFFER}</div>`).products;
+    assert.equal(item.name, false, `${element}: an IRI without property starts a new subject (step 5.2)`);
+  }
+});
+
+test('a page whose visits run out before its last item is limited', () => {
+  // The Product costs its typeof (1) and its children; a second item past the budget is not read.
+  const body = (/** @type {number} */ children) => `<div ${PRODUCT}>${'<b></b>'.repeat(children)}</div><i ${VOCAB} typeof="Thing"></i>`;
+  assert.deepEqual([read(body(MAX_VISITS - 2)).visits, read(body(MAX_VISITS - 2)).limited], [MAX_VISITS, false], 'every item read');
+  const spent = read(body(MAX_VISITS - 1));
+  assert.deepEqual([spent.visits, spent.limited, spent.products.length], [MAX_VISITS, true, 1]);
 });
 
 test('property names from the page cannot replace @type or reach a prototype', () => {
