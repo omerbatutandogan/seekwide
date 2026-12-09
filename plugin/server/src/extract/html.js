@@ -1,7 +1,7 @@
 // HTML document → content fields of a PageRecord. Pure. This file walks the
 // document and collects the visible text; html-elements.js reads each element.
 
-/** @import { WordPressPageRecord, AiPageRecord, CanonicalRef, FormsRecord, Heading, HreflangRef, ImageRecord, JsonLdBlock, LinkRecord, MicrodataProduct, PageSecurity, SocialRecord, VideoEmbedRecord, VideoRecord } from '../types.js' */
+/** @import { WordPressPageRecord, AiPageRecord, CanonicalRef, FormsRecord, Heading, HreflangRef, ImageRecord, JsonLdBlock, LinkRecord, MicrodataProduct, PageSecurity, RdfaProduct, SocialRecord, VideoEmbedRecord, VideoRecord } from '../types.js' */
 /** @import { DomNode } from './dom.js' */
 /** @import { Frame, HtmlState } from './html-elements.js' */
 
@@ -15,6 +15,7 @@ import { HTML_NS, SVG_NS, findBaseUrl, isAriaHidden, parsedPart } from './dom.js
 import { reachedCaps, visitElement } from './html-elements.js';
 import { enterLandmark } from './media.js';
 import { readMicrodata } from './microdata.js';
+import { readRdfa } from './rdfa.js';
 import { streamedBoundaries } from './react-stream.js';
 import { emptyForms, formsLimits, formsRecord, formsState, visitForeignElement, visitForms } from './forms.js';
 import { documentSecurity, emptySecurity } from './security.js';
@@ -57,6 +58,7 @@ const SPACE = Symbol('space');
  * @property {VideoEmbedRecord[]} video_embeds
  * @property {boolean} video_markup
  * @property {MicrodataProduct[]} [microdata_products]  The page's microdata Products (extract/microdata.js); absent when none.
+ * @property {RdfaProduct[]} [rdfa_products]  The page's RDFa Products (extract/rdfa.js); absent when none.
  * @property {SocialRecord} social
  * @property {AiPageRecord} [ai]  The ai module's reading of the page (extract/ai.js).
  * @property {FormsRecord} [forms]  The cro module's reading of the page's forms (extract/forms.js).
@@ -181,6 +183,8 @@ export function extractHtml(html, context) {
   out.forms = formsRecord(forms, text, WORD);
   const microdata = readMicrodata(document, baseUrl, state.jsonldProducts, context.responseUrl);
   if (microdata.products.length > 0) out.microdata_products = microdata.products;
+  const rdfa = readRdfa(document, baseUrl, [...state.jsonldProducts, ...microdata.identities], context.responseUrl);
+  if (rdfa.products.length > 0) out.rdfa_products = rdfa.products;
   const platformSigns = platformSignsOf(state.platform);
   if (platformSigns.length > 0) out.platform_signs = platformSigns;
   out.wordpress = wordpressRecord(state.wordpress);
@@ -192,7 +196,7 @@ export function extractHtml(html, context) {
     titles: out.titles, metaDescriptions: out.meta_descriptions, headings: out.headings, visibleText: served,
   });
   out.security = read.security;
-  const reached = [...(markup.length < html.length ? ['tags'] : []), ...reachedCaps(state), ...(microdata.limited ? ['microdata'] : []), ...formsLimits(forms), ...read.limits.map((name) => `security.${name}`)];
+  const reached = [...(markup.length < html.length ? ['tags'] : []), ...reachedCaps(state), ...(microdata.limited ? ['microdata'] : []), ...(rdfa.limited ? ['rdfa'] : []), ...formsLimits(forms), ...read.limits.map((name) => `security.${name}`)];
   if (reached.length > 0) out.limits_reached = reached;
   return out;
 }

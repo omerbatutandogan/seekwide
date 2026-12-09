@@ -65,8 +65,71 @@ function* elements(document) {
 }
 
 /**
+ * Add a value to a property of an item object read from microdata or RDFa (extract/rdfa.js): a property the product
+ * reader takes as a list (`LISTS`) collects every value; any other keeps its first non-empty value, and `price` and
+ * `lowPrice` their first plain number when a later one is and the first is not.
+ * @param {Record<string, unknown>} object
+ * @param {string} name
+ * @param {unknown} value
+ */
+export function assignProperty(object, name, value) {
+  const current = object[name];
+  if (current === undefined) object[name] = value;
+  else if (LISTS.has(name)) {
+    if (Array.isArray(current)) current.push(value);
+    else object[name] = [current, value];
+  }
+  else if (current === '' || (PRICES.has(name) && typeof current === 'string' && !PLAIN_PRICE.test(current)
+    && typeof value === 'string' && PLAIN_PRICE.test(value))) object[name] = value;
+}
+
+/**
+ * The Products of a page's microdata or RDFa items (`productUnits`), at most `MAX_PRODUCTS` in document order, each
+ * with the line of its element, without those that a product the page gives in another syntax (`known`) gives by the
+ * same name (letter case and runs of spaces aside) or the same `url` (both resolved against the page). `identities`
+ * holds the name and url of each product kept, of the group of each variant kept, and of each product left out as one
+ * given before (so that a product of the next reader that shares only the url of one left out here is left out too),
+ * for the next reader.
+ * @param {Record<string, unknown>[]} items
+ * @param {Map<Record<string, unknown>, DomNode>} elementOf  Each item object and its element.
+ * @param {{name: string|null, url: string|null}[]} known
+ * @param {string} baseUrl
+ * @param {string} pageUrl
+ * @returns {{products: MicrodataProduct[], identities: {name: string|null, url: string|null}[]}}
+ */
+export function distinctProducts(items, elementOf, known, baseUrl, pageUrl) {
+  /** @param {string} name */
+  const fold = (name) => name.replace(/\s+/g, ' ').toLowerCase();
+  const names = new Set(known.flatMap((identity) => (identity.name === null ? [] : [fold(identity.name)])));
+  const urls = new Set(known.flatMap((identity) => (identity.url === null ? [] : [normalizeUrl(identity.url, baseUrl) ?? identity.url])));
+  /** @type {MicrodataProduct[]} */
+  const products = [];
+  /** @type {{name: string|null, url: string|null}[]} */
+  const identities = [];
+  const groups = new Set();
+  for (const { node, group, summary } of productUnits(items, { pageUrl, baseUrl })) {
+    if (products.length >= MAX_PRODUCTS) break;
+    const { name, url } = productIdentity(node);
+    if ((name !== null && names.has(fold(name))) || (url !== null && urls.has(normalizeUrl(url, baseUrl) ?? url))) {
+      identities.push({ name, url });
+      continue;
+    }
+    const element = elementOf.get(node);
+    products.push({ ...summary, line: element === undefined ? null : lineOf(element) });
+    identities.push({ name, url });
+    if (group !== null && !groups.has(group)) {
+      groups.add(group);
+      identities.push(productIdentity(group));
+    }
+  }
+  return { products, identities };
+}
+
+/**
  * @typedef {Object} MicrodataRead
  * @property {MicrodataProduct[]} products
+ * @property {{name: string|null, url: string|null}[]} identities  The name and url of each product read, of the group of
+ *   each variant read, and of each product left out as one the JSON-LD gives, for the RDFa reader (extract/rdfa.js).
  * @property {number} visits   Nodes pushed and attribute tokens used while reading items (at most `MAX_VISITS`).
  * @property {boolean} limited  A cap stopped the reading: `MAX_VISITS`, more than `MAX_ITEMS` top-level items, nesting
  *   past `MAX_DEPTH`, or an attribute with more than `MAX_TOKENS` tokens.
@@ -119,7 +182,7 @@ export function readMicrodata(document, baseUrl, jsonld, pageUrl) {
       break;
     }
   }
-  if (!wanted) return { products: [], visits: 0, limited: false };
+  if (!wanted) return { products: [], identities: [], visits: 0, limited: false };
   limited = false;
   /** @type {DomNode[]} */
   const tops = [];
@@ -258,23 +321,6 @@ export function readMicrodata(document, baseUrl, jsonld, pageUrl) {
     return textValue(node);
   };
 
-  /**
-   * Add a value to a property of an item object.
-   * @param {Record<string, unknown>} object
-   * @param {string} name
-   * @param {unknown} value
-   */
-  const assign = (object, name, value) => {
-    const current = object[name];
-    if (current === undefined) object[name] = value;
-    else if (LISTS.has(name)) {
-      if (Array.isArray(current)) current.push(value);
-      else object[name] = [current, value];
-    }
-    else if (current === '' || (PRICES.has(name) && typeof current === 'string' && !PLAIN_PRICE.test(current)
-      && typeof value === 'string' && PLAIN_PRICE.test(value))) object[name] = value;
-  };
-
   /** @type {Map<Record<string, unknown>, DomNode>} each item object and its element */
   const elementOf = new Map();
   /**
@@ -321,7 +367,7 @@ export function readMicrodata(document, baseUrl, jsonld, pageUrl) {
         }
       } else if (!open.has(node)) value = read(node, open);
       if (value === null) continue;
-      for (const name of names) assign(object, name, value);
+      for (const name of names) assignProperty(object, name, value);
     }
     open.delete(item);
     return object;
@@ -329,23 +375,13 @@ export function readMicrodata(document, baseUrl, jsonld, pageUrl) {
   /** @type {Record<string, unknown>[]} */
   const items = [];
   for (const item of tops) {
-    if (visits >= MAX_VISITS) break;
+    if (visits >= MAX_VISITS) {
+      limited = true;
+      break;
+    }
     items.push(read(item, new Set()));
   }
 
-  /** @param {string} name */
-  const fold = (name) => name.replace(/\s+/g, ' ').toLowerCase();
-  const names = new Set(jsonld.flatMap((identity) => (identity.name === null ? [] : [fold(identity.name)])));
-  const urls = new Set(jsonld.flatMap((identity) => (identity.url === null ? [] : [normalizeUrl(identity.url, baseUrl) ?? identity.url])));
-  /** @type {MicrodataProduct[]} */
-  const products = [];
-  for (const { node, summary } of productUnits(items, { pageUrl, baseUrl })) {
-    if (products.length >= MAX_PRODUCTS) break;
-    const { name, url } = productIdentity(node);
-    if (name !== null && names.has(fold(name))) continue;
-    if (url !== null && urls.has(normalizeUrl(url, baseUrl) ?? url)) continue;
-    const element = elementOf.get(node);
-    products.push({ ...summary, line: element === undefined ? null : lineOf(element) });
-  }
-  return { products, visits, limited };
+  const { products, identities } = distinctProducts(items, elementOf, jsonld, baseUrl, pageUrl);
+  return { products, identities, visits, limited };
 }

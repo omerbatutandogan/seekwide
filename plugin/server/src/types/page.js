@@ -228,6 +228,12 @@ export {};
  */
 
 /**
+ * A Product described in RDFa Lite (`vocab`, `typeof`, `property` with a schema.org vocabulary), read as the JSON-LD
+ * reader reads one (extract/rdfa.js), with the line of its element.
+ * @typedef {ProductSummary & {line: number|null}} RdfaProduct
+ */
+
+/**
  * @typedef {Object} Indexability
  * @property {boolean} indexable
  * @property {string[]} reasons  Why the URL is not indexable as it stands. Values:
@@ -289,6 +295,9 @@ export {};
  * @property {MicrodataProduct[]} [microdata_products]  Every Product in the page's microdata that the JSON-LD reader would
  *   read in a block, at most 20, without those a JSON-LD Product of the page gives by the same name or `url` (seo module's
  *   product checks). Absent when the page has none, and in records made before rule set 0.2.9.
+ * @property {RdfaProduct[]} [rdfa_products]  Every Product in the page's RDFa Lite that the JSON-LD reader would read in a
+ *   block, at most 20, without those a JSON-LD or microdata product of the page gives by the same name or `url` (seo
+ *   module's product checks). Absent when the page has none, and in records made before rule set 0.3.3.
  * @property {SocialRecord} [social]  Meta tag places, the end of the head, Smart App Banners and rel="me" links (smo and aso
  *   modules). Absent in records made before rule set 0.1.9.
  * @property {AiPageRecord} [ai]  What the ai module reads on the page: Bing's directives, data-nosnippet, scripts and an empty
@@ -302,6 +311,7 @@ export {};
  *   module's WordPress checks). Absent in records made before rule set 0.3.0.
  * @property {string[]} [limits_reached]  The caps that stopped the reading of this page, when any did: `tags` (the
  *   document was parsed up to its 200,000th tag), a list at its cap by field name (`links`, `images`, `headings`…),
- *   `list_chars`, `microdata` (the microdata reader's item, depth, visit or token cap, extract/microdata.js), and the security scan's (`security.hosts`, `security.hidden_hosts`, `security.visible_hosts`,
+ *   `list_chars`, `microdata` (the microdata reader's item, depth, visit or token cap, extract/microdata.js), `rdfa` (the
+ *   same caps of the RDFa reader, extract/rdfa.js), and the security scan's (`security.hosts`, `security.hidden_hosts`, `security.visible_hosts`,
  *   `security.embeds`, `security.references`). Absent when none did, and in records made before 0.1.1.
  */
