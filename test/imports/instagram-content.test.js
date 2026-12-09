@@ -53,11 +53,14 @@ describe('instagramTables', () => {
       post(20, { time: 'yesterday' }),
       post(30, { reach: '', link: 'javascript:alert(1)' }),
       post(40, { views: '1,200', type: 'IG görseli' }),
+      post(5, { type: 'constructor' }),
+      post(6, { type: '__proto__' }),
     ])), NAME);
     assert.deepEqual(data.top.map((p) => [p.views, p.reach, p.type, p.url]), [
       [1200, 0, 'image', 'https://www.instagram.com/p/Code40/'], [30, 0, 'reel', null], [10, 0, 'other', null],
+      [6, 0, 'other', 'https://www.instagram.com/reel/Code6/'], [5, 0, 'other', 'https://www.instagram.com/reel/Code5/'],
     ]);
-    assert.deepEqual(data.by_type.other, { posts: 1, views: 10, reach: 0 });
+    assert.deepEqual(data.by_type.other, { posts: 3, views: 21, reach: 0 });
     assert.deepEqual(data.counts, { skipped_rows: 1 });
     assert.equal(reachImportProblem({ ...base, source: 'instagram_content', ...data }, 'instagram_content'), null);
   });
@@ -74,7 +77,12 @@ describe('instagramTables', () => {
     await assert.rejects(async () => instagramTables(await tables(instagramContentCsv([post(1), post(2, { lifetime: '2026-11-10' })])), NAME), refused(/row 3 .*not Toplam.*Data view Lifetime/, 'UNSUPPORTED'));
     await assert.rejects(async () => instagramTables(await tables(instagramContentCsv([post(-3)])), NAME), refused(/row 2 has a count that is not a whole number/));
     await assert.rejects(async () => instagramTables(await tables(instagramContentCsv([post(1, { reach: '1.5' })])), NAME), refused(/row 2 has a count/));
-    await assert.rejects(async () => instagramTables(await tables(instagramContentCsv([post(1, { time: 'never' })])), NAME), refused(/no post with a publishing time/, 'EMPTY'));
+    for (const time of ['never', '13/01/2026 10:00', '11/03/2026 9:15 AM', '11/03/2026 09:15:00']) {
+      await assert.rejects(async () => instagramTables(await tables(instagramContentCsv([post(1, { time })])), NAME), refused(/Yayınlanma zamanı.*MM\/DD\/YYYY HH:MM/, 'UNSUPPORTED'));
+    }
+    await assert.rejects(async () => instagramTables(await tables(instagramContentCsv([])), NAME), refused(/no post\. Choose a longer date range/, 'EMPTY'));
+    const short = `${instagramContentCsv([post(1)])}9,1,example_account,Example Account,"",0,11/03/2026 09:15,https://www.instagram.com/p/Short/,"IG Reels",""\r\n`;
+    await assert.rejects(async () => instagramTables(await tables(short), NAME), refused(/row 3 has fewer values than the header has columns/, 'MALFORMED'));
     await assert.rejects(async () => instagramTables(await tables(xContentCsv()), NAME), refused(/not Meta Business Suite's Instagram content export.*Turkish.*Export data/, 'UNSUPPORTED'));
     await assert.rejects(async () => instagramTables(await tables(csv(INSTAGRAM_CONTENT_HEADER.filter((h) => h !== 'Erişim'), [])), NAME), refused(/lacks columns.*reach/));
     // Meta's summary of content formats: UTF-16 with a byte order mark and a line "sep=,".

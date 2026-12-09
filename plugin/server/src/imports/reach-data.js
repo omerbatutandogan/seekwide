@@ -136,6 +136,18 @@ const safe = (value) => {
 };
 
 /**
+ * A count of a post in X's or Instagram's export: a whole number of 0 or more. Both leave a cell empty where nothing was counted.
+ * @param {Cell|undefined} cell
+ * @param {string} where
+ */
+function count(cell, where) {
+  if (textOf(cell) === '') return 0;
+  const value = parseCount(cell);
+  if (value === undefined) throw malformed(`${where} has a count that is not a whole number`);
+  return value;
+}
+
+/**
  * A daily count of TikTok's: a whole number, which can be negative.
  * @param {Cell|undefined} cell
  * @param {string} where
@@ -234,14 +246,6 @@ export function xTables(tables, fileName) {
   let skipped = 0;
   let first = '';
   let last = '';
-  /** @param {Cell|undefined} cell @param {string} where */
-  const count = (cell, where) => {
-    // X leaves a cell empty where nothing was counted.
-    if (textOf(cell) === '') return 0;
-    const value = parseCount(cell);
-    if (value === undefined) throw malformed(`${where} has a count that is not a whole number`);
-    return value;
-  };
   rows.slice(1).forEach((row, index) => {
     if (isBlank(row)) return;
     const where = `row ${index + 2}`;
@@ -318,18 +322,11 @@ export function instagramTables(tables, fileName) {
   let skipped = 0;
   let first = '';
   let last = '';
-  /** @param {Cell|undefined} cell @param {string} where */
-  const count = (cell, where) => {
-    // An empty cell is read as nothing counted, as in X's export.
-    if (textOf(cell) === '') return 0;
-    const value = parseCount(cell);
-    if (value === undefined) throw malformed(`${where} has a count that is not a whole number`);
-    return value;
-  };
   rows.slice(1).forEach((row, index) => {
     if (isBlank(row)) return;
     const where = `row ${index + 2}`;
     if (row.length > header.length) throw malformed(`${where} has more values than the header has columns`);
+    if (row[columns.lifetime] === undefined) throw malformed(`${where} has fewer values than the header has columns`);
     // A row of one day's figures beside the lifetime totals would count a post twice.
     if (fold(textOf(row[columns.lifetime])) !== 'toplam') {
       throw new ImportError('UNSUPPORTED', `${where} does not hold the post's lifetime totals (its Tarih is not Toplam). Export again with Data view Lifetime and Content level Post. ${IG_HOW}`);
@@ -341,7 +338,8 @@ export function instagramTables(tables, fileName) {
       return;
     }
     const link = textOf(row[columns.url]);
-    const type = IG_TYPES[fold(textOf(row[columns.type]))] ?? 'other';
+    const written = fold(textOf(row[columns.type]));
+    const type = Object.hasOwn(IG_TYPES, written) ? IG_TYPES[written] : 'other';
     /** @type {InstagramPost} */
     const post = { date, url: IG_POST.test(link) ? link : null, type, views: 0, reach: 0, likes: 0, comments: 0, shares: 0, saves: 0, follows: 0 };
     for (const key of IG_COUNTS) {
@@ -356,7 +354,10 @@ export function instagramTables(tables, fileName) {
     if (last === '' || date > last) last = date;
     posts.push(post);
   });
-  if (posts.length === 0) throw new ImportError('EMPTY', `The table has no post with a publishing time Seekwide can read. Choose a longer date range, then export again. ${IG_HOW}`);
+  if (posts.length === 0 && skipped > 0) {
+    throw new ImportError('UNSUPPORTED', `No post has a publishing time (Yayınlanma zamanı) in the form Seekwide reads, MM/DD/YYYY HH:MM as Meta wrote it in the export seen (11/03/2026 09:15). ${IG_HOW}`);
+  }
+  if (posts.length === 0) throw new ImportError('EMPTY', `The table has no post. Choose a longer date range, then export again. ${IG_HOW}`);
   const named = IG_FILE.exec(fileName.split(/[\\/]/).pop() ?? '');
   const nameStart = named === null ? null : igNameDate(named[1], named[2], named[3]);
   const nameEnd = named === null ? null : igNameDate(named[4], named[5], named[6]);
