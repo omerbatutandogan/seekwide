@@ -74,7 +74,7 @@ import { searchDataTools } from './search-data.js';
  * @property {(options: {signal?: AbortSignal}) => Promise<FeedResult>} loadWordfenceFeed
  *   Wordfence Intelligence's vulnerability feed (security module), with the Wordfence API key and the data folder bound in
  *   where the server is wired, so no tool ever holds the key.
- * @property {(siteOrigin: string, components: {kind: 'plugin'|'theme', slug: string}[], options?: Parameters<typeof readWordpressVersions>[2]) => ReturnType<typeof readWordpressVersions>} readWordpressVersions
+ * @property {(siteOrigin: string, components: {kind: 'plugin'|'theme', slug: string, base?: string}[], options?: Parameters<typeof readWordpressVersions>[2]) => ReturnType<typeof readWordpressVersions>} readWordpressVersions
  * @property {(projectDir: string, sourceDir?: string) => Promise<ProjectSources>} loadProjectSources
  *   Repo mode: what kind of web project a folder holds and which file answers a URL. Reads file names and
  *   package.json as data; throws `RepoError` for a folder that is missing or outside the project.

@@ -3,6 +3,7 @@
 
 /** @import { CrawlResult, PageRecord } from '../../types.js' */
 
+import { installPath, SLUG } from '../../extract/wordpress.js';
 import { isInternalUrl } from '../../util/site-identity.js';
 
 /** Plugins and themes whose version file is requested in one audit, at most. */
@@ -12,6 +13,9 @@ export const MAX_VERSION_READS = 30;
  * @typedef {Object} DetectedComponent
  * @property {'plugin'|'theme'} kind
  * @property {string} slug
+ * @property {string} base         The folder WordPress is installed in ("" at the root, "/tr"), where it was first seen;
+ *   its version file is read there.
+ * @property {string[]} other_bases  Other install folders that load it too (a multisite in subfolders), at most 5.
  * @property {number} pages        The html pages that load a file of it from the site.
  * @property {string} first_page   The first of them, in crawl order.
  */
@@ -43,7 +47,9 @@ const hasReading = (page) => page.wordpress !== undefined && page.wordpress !== 
  * site's plugin, a subdomain, which can be another install) are left out: their version file would be requested from a
  * host that is not the site. The site is its host with or without `www.`, on its port; for a crawl of a site on this
  * machine, its own origin. A generator version wins over `ver=`; `ver=` counts only when
- * every core file of the site that carries a version carries the same one, and at least two distinct core files do.
+ * every core file of the site that carries a version carries the same one, and at least two distinct core files of one
+ * origin and install folder do. WordPress can be installed in a folder ("/tr/wp-content/..."); a plugin or theme seen
+ * under two folders is read at the first.
  * @param {CrawlResult} crawl
  * @returns {WordPressDetection}
  */
@@ -62,8 +68,8 @@ export function detectWordpress(crawl) {
   let generator = null;
   /** @type {Set<string>} */
   const coreVersions = new Set();
-  /** @type {Set<string>} */
-  const corePaths = new Set();
+  /** Distinct versioned core files, per origin and install folder. @type {Map<string, Set<string>>} */
+  const corePaths = new Map();
   /** @type {string|null} */
   let coreFilesPage = null;
   /** @type {string|null} */
@@ -73,26 +79,32 @@ export function detectWordpress(crawl) {
     const named = (page.platform_signs ?? []).includes('wordpress.generator') || reading.generator !== null;
     const coreFiles = reading.core_files.filter((file) => typeof file?.origin === 'string' && onSite(file.origin));
     const mine = reading.components.filter((entry) => typeof entry?.origin === 'string' && typeof entry.slug === 'string'
+      // A stored slug is checked again, so a damaged crawl file cannot put a path into a version file's address.
+      && SLUG.test(entry.slug)
       && (entry.kind === 'plugin' || entry.kind === 'theme') && onSite(entry.origin));
     if (named || coreFiles.length > 0 || mine.length > 0) firstPage ??= page.url;
     if (generator === null && typeof reading.generator === 'string') generator = { version: reading.generator, source: 'generator', page: page.url };
     for (const file of coreFiles) {
       if (typeof file.version !== 'string') continue;
       coreVersions.add(file.version);
-      if (typeof file.path === 'string') corePaths.add(file.path);
+      const group = `${file.origin}\u0000${baseOf(file.base)}`;
+      if (typeof file.path === 'string') corePaths.set(group, (corePaths.get(group) ?? new Set()).add(file.path));
       coreFilesPage ??= page.url;
     }
     const seen = new Set();
-    for (const { kind, slug } of mine) {
+    for (const { kind, slug, base: raw } of mine) {
       const key = `${kind}:${slug}`;
+      const base = baseOf(raw);
+      const entry = components.get(key);
+      if (entry && base !== entry.base && !entry.other_bases.includes(base) && entry.other_bases.length < 5) entry.other_bases.push(base);
       if (seen.has(key)) continue;
       seen.add(key);
-      const entry = components.get(key);
       if (entry) entry.pages += 1;
-      else components.set(key, { kind, slug, pages: 1, first_page: page.url });
+      else components.set(key, { kind, slug, base, other_bases: [], pages: 1, first_page: page.url });
     }
   }
-  const core = generator ?? (coreVersions.size === 1 && corePaths.size >= 2 && coreFilesPage !== null
+  const agreed = [...corePaths.values()].some((paths) => paths.size >= 2);
+  const core = generator ?? (coreVersions.size === 1 && agreed && coreFilesPage !== null
     ? { version: [...coreVersions][0], source: /** @type {const} */ ('core_files'), page: coreFilesPage }
     : null);
   const ordered = [...components.values()].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'theme' ? -1 : 1)
@@ -101,11 +113,23 @@ export function detectWordpress(crawl) {
 }
 
 /**
- * The address of the file whose header names a component's version: a plugin's readme.txt, a theme's style.css.
- * @param {string} origin
- * @param {{kind: 'plugin'|'theme', slug: string}} component
+ * An install folder as a stored reading gives it: "" when absent (a reading made before rule set 0.3.1) or when it is
+ * not one `extract/wordpress.js` would have kept, so a damaged crawl file cannot steer a request.
+ * @param {unknown} base
  * @returns {string}
  */
-export function versionFileUrl(origin, { kind, slug }) {
-  return kind === 'plugin' ? `${origin}/wp-content/plugins/${slug}/readme.txt` : `${origin}/wp-content/themes/${slug}/style.css`;
+function baseOf(base) {
+  return typeof base === 'string' && base !== '' && installPath(`${base}/wp-content/`)?.base === base ? base : '';
+}
+
+/**
+ * The address of the file whose header names a component's version: a plugin's readme.txt, a theme's style.css, under
+ * the folder WordPress is installed in.
+ * @param {string} origin
+ * @param {{kind: 'plugin'|'theme', slug: string, base?: string}} component
+ * @returns {string}
+ */
+export function versionFileUrl(origin, { kind, slug, base = '' }) {
+  const root = `${origin}${baseOf(base)}`;
+  return kind === 'plugin' ? `${root}/wp-content/plugins/${slug}/readme.txt` : `${root}/wp-content/themes/${slug}/style.css`;
 }

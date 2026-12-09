@@ -56,7 +56,7 @@ export async function collectWordpress(deps, crawl, { requested, check, signal }
     if (!detection.wordpress) return { data: { feed: null, versions: new Map(), versions_reason: null }, reason: undefined, detection };
     const loaded = await deps.loadWordfenceFeed(signal ? { signal } : {});
     if (!loaded.ok) return { data: null, reason: loaded.reason, detection };
-    const components = detection.components.map(({ kind, slug }) => ({ kind, slug }));
+    const components = detection.components.map(({ kind, slug, base }) => ({ kind, slug, base }));
     const refused = (crawl.blocked !== null && REFUSALS.has(crawl.blocked.reason)) || crawl.pages.some((page) => REFUSALS.has(page.fetch_error ?? ''));
     const skip = components.length === 0 ? null : !check ? VERSIONS_NOT_ASKED : refused ? VERSIONS_REFUSED : null;
     if (components.length === 0 || skip !== null) return { data: { feed: loaded.feed, versions: new Map(), versions_reason: skip }, reason: undefined, detection };

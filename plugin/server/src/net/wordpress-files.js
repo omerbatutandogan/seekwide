@@ -32,12 +32,12 @@ export const STOPPED_PREFIX = 'the site refused the crawler';
  *
  * Guarantees: everything `createSiteFileReader` guarantees (robots.txt first, read once and shared with the crawl's
  * reading of it in this process; one request at a time per host at the given pace; redirects only where `sameSite`
- * allows). Only `<origin>/wp-content/plugins/<slug>/readme.txt` and `<origin>/wp-content/themes/<slug>/style.css` are
+ * allows). Only `<origin><base>/wp-content/plugins/<slug>/readme.txt` and `<origin><base>/wp-content/themes/<slug>/style.css` are
  * requested, one GET each that reads at most `LIMITS.wordpressFileReadBytes`, one after the other. A component past
  * `max` is not requested. After a 429, a 503 or a bot challenge nothing more is requested: the rest are `not_requested`
  * with a reason that starts with `STOPPED_PREFIX`. The body is never kept: only the version.
  * @param {string} siteOrigin
- * @param {{kind: 'plugin'|'theme', slug: string}[]} components
+ * @param {{kind: 'plugin'|'theme', slug: string, base?: string}[]} components  `base`: the folder WordPress is installed in.
  * @param {SiteFileOptions & {max?: number}} [options]
  * @returns {Promise<Map<string, ComponentVersion>>}  By `<kind>:<slug>`.
  */
@@ -48,8 +48,8 @@ export async function readWordpressVersions(siteOrigin, components, options = {}
   const versions = new Map();
   /** @type {string|null} */
   let stopped = null;
-  for (const [at, { kind, slug }] of components.entries()) {
-    const url = versionFileUrl(reader.origin, { kind, slug });
+  for (const [at, { kind, slug, base = '' }] of components.entries()) {
+    const url = versionFileUrl(reader.origin, { kind, slug, base });
     /** @param {ComponentVersion['outcome']} outcome @param {string|null} reason @param {string|null} [version] */
     const put = (outcome, reason, version = null) => versions.set(`${kind}:${slug}`, { kind, slug, url, version, outcome, reason });
     if (stopped !== null) {
