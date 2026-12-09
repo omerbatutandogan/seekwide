@@ -6,9 +6,29 @@ import { after, test } from 'node:test';
 
 import { LIMITS } from '../../plugin/server/src/config.js';
 import {
-  DEFAULT_WAIT_MS, KEY_UNUSABLE, NO_KEY, WORDFENCE_FEED_URL, indexRecords, loadWordfenceFeed, retryAfterMs, slimRecord,
+  DEFAULT_WAIT_MS, FAILED_WAIT_MS, KEY_UNUSABLE, NO_KEY, WORDFENCE_FEED_URL, indexRecords, loadWordfenceFeed, retryAfterMs, slimRecord,
 } from '../../plugin/server/src/net/wordfence.js';
 import { fetchResult } from './fake-fetch.js';
+
+/**
+ * A fake safeFetch answer that streams its body to `onChunk` in small pieces, as safeFetch does, keeping nothing.
+ * @param {string} url @param {any} options @param {Partial<import('../../plugin/server/src/types.js').FetchResult> & {text?: string}} answer
+ */
+export function streamed(url, options, answer, size = 7) {
+  const result = fetchResult(url, answer);
+  if (!options?.onChunk || result.body === null || result.error !== null) return result;
+  const body = result.body;
+  let passed = 0;
+  try {
+    for (let at = 0; at < body.length; at += size) {
+      options.onChunk(body.subarray(at, at + size), result.status);
+      passed = Math.min(body.length, at + size);
+    }
+  } catch (error) {
+    return { ...result, status: 0, headers: {}, body: null, bytes: 0, error: { code: 'body_error', message: String(error) } };
+  }
+  return { ...result, body: Buffer.alloc(0), bytes: passed };
+}
 import { DEFIANT_LICENSE, MITRE_LICENSE, RECORD } from '../helpers/wordfence.js';
 
 const KEY = 'wf-test-key-not-real-123';
@@ -57,7 +77,7 @@ const scripted = (/** @type {Partial<import('../../plugin/server/src/types.js').
   /** @param {string} url @param {any} options */
   const fetch = async (url, options) => {
     calls.push({ url, options });
-    return fetchResult(url, answers[calls.length - 1] ?? { status: 500, body: null });
+    return streamed(url, options, answers[calls.length - 1] ?? { status: 500, body: null });
   };
   return { fetch: /** @type {any} */ (fetch), calls };
 };
@@ -124,9 +144,12 @@ test('a failed download never throws, is never retried, and says why; a 429 is r
     [{ status: 403, text: '{}' }, /refused the API key \(HTTP 403\)/],
     [{ status: 500, text: '' }, /answered HTTP 500/],
     [{ status: 0, body: null, error: { code: 'timeout', message: 'slow' } }, /no complete answer in time/],
-    [{ text: 'not json' }, /not JSON/],
+    [{ text: 'not json' }, /the answer was not the feed/],
+    [{ text: '{"a": {"id": oops}}' }, /no vulnerability record/],
     [{ text: '{"x": {"id": "x", "software": []}}' }, /no vulnerability record/],
-    [{ text: 'x', truncated: true }, /the feed is larger than 150 MiB, the most this plugin reads/],
+    [{ text: '{', truncated: true }, /the feed is larger than 1 GiB, the most this plugin reads; it is not downloaded again before/],
+    [{ text: '{"a": {"id": "a", "software": []}' }, /ended before the feed was complete/],
+    [{ text: '[1, 2]' }, /not the feed/],
   ];
   for (const [answer, reason] of failures) {
     const { fetch, calls } = scripted([answer]);
@@ -195,7 +218,7 @@ const held = () => {
   const fetch = (url, options) => {
     calls.push({ options });
     return new Promise((resolve) => {
-      release = () => resolve(fetchResult(url, options.signal?.aborted ? { status: 0, body: null, error: { code: 'connection_error', message: 'cancelled' } } : { text: FEED }));
+      release = () => resolve(streamed(url, options, options.signal?.aborted ? { status: 0, body: null, error: { code: 'connection_error', message: 'cancelled' } } : { text: FEED }));
       options.signal?.addEventListener('abort', () => release(undefined));
     });
   };
@@ -234,4 +257,67 @@ test('a cancelled audit stops waiting at once, and the download stops only when 
   next.release();
   assert.equal((await fresh).ok, true, 'a later audit starts a new download');
   assert.equal(await readFile(path.join(alone, 'wordfence', 'wait.json'), 'utf8').catch(() => null), null, 'a cancelled download leaves no wait');
+});
+
+test('a feed of many records in small chunks is read record by record, and the copy holds each licence once', async () => {
+  const dataDir = await tempDir();
+  clock = new Date('2026-12-08T10:00:00Z');
+  const many = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`r-${i}`, { ...RECORD, id: `r-${i}`, title: `Record ${i} — ünïcödé` }]));
+  const text = JSON.stringify(many);
+  /** @type {{url: string, options: any}[]} */
+  const calls = [];
+  const fetch = /** @type {any} */ (async (/** @type {string} */ url, /** @type {any} */ options) => {
+    calls.push({ url, options });
+    return streamed(url, options, { text }, 61);
+  });
+  const result = await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now });
+  assert.equal(result.ok, true);
+  const records = result.ok ? result.feed.index.get('plugin:contact-form-7') ?? [] : [];
+  assert.equal(records.length, 2000);
+  assert.equal(records[1999].title, 'Record 1999 — ünïcödé');
+  assert.equal(records[0].copyright[0], records[1999].copyright[0], 'one copyright object shared by every record');
+  assert.equal(typeof calls[0].options.onChunk, 'function', 'the body is streamed');
+  const copy = await readFile(path.join(dataDir, 'wordfence', 'feed.json'), 'utf8');
+  assert.equal(copy.split(DEFIANT_LICENSE).length, 2, 'the licence is written once');
+  assert.ok(copy.length < text.length / 4, `the copy (${copy.length} bytes) is far smaller than the feed (${text.length})`);
+  const cached = await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now });
+  assert.equal(calls.length, 1);
+  const again = cached.ok ? cached.feed.index.get('plugin:contact-form-7') ?? [] : [];
+  assert.equal(again.length, 2000);
+  assert.equal(again[0].copyright[1].license, MITRE_LICENSE);
+});
+
+test('a download that a retry soon would not fix is not repeated for 24 hours; nothing is sent meanwhile', async () => {
+  for (const answer of [{ text: '{', truncated: true }, { text: '<html>' }, { text: '{"x": {"id": "x", "software": []}}' }]) {
+    const dataDir = await tempDir();
+    clock = new Date('2026-12-08T10:00:00Z');
+    const { fetch, calls } = scripted([answer, { text: FEED }]);
+    const failed = await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now });
+    assert.equal(failed.ok, false);
+    const wait = JSON.parse(await readFile(path.join(dataDir, 'wordfence', 'wait.json'), 'utf8'));
+    assert.equal(Date.parse(wait.until) - clock.getTime(), FAILED_WAIT_MS);
+    clock = new Date('2026-12-09T09:00:00Z');
+    const waiting = await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now });
+    assert.match(!waiting.ok ? waiting.reason : '', /The last download of the Wordfence feed failed \(.+\), so it is not downloaded again before 2026-12-09T10:00:00.000Z; nothing was sent/);
+    assert.equal(calls.length, 1, 'no second download within 24 hours');
+    clock = new Date('2026-12-09T10:00:01Z');
+    assert.equal((await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now })).ok, true);
+    assert.equal(calls.length, 2);
+  }
+  const dataDir = await tempDir();
+  const { fetch } = scripted([{ text: '{"a": {"id": "a",' }]);
+  await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now });
+  assert.equal(await readFile(path.join(dataDir, 'wordfence', 'wait.json'), 'utf8').catch(() => null), null, 'a cut transfer can be retried at the next audit');
+});
+
+test('a record that is not JSON is left out and counted; the rest of the feed is used', async () => {
+  const text = `{"bad": {"id": oops}, ${JSON.stringify(RECORD.id)}: ${JSON.stringify(RECORD)}}`;
+  const { fetch } = scripted([{ text }]);
+  const dir = await tempDir();
+  const result = await loadWordfenceFeed({ apiKey: KEY, dataDir: dir, fetch, now });
+  assert.equal(result.ok, true);
+  assert.equal(result.ok ? result.feed.unread : -1, 1);
+  assert.ok(result.ok && result.feed.index.size > 0);
+  const again = await loadWordfenceFeed({ apiKey: KEY, dataDir: dir, fetch, now });
+  assert.equal(again.ok ? again.feed.cached && again.feed.unread : -1, 1, 'the kept copy remembers how many records were left out');
 });

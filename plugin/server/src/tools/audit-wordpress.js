@@ -103,6 +103,6 @@ export function wordpressNotes(collected) {
     : ` Versions read for ${read} of ${detection.components.length} (readme.txt "Stable tag", which can differ from the installed version, and style.css "Version").`;
   const stop = [...data.versions.values()].find((v) => v.outcome === 'not_requested' && v.reason?.startsWith(STOPPED_PREFIX));
   const stopped = stop?.reason ? ` Reading stopped: ${stop.reason}.` : '';
-  const feed = ` Compared with Wordfence Intelligence's vulnerability feed, downloaded ${data.feed.downloaded_at}${data.feed.cached ? ' (the copy kept for 24 hours)' : ''}; nothing about the site was sent to Wordfence.`;
+  const feed = ` Compared with Wordfence Intelligence's vulnerability feed, downloaded ${data.feed.downloaded_at}${data.feed.cached ? ' (the copy kept for 24 hours)' : ''}; nothing about the site was sent to Wordfence.${data.feed.unread > 0 ? ` ${data.feed.unread} ${data.feed.unread === 1 ? 'record' : 'records'} of the feed could not be read and ${data.feed.unread === 1 ? 'was' : 'were'} left out, so a version listed only there is not reported.` : ''}`;
   return [`${found}.${versions}${stopped}${feed}`];
 }

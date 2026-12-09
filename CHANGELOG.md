@@ -2,6 +2,12 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Fixed
+
+- **The Wordfence feed is now read record by record; 0.19.0 refused the real feed as larger than 150 MiB.** The feed's decompressed body is handed on as it arrives and split into its records, each parsed and reduced on its own, so the body is never held whole and its size no longer matters for memory; the cap on the bytes read is 1 GiB and the download may take up to 10 minutes. A download that fails in a way a retry soon would not fix (too large, not the feed, no record) is not repeated for 24 hours, so audits no longer download the feed again only to fail. The kept copy stores each copyright notice and licence once. A record that is too large or not JSON is left out instead of costing the whole feed, and the audit's notes say how many were left out.
+
 ## 0.19.0 (2026-12-08)
 
 The `security` module compares WordPress core, plugins and themes of an audited WordPress site with Wordfence Intelligence's free vulnerability feed, downloaded with your own free key and matched on your machine. Rule set 0.3.0: four checks are added, so the audit has 165 checks, 115 of them scored.

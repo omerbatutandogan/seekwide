@@ -80,10 +80,13 @@ export const LIMITS = Object.freeze({
   llmsTxtMaxBytes: 256 * 1024,
   // WordPress (security module): a plugin's readme.txt or a theme's style.css names its version in its first lines.
   wordpressFileReadBytes: 8 * 1024,
-  // Wordfence Intelligence's production feed is one JSON document of tens of megabytes, read once a day at most. The
-  // limit stays far below V8's largest string, so a larger answer is refused with a reason instead of crashing the parse.
-  wordfenceFeedMaxBytes: 150 * 1024 * 1024,
-  wordfenceTimeoutMs: 180_000,
+  // Wordfence Intelligence's production feed is one JSON document of hundreds of megabytes, read at most once a day,
+  // record by record as it arrives (util/json-records.js): the cap is on the bytes passed through, not on memory, which
+  // holds one raw record (at most wordfenceRecordMaxBytes) and the reduced records. The timeout covers the whole
+  // transfer, long enough for a slow line.
+  wordfenceFeedMaxBytes: 1024 * 1024 * 1024,
+  wordfenceRecordMaxBytes: 2 * 1024 * 1024,
+  wordfenceTimeoutMs: 600_000,
 });
 
 export const MODULES = Object.freeze(['seo', 'links', 'security', 'media', 'smo', 'aso', 'ai', 'cro', 'sxo']);

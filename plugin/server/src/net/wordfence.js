@@ -9,6 +9,7 @@ import path from 'node:path';
 import { LIMITS } from '../config.js';
 import { log } from '../log.js';
 import { clip } from '../util/strings.js';
+import { createRecordSplitter } from '../util/json-records.js';
 import { safeFetch } from './safe-fetch.js';
 
 /** @import { VersionRange, WordfenceCopyright, WordfenceFeed, WordfenceRecord, WordfenceSoftware } from '../types.js' */
@@ -25,7 +26,9 @@ export const FEED_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_WAIT_MS = 60 * 60 * 1000;
 /** The longest wait a Retry-After is believed for. */
 const MAX_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
-const CACHE_SCHEMA = 2;
+const CACHE_SCHEMA = 3;
+/** How long to wait after a download that a retry soon would not fix (too large, not the feed, no record). */
+export const FAILED_WAIT_MS = 24 * 60 * 60 * 1000;
 /** A record's page on wordfence.com, built from its id as Wordfence's own links are. */
 export const RECORD_PAGE = 'https://www.wordfence.com/threat-intel/vulnerabilities/id/';
 /** Copyright notices and licence texts are kept whole up to this length: the licences ask to reproduce them. */
@@ -182,8 +185,16 @@ async function freshCopy(dir, now) {
   const age = now.getTime() - Date.parse(stored.downloaded_at);
   if (!Number.isFinite(age) || age < 0 || age >= FEED_MAX_AGE_MS) return null;
   // The copy is re-read through the same filter as the download, so a damaged file cannot give the checks another shape.
-  const records = stored.records.map(slimStored).filter((record) => record !== null);
-  return { downloaded_at: stored.downloaded_at, cached: true, index: indexRecords(records) };
+  // Copyrights are kept once in `copyrights` and named by index, so the copy holds each licence once.
+  const table = Array.isArray(stored.copyrights) ? stored.copyrights : [];
+  const intern = interner();
+  const records = stored.records
+    .map((value) => slimStored(isObject(value) && Array.isArray(value.copyright)
+      ? { ...value, copyright: value.copyright.map((i) => (Number.isInteger(i) ? table[i] : null)) } : value))
+    .filter((record) => record !== null)
+    .map((record) => intern(/** @type {WordfenceRecord} */ (record)));
+  const unread = Number.isInteger(stored.unread) && stored.unread >= 0 ? stored.unread : 0;
+  return { downloaded_at: stored.downloaded_at, cached: true, unread, index: indexRecords(records) };
 }
 
 /** @param {unknown} value @returns {WordfenceRecord|null} A stored record, re-checked. */
@@ -199,6 +210,45 @@ function slimStored(value) {
   const copyrights = Object.fromEntries((Array.isArray(value.copyright) ? value.copyright : [])
     .filter(isObject).map((entry, i) => [typeof entry.holder === 'string' ? entry.holder : String(i), entry]));
   return slimRecord({ ...value, software, copyrights });
+}
+
+/**
+ * Records that share their copyrights' text share the objects too, so a licence repeated in every record of the feed is
+ * held once.
+ * @returns {(record: WordfenceRecord) => WordfenceRecord}
+ */
+function interner() {
+  /** @type {Map<string, WordfenceCopyright>} */
+  const seen = new Map();
+  return (record) => {
+    record.copyright = record.copyright.map((entry) => {
+      const key = JSON.stringify([entry.holder, entry.notice, entry.license, entry.license_url]);
+      const known = seen.get(key);
+      if (known) return known;
+      seen.set(key, entry);
+      return entry;
+    });
+    return record;
+  };
+}
+
+/**
+ * The copy as it is written: each distinct copyright once, named by index in the records.
+ * @param {string} downloadedAt
+ * @param {WordfenceRecord[]} records
+ * @param {number} unread
+ */
+function copyOf(downloadedAt, records, unread) {
+  /** @type {Map<WordfenceCopyright, number>} */
+  const indexes = new Map();
+  const stored = records.map((record) => ({
+    ...record,
+    copyright: record.copyright.map((entry) => {
+      if (!indexes.has(entry)) indexes.set(entry, indexes.size);
+      return indexes.get(entry);
+    }),
+  }));
+  return JSON.stringify({ schema: CACHE_SCHEMA, downloaded_at: downloadedAt, unread, copyrights: [...indexes.keys()], records: stored });
 }
 
 /**
@@ -291,16 +341,54 @@ async function load(dir, options) {
   const wait = await readJson(path.join(dir, WAIT_FILE));
   const until = isObject(wait) && typeof wait.until === 'string' ? Date.parse(wait.until) : NaN;
   if (Number.isFinite(until) && until > now().getTime()) {
-    return { ok: false, reason: `Wordfence asked to wait before the feed is downloaded again, until ${new Date(until).toISOString()}; nothing was sent. The WordPress checks were skipped.` };
+    const after = isObject(wait) && typeof wait.why === 'string' ? `The last download of the Wordfence feed failed (${clip(wait.why)}), so it` : 'Wordfence asked to wait: the feed';
+    return { ok: false, reason: `${after} is not downloaded again before ${new Date(until).toISOString()}; nothing was sent. The WordPress checks were skipped.` };
   }
   /** @param {string} why @returns {FeedResult} */
   const fail = (why) => ({ ok: false, reason: `The Wordfence vulnerability feed could not be downloaded: ${why}. The WordPress checks were skipped; the rest of the audit is not affected.` });
   if (signal?.aborted) return fail('the audit was cancelled');
+  // The feed is read record by record as it arrives; neither the body nor its text is ever held whole.
+  /** @type {WordfenceRecord[]} */
+  const records = [];
+  const intern = interner();
+  let unparsed = 0;
+  const splitter = createRecordSplitter({
+    maxRecordBytes: LIMITS.wordfenceRecordMaxBytes,
+    onRecord(bytes) {
+      /** @type {unknown} */
+      let value;
+      try {
+        value = JSON.parse(bytes.toString('utf8'));
+      } catch {
+        // One unreadable record is left out and counted; it does not cost the rest of the feed.
+        unparsed += 1;
+        return;
+      }
+      const record = slimRecord(value);
+      if (record !== null) records.push(intern(record));
+    },
+  });
+  const STOP = new Error('not the feed');
   const result = await fetch(endpoint, {
     ...fetchOptions, method: 'GET', bearer: /** @type {string} */ (options.apiKey), headers: { accept: 'application/json' },
     maxRedirects: 0, timeoutMs: LIMITS.wordfenceTimeoutMs, maxBytes: LIMITS.wordfenceFeedMaxBytes, ...(signal ? { signal } : {}),
+    onChunk(chunk, status) {
+      if (status !== 200) return;
+      splitter.write(chunk);
+      if (splitter.error !== null) throw STOP;
+    },
   });
   if (signal?.aborted) return fail('the audit was cancelled');
+  /** A failure a retry soon would not fix: no download for 24 hours. @param {string} why @returns {Promise<FeedResult>} */
+  const failFor = async (why) => {
+    const waitUntil = new Date(now().getTime() + FAILED_WAIT_MS).toISOString();
+    await writePrivate(dir, WAIT_FILE, JSON.stringify({ until: waitUntil, why }))
+      .catch((error) => log.error('wordfence wait file not written', { message: error instanceof Error ? error.message : String(error) }));
+    return fail(`${why}; it is not downloaded again before ${waitUntil}`);
+  };
+  if (result.status === 200 || result.error?.code === 'body_error') {
+    if (splitter.error === 'not_object' || splitter.error === 'malformed') return failFor('the answer was not the feed');
+  }
   if (result.error !== null) return fail(result.error.code === 'timeout' ? 'no complete answer in time' : `a network error (${result.error.code})`);
   if (result.status === 429 || result.status === 503) {
     const ms = retryAfterMs(result.headers['retry-after'], now()) ?? (result.status === 429 ? DEFAULT_WAIT_MS : null);
@@ -312,20 +400,16 @@ async function load(dir, options) {
   }
   if (result.status === 401 || result.status === 403) return fail(`Wordfence refused the API key (HTTP ${result.status}); check wordfence_api_key in the plugin settings`);
   if (result.status !== 200) return fail(`Wordfence answered HTTP ${result.status}`);
-  const tooLarge = `the feed is larger than ${LIMITS.wordfenceFeedMaxBytes / 1024 / 1024} MiB, the most this plugin reads`;
-  if (result.truncated || result.body === null) return fail(result.truncated ? tooLarge : 'the answer had no body');
-  /** @type {unknown} */
-  let parsed;
-  try {
-    parsed = JSON.parse(result.body.toString('utf8'));
-  } catch (error) {
-    return fail(error instanceof RangeError ? tooLarge : 'the answer was not JSON');
-  }
-  if (!isObject(parsed)) return fail('the answer was not the feed');
-  const records = Object.values(parsed).map(slimRecord).filter((record) => record !== null);
-  if (records.length === 0) return fail('the answer held no vulnerability record');
+  if (result.truncated) return failFor(`the feed is larger than ${LIMITS.wordfenceFeedMaxBytes / 1024 / 1024 / 1024} GiB, the most this plugin reads`);
+  splitter.end();
+  // A stream that ended inside the object is never used as a partial feed.
+  if (splitter.error === 'truncated') return fail('the answer ended before the feed was complete');
+  if (splitter.error !== null) return failFor('the answer was not the feed');
+  if (records.length === 0) return failFor('the answer held no vulnerability record');
+  const unread = splitter.stats.skipped + unparsed;
+  if (unread > 0) log.error('wordfence records left out', { too_large: splitter.stats.skipped, not_json: unparsed });
   const downloadedAt = now().toISOString();
-  await writePrivate(dir, FEED_FILE, JSON.stringify({ schema: CACHE_SCHEMA, downloaded_at: downloadedAt, records }))
+  await writePrivate(dir, FEED_FILE, copyOf(downloadedAt, records, unread))
     .catch((error) => log.error('wordfence feed copy not written', { message: error instanceof Error ? error.message : String(error) }));
-  return { ok: true, feed: { downloaded_at: downloadedAt, cached: false, index: indexRecords(records) } };
+  return { ok: true, feed: { downloaded_at: downloadedAt, cached: false, unread, index: indexRecords(records) } };
 }
