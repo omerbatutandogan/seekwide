@@ -243,7 +243,7 @@ function reachSection(r) {
   const v = r.reach;
   if (v === null) return [];
   const lines = ['## Reach on social platforms (imported)', '', `*${mdText(v.supplied)}*`, ''];
-  /** @param {string} heading @param {NonNullable<typeof v.tiktok>|NonNullable<typeof v.x>} part */
+  /** @param {string} heading @param {NonNullable<typeof v.tiktok>|NonNullable<typeof v.x>|NonNullable<typeof v.instagram>} part */
   const head = (heading, part) => {
     lines.push(`### ${heading}`, '', `- **File:** ${mdCode(part.file)}, imported on ${mdText(part.imported)}.`, `- **Period:** ${mdText(part.period)}`);
     lines.push(`- **Totals:** ${part.figures.map((f) => `${mdText(f.label)}: ${mdText(f.value)}`).join(' · ')}`, '');
@@ -261,6 +261,11 @@ function reachSection(r) {
     head('X', v.x);
     lines.push(...table(['Date', 'Impressions', 'Engagements', 'URL clicks', 'Profile visits', 'Post'], v.x.posts.map((p) => [mdText(p.date), p.impressions, p.engagements, p.url_clicks, p.profile_visits, p.url === null ? '—' : mdUrl(p.url, true)])), '');
     tail(v.x.notes);
+  }
+  if (v.instagram !== null) {
+    head('Instagram', v.instagram);
+    lines.push(...table(['Date', 'Type', 'Views', 'Reach', 'Likes', 'Comments', 'Saves', 'Post'], v.instagram.posts.map((p) => [mdText(p.date), mdText(p.type), p.views, p.reach, p.likes, p.comments, p.saves, p.url === null ? '—' : mdUrl(p.url, true)])), '');
+    tail(v.instagram.notes);
   }
   return lines;
 }

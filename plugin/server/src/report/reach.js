@@ -1,11 +1,12 @@
 // The report's section on reach on social platforms, from analytics exports of
-// TikTok Studio and X the user downloaded: views, visits and clicks, not
+// TikTok Studio, X and Meta Business Suite (Instagram) the user downloaded:
+// views, reach, visits and clicks, not
 // search. Supplied by the user, not measured; it changes no check, finding or
 // score.
 
-/** @import { ReachImport, TiktokImport, XImport } from '../imports/reach-record.js' */
+/** @import { InstagramImport, ReachImport, TiktokImport, XImport } from '../imports/reach-record.js' */
 
-/** Posts listed from an X export. */
+/** Posts listed from an X or Instagram export. */
 export const POSTS_LISTED = 10;
 
 export const REACH_SUPPLIED =
@@ -17,6 +18,7 @@ export const REACH_SUPPLIED =
  * @property {string} supplied
  * @property {(ReachPart & {months: {month: string, days: string, video_views: string, profile_views: string}[]})|null} tiktok
  * @property {(ReachPart & {posts: {date: string, impressions: string, engagements: string, url_clicks: string, profile_visits: string, url: string|null}[]})|null} x
+ * @property {(ReachPart & {posts: {date: string, type: string, views: string, reach: string, likes: string, comments: string, saves: string, url: string|null}[]})|null} instagram
  */
 
 const count = (/** @type {number} */ value) => value.toLocaleString('en-US');
@@ -31,7 +33,8 @@ export function viewReach(imports) {
   if (imports.length === 0) return null;
   const tiktok = /** @type {TiktokImport|undefined} */ (imports.find((data) => data.source === 'tiktok_overview'));
   const x = /** @type {XImport|undefined} */ (imports.find((data) => data.source === 'x_post_analytics'));
-  return { supplied: REACH_SUPPLIED, tiktok: tiktok === undefined ? null : viewTiktok(tiktok), x: x === undefined ? null : viewX(x) };
+  const instagram = /** @type {InstagramImport|undefined} */ (imports.find((data) => data.source === 'instagram_content'));
+  return { supplied: REACH_SUPPLIED, tiktok: tiktok === undefined ? null : viewTiktok(tiktok), x: x === undefined ? null : viewX(x), instagram: instagram === undefined ? null : viewInstagram(instagram) };
 }
 
 /** @param {TiktokImport} data */
@@ -89,6 +92,38 @@ function viewX(data) {
     notes: [
       `The ${Math.min(POSTS_LISTED, data.top.length)} posts with the most URL clicks, then the most impressions, are listed.`,
       'URL clicks are clicks on links in the posts, to any address, not only to the site. The text of the posts is not stored.',
+    ],
+  };
+}
+
+/** How the report names each type of Instagram post: in the table, then counted one and more. */
+const IG_TYPE_NAMES = /** @type {const} */ ({ reel: ['Reel', 'reel', 'reels'], loop: ['Loop', 'loop', 'loops'], image: ['Image', 'image', 'images'], other: ['Other', 'post of another type', 'posts of another type'] });
+
+/** @param {InstagramImport} data */
+function viewInstagram(data) {
+  const t = data.totals;
+  const types = /** @type {(keyof typeof IG_TYPE_NAMES)[]} */ (Object.keys(IG_TYPE_NAMES)).filter((key) => data.by_type[key].posts > 0);
+  return {
+    file: data.file.path,
+    imported: data.imported_at.slice(0, 10),
+    period: `${data.period.start} to ${data.period.end}`,
+    figures: [
+      { label: 'Posts', value: count(t.posts) },
+      { label: 'Views', value: count(t.views) },
+      { label: 'Reach (sum of posts)', value: count(t.reach) },
+      { label: 'Likes', value: count(t.likes) },
+      { label: 'Comments', value: count(t.comments) },
+      { label: 'Shares', value: count(t.shares) },
+      { label: 'Saves', value: count(t.saves) },
+      { label: 'Follows', value: count(t.follows) },
+    ],
+    posts: data.top.slice(0, POSTS_LISTED).map((post) => ({
+      date: post.date, type: IG_TYPE_NAMES[post.type][0], views: count(post.views), reach: count(post.reach), likes: count(post.likes), comments: count(post.comments), saves: count(post.saves), url: post.url,
+    })),
+    notes: [
+      `By type: ${types.map((key) => `${count(data.by_type[key].posts)} ${IG_TYPE_NAMES[key][data.by_type[key].posts === 1 ? 1 : 2]} (${count(data.by_type[key].views)} views)`).join(', ')}.`,
+      `The ${Math.min(POSTS_LISTED, data.top.length)} posts with the most views, then the most reach, are listed.`,
+      'Each figure is the post\'s lifetime total up to the day of the export. Reach is the sum of each post\'s reach, so an account reached by two posts counts twice. The captions and the account\'s name are not stored.',
     ],
   };
 }

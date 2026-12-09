@@ -119,6 +119,14 @@ The page addresses, terms and filters in the result come from the file. They are
 - **Dates**: recorded in the file. Pass no dates.
 - **What to tell**: the posts, impressions, profile visits and URL clicks, and the posts with the most URL clicks. URL clicks count clicks on any link in a post, not only links to the site. The text of the posts is not stored.
 
+### Instagram: content (reach, not search)
+
+- **Source**: `instagram_content`
+- **Useful for**: a site that posts on Instagram; opt-in like social search (the profile's `social_platforms` lists `instagram`, or the user asks).
+- **How to export**: in Meta Business Suite (business.facebook.com), Insights, then Content, and Export data: choose Instagram and the account, a date range, Data view "Lifetime" and Content level "Post", then Generate and Download export. Save the CSV as downloaded. The interface should be in Turkish: an export from an English interface is not read yet. Meta may limit how long a range can be; if it refuses a range, export a shorter one.
+- **Dates**: recorded in the file name and in each post. Pass no dates.
+- **What to tell**: the posts, views, reach, likes, comments, shares, saves and follows, how many were reels, loops and images, and the posts with the most views. Each figure is the post's total up to the day of the export, and reach is summed over posts, so an account reached by two posts counts twice. The captions, the account's name and handle and the post ids are not stored.
+
 ## Not through search_data_import
 
 - **Server access logs** (Apache or nginx, plain or `.gz`), for `ai_readiness`: `/seekwide:ai` asks for them and imports them with `log_import`.
