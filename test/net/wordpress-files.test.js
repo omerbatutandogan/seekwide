@@ -124,3 +124,14 @@ test('a 429, a 503 or a bot challenge stops the reading: nothing more is request
     }
   }
 });
+
+test('a component in a subfolder install is read under its folder', async () => {
+  const { versions, calls } = await readWith({
+    ...ROBOTS,
+    [`${SITE}/tr/wp-content/plugins/tablepress/readme.txt`]: { text: 'Stable tag: 2.4\n' },
+    [`${SITE}/tr/wp-content/themes/capital/style.css`]: { text: 'Version: 1.2\n' },
+  }, [{ kind: 'theme', slug: 'capital', base: '/tr' }, { kind: 'plugin', slug: 'tablepress', base: '/tr' }]);
+  assert.deepEqual(calls.map((call) => call.url).slice(1), [`${SITE}/tr/wp-content/themes/capital/style.css`, `${SITE}/tr/wp-content/plugins/tablepress/readme.txt`]);
+  assert.equal(versions.get('plugin:tablepress')?.version, '2.4');
+  assert.equal(versions.get('theme:capital')?.url, `${SITE}/tr/wp-content/themes/capital/style.css`);
+});

@@ -52,8 +52,26 @@ function highest(matches) {
 }
 
 /**
+ * Where WordPress is installed, for the evidence: nothing at the root; the folder, and the other folders that load the
+ * component too, whose version was not read.
+ * @param {{base?: string, other_bases?: string[]}} [component]
+ * @returns {Record<string, unknown>}
+ */
+function installOf(component) {
+  const base = component?.base ?? '';
+  const others = component?.other_bases ?? [];
+  return {
+    ...(base === '' ? {} : { install_folder: base }),
+    ...(others.length === 0 ? {} : {
+      also_loaded_under: others.map((other) => other || '/'),
+      version_note: `The version was read in ${base || '/'}, the first install folder seen; the same slug under ${others.map((other) => other || '/').join(', ')} can be another install with another version.`,
+    }),
+  };
+}
+
+/**
  * The evidence of a vulnerable component.
- * @param {{kind: 'core'|'plugin'|'theme', slug: string, version: string, source: string, url: string}} component
+ * @param {{kind: 'core'|'plugin'|'theme', slug: string, version: string, source: string, url: string, base?: string, other_bases?: string[]}} component
  * @param {Match[]} matches
  * @param {WordfenceFeed} feed
  */
@@ -84,7 +102,7 @@ function vulnerableResult(component, matches, feed) {
     severity,
     evidence: {
       observed: {
-        kind: component.kind, slug: component.slug, version: component.version, version_from: component.source,
+        kind: component.kind, slug: component.slug, version: component.version, version_from: component.source, ...installOf(component),
         vulnerabilities: listed, listed: matches.length, data: `Wordfence Intelligence, downloaded ${feed.downloaded_at.slice(0, 10)}`, copyright,
       },
       expected: 'An installed version that Wordfence does not list as vulnerable',
@@ -118,11 +136,13 @@ function readComponents(ctx, kind) {
 function componentRun(kind) {
   return (ctx) => {
     const feed = /** @type {WordfenceFeed} */ (ctx.wordpress?.feed);
+    const found = detection(ctx).components;
     return readComponents(ctx, kind).map((read) => {
       const version = /** @type {string} */ (read.version);
       const matches = vulnerabilitiesOf(feed, kind, read.slug, version);
       if (matches.length === 0) return { status: 'pass', url: read.url, selector: `${kind}:${read.slug}` };
-      return vulnerableResult({ kind, slug: read.slug, version, source: SOURCES[kind], url: read.url }, matches, feed);
+      const seen = found.find((component) => component.kind === kind && component.slug === read.slug);
+      return vulnerableResult({ kind, slug: read.slug, version, source: SOURCES[kind], url: read.url, base: seen?.base, other_bases: seen?.other_bases }, matches, feed);
     });
   };
 }
@@ -244,7 +264,7 @@ const versionUnknown = {
       results.push({
         status: 'fail', url, selector: key,
         evidence: {
-          observed: { kind: component.kind, slug: component.slug, version: null, outcome, pages: component.pages },
+          observed: { kind: component.kind, slug: component.slug, version: null, outcome, pages: component.pages, ...installOf(component) },
           expected: `A version in ${component.kind === 'plugin' ? 'readme.txt' : 'style.css'}`,
           detail: clip(`The ${component.kind} "${component.slug}" was not compared with Wordfence Intelligence: ${why}.`),
         },

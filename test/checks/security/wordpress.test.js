@@ -125,3 +125,23 @@ test('an informational record never makes a finding and never raises the severit
   assert.equal(/** @type {any} */ (theme.evidence.observed).listed, 1);
   assert.deepEqual(/** @type {any} */ (theme.evidence.observed).vulnerabilities.map((/** @type {any} */ v) => v.link), ['https://www.wordfence.com/threat-intel/vulnerabilities/id/low-1']);
 });
+
+test('the evidence names the install folder, and says when the same slug is under another folder', () => {
+  const page = (/** @type {string} */ url, /** @type {string[]} */ bases) => makePage({
+    url, platform_signs: ['wordpress.generator'],
+    wordpress: { generator: '6.4.3', core_files: [], components: bases.map((base) => ({ kind: /** @type {const} */ ('plugin'), slug: 'contact-form-7', origin: SITE, base })) },
+  });
+  const tr = `${SITE}/tr/wp-content/plugins/contact-form-7/readme.txt`;
+  const result = audit([page(`${SITE}/tr/`, ['/tr']), page(`${SITE}/en/`, ['/en'])], {
+    feed: FEED, versions: new Map([['plugin:contact-form-7', { kind: 'plugin', slug: 'contact-form-7', version: '5.8.3', outcome: 'read', reason: null, url: tr }]]), versions_reason: null,
+  });
+  const finding = result.findings.find((f) => f.check_id === 'security.wordpress.plugin_vulnerable');
+  const observed = /** @type {any} */ (finding?.evidence.observed);
+  assert.equal(finding?.url, tr);
+  assert.equal(observed.install_folder, '/tr');
+  assert.deepEqual(observed.also_loaded_under, ['/en']);
+  assert.match(observed.version_note, /read in \/tr, the first install folder seen; the same slug under \/en can be another install/);
+  const root = audit([wordpressPage()], { feed: FEED, versions: new Map([read('plugin', 'contact-form-7', '5.8.3')]), versions_reason: null });
+  const plain = /** @type {any} */ (root.findings.find((f) => f.check_id === 'security.wordpress.plugin_vulnerable')?.evidence.observed);
+  assert.equal(plain.install_folder, undefined, 'a root install names no folder');
+});

@@ -2,6 +2,14 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## 0.19.2 (2026-12-09)
+
+Rule set 0.3.1: the WordPress checks report differently for a site installed in a subfolder. No check is added, so the audit still has 165 checks, 115 of them scored.
+
+### Fixed
+
+- **WordPress installed in a subfolder, such as /tr/, is now detected: its plugins and themes were missed.** A file under `<folder>/wp-content/` or `<folder>/wp-includes/` counts, for a folder of up to five plain segments (letters, digits and `._~-`; never `.`, `..`, an empty or a percent-encoded segment). Version files are read under that folder (`/tr/wp-content/plugins/<slug>/readme.txt`), the `ver=` agreement of core files is counted per folder, and the evidence names the folder. A plugin or theme loaded under two folders (a multisite in subfolders) is read at the first, and the evidence says so. Crawls recorded before this version read as root installs.
+
 ## 0.19.1 (2026-12-09)
 
 ### Fixed
