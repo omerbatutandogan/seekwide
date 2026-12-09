@@ -2,7 +2,7 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.20.1 (2026-12-09)
 
 Rule set 0.3.4: the six product checks also read RDFa written the way Google's own examples write it, with the `schema:` prefix and items nested with `rel`. No check is added, so the audit still has 165 checks, 115 of them scored.
 
