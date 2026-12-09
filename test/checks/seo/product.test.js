@@ -380,12 +380,38 @@ test('RDFa: each failing case is reported with an RDFa selector and the line of 
 
 test('RDFa: markup that is not a Product, or not under a schema.org vocab, is no unit', () => {
   const event = htmlPage('/e', '<div vocab="https://schema.org/" typeof="Event"><span property="name">Sale</span></div>');
-  // Written with the schema: prefix, as on Google's product snippet page; prefixes are not read in this version.
-  const prefixed = htmlPage('/s', '<div typeof="schema:Product"><div property="schema:name" content="Anvil"></div></div>');
+  // A prefix that a prefix attribute maps to another vocabulary.
+  const prefixed = htmlPage('/s', '<div prefix="schema: https://example.test/terms#" typeof="schema:Product"><div property="schema:name" content="Anvil"></div></div>');
   for (const record of [event, prefixed, htmlPage('/n', '<p>No markup</p>')]) {
     assert.equal(record.rdfa_products, undefined);
     assert.equal(audit('seo.product.required_missing', { pages: [record] }).stat.applicable, 0);
   }
+});
+
+test('RDFa: Google\'s shopping aggregator example, with schema: CURIEs and items nested with rel, is read and checked', () => {
+  // A minimal form of the RDFa example on Google's product snippet page (read on 2026-12-09).
+  const body = `<div typeof="schema:Product">
+  <div property="schema:name" content="Executive Anvil"></div>
+  <div rel="schema:image" resource="https://example.test/anvil.jpg"></div>
+  <div property="schema:mpn" content="925872"></div>
+  <div rel="schema:brand"><div typeof="schema:Brand"><div property="schema:name" content="ACME"></div></div></div>
+  <div rel="schema:aggregateRating"><div typeof="schema:AggregateRating">
+    <div property="schema:reviewCount" content="89"></div><div property="schema:ratingValue" content="4.4"></div>
+  </div></div>
+  <div rel="schema:offers"><div typeof="schema:AggregateOffer">
+    <div property="schema:lowPrice" content="119.99"></div><div property="schema:priceCurrency" content="USD"></div>
+  </div></div>
+</div>`;
+  const record = htmlPage('/anvil', body);
+  assert.equal(record.rdfa_products?.length, 1);
+  for (const id of ['seo.product.required_missing', 'seo.product.price_missing', 'seo.product.price_format', 'seo.product.currency_missing', 'seo.product.rating_incomplete']) {
+    const { stat } = audit(id, { pages: [record] });
+    assert.deepEqual([stat.applicable, stat.failed], [1, 0], id);
+  }
+  const nameless = htmlPage('/anvil', body.replace('<div property="schema:name" content="Executive Anvil"></div>', ''));
+  const { findings } = audit('seo.product.required_missing', { pages: [nameless] });
+  assert.deepEqual([findings[0].selector, findings[0].line, findings[0].evidence.observed], [RDFA_SELECTOR, 2, { missing: ['name'], variant: false }],
+    'the same selector as a Product written with a vocab');
 });
 
 test('RDFa: a product the page also gives in JSON-LD or microdata, by name or url, is counted once', () => {
