@@ -2,6 +2,14 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+Rule set 0.3.2: the WordPress vulnerability checks show other patched versions. No check is added, so the audit still has 165 checks, 115 of them scored.
+
+### Fixed
+
+- **The WordPress vulnerability evidence now shows the patched versions that matter for the installed one.** A Wordfence record lists the fixed release of every branch, and WordPress backports fixes as far as 4.7, so a site on 7.1.3 was shown `patched: 4.7.40, 4.8.35, 4.9.36, 5.0.32, 5.1.29`, the first five, and not the 7.1.4 or 7.1.5 that fix it. Each record now shows its patched versions above the installed one, lowest first, or "no patched version above 7.1.3 listed". The detail names the lowest of them that Wordfence lists as vulnerable in no record at all ("Update to a patched version: 7.1.5 is the lowest one listed for them that Wordfence does not list as vulnerable"), when each of them is itself listed as vulnerable, it says so, and when some record lists no patched version above the installed one, it says so instead of "Update to a patched version" (for a plugin or theme: replace it if no later release fixes it). Which versions are found vulnerable does not change.
+
 ## 0.19.2 (2026-12-09)
 
 Rule set 0.3.1: the WordPress checks report differently for a site installed in a subfolder. No check is added, so the audit still has 165 checks, 115 of them scored.

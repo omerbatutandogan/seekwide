@@ -10,6 +10,7 @@ import { SEVERITIES } from '../../config.js';
 import { clip } from '../../util/strings.js';
 import { detectWordpress, versionFileUrl } from './wordpress-detect.js';
 import { rangeText, severityOfCvss, vulnerabilitiesOf } from './wordpress-match.js';
+import { compareVersions } from '../../util/php-version.js';
 
 /** The date the feed's format and terms were read (ARCHITECTURE.md 4.22). */
 const VERIFIED = '2026-12-08';
@@ -69,6 +70,68 @@ function installOf(component) {
   };
 }
 
+/** Patched versions shown per record, at most. */
+const MAX_PATCHED = 5;
+
+/**
+ * The patched versions of a record that are above the installed version, lowest first. A record lists the fixed
+ * release of every branch (WordPress backports fixes to old branches, 4.7.40 and 7.1.4 alike), so the ones at or
+ * below the installed version say nothing about updating it.
+ * @param {Match['software']} software
+ * @param {string} version
+ * @returns {string[]}
+ */
+function patchedAbove(software, version) {
+  return [...new Set(software.patched_versions)].filter((patched) => compareVersions(patched, version) > 0).sort(compareVersions);
+}
+
+/**
+ * The lowest patched version above the installed one, of the matched records, that Wordfence lists as vulnerable in
+ * no record at all (informational records aside, as in matching), or null when none is.
+ * @param {Match[]} matches
+ * @param {string[][]} above  `patchedAbove` of each match.
+ * @param {WordfenceFeed} feed
+ * @param {'core'|'plugin'|'theme'} kind
+ * @param {string} slug
+ * @returns {string|null}
+ */
+function fixedBy(matches, above, feed, kind, slug) {
+  if (matches.length === 0 || above.some((versions) => versions.length === 0)) return null;
+  const candidates = [...new Set(above.flat())].sort(compareVersions);
+  return candidates.find((candidate) => vulnerabilitiesOf(feed, kind, slug, candidate).length === 0) ?? null;
+}
+
+/**
+ * What the detail says to do: update to the version that fixes them all, or which records list no fix above the
+ * installed version.
+ * @param {{kind: 'core'|'plugin'|'theme', slug: string, version: string}} component
+ * @param {Match[]} matches
+ * @param {WordfenceFeed} feed
+ */
+function remedy(component, matches, feed) {
+  const above = matches.map(({ software }) => patchedAbove(software, component.version));
+  const fixed = fixedBy(matches, above, feed, component.kind, component.slug);
+  if (fixed !== null) return `Update to a patched version: ${fixed} is the lowest one listed for ${matches.length === 1 ? 'it' : 'them'} that Wordfence does not list as vulnerable.`;
+  const unfixed = above.filter((versions) => versions.length === 0).length;
+  const page = (/** @type {number} */ n) => (n === 1 ? 'see its page on Wordfence for what to do' : 'see Wordfence\'s page of each for what to do');
+  if (unfixed === 0) return `Every patched version above ${component.version} listed for ${matches.length === 1 ? 'it' : 'them'} is itself listed as vulnerable: ${page(matches.length)}.`;
+  const which = matches.length === 1 ? 'it' : unfixed === matches.length ? 'any of them' : unfixed === 1 ? 'one of them' : `${unfixed} of them`;
+  const action = component.kind === 'core' ? page(unfixed) : `if no later release fixes ${unfixed === 1 ? 'it' : 'them'}, replace the ${component.kind}`;
+  const others = unfixed < matches.length ? `; for the other${matches.length - unfixed === 1 ? '' : 's'}, update to a patched version` : '';
+  return `Wordfence lists no patched version above ${component.version} for ${which}: ${action}${others}.`;
+}
+
+/**
+ * How a record's patched versions read in evidence: those above the installed version, lowest first.
+ * @param {Match['software']} software
+ * @param {string} version
+ */
+function patchedText(software, version) {
+  if (software.patched_versions.length === 0) return 'no patched version listed';
+  const above = patchedAbove(software, version);
+  return above.length === 0 ? `no patched version above ${version} listed` : above.slice(0, MAX_PATCHED).join(', ');
+}
+
 /**
  * The evidence of a vulnerable component.
  * @param {{kind: 'core'|'plugin'|'theme', slug: string, version: string, source: string, url: string, base?: string, other_bases?: string[]}} component
@@ -83,7 +146,7 @@ function vulnerableResult(component, matches, feed) {
     cve: record.cve,
     cvss: record.cvss === null || record.cvss.score === null ? null : `${record.cvss.score}${record.cvss.rating ? ` (${record.cvss.rating})` : ''}`,
     affected: rangeText(range),
-    patched: software.patched_versions.length === 0 ? 'no patched version listed' : software.patched_versions.slice(0, 5).join(', '),
+    patched: patchedText(software, component.version),
     link: record.link,
   }));
   /** @type {Map<string, import('../../types.js').WordfenceCopyright>} */
@@ -92,7 +155,6 @@ function vulnerableResult(component, matches, feed) {
     for (const entry of record.copyright) copyrights.set(JSON.stringify([entry.notice, entry.license, entry.license_url]), entry);
   }
   const copyright = [...copyrights.values()];
-  const patched = matches.flatMap(({ software }) => software.patched_versions);
   const name = component.kind === 'core' ? 'WordPress' : `the ${component.kind} "${component.slug}"`;
   const count = matches.length === 1 ? 'one vulnerability' : `${matches.length} vulnerabilities`;
   return {
@@ -107,7 +169,7 @@ function vulnerableResult(component, matches, feed) {
       },
       expected: 'An installed version that Wordfence does not list as vulnerable',
       detail: `Version ${component.version} of ${name}, read from ${component.source}, is an installed version that Wordfence lists as vulnerable: ${count}, the most severe rated ${severity}. ` +
-        (patched.length === 0 ? 'Wordfence lists no patched version for some of them.' : 'Update to a patched version.'),
+        remedy(component, matches, feed),
       limit: LIMITS_BY_KIND[component.kind],
     },
   };
