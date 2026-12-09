@@ -2,7 +2,7 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.20.0 (2026-12-09)
 
 Rule set 0.3.3: the six product checks also read Product markup written as RDFa, and the hand list of hosting services that give each customer a host of their own has two more domains, so two customers of either are two sites. No check is added, so the audit still has 165 checks, 115 of them scored.
 
