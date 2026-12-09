@@ -15,19 +15,24 @@ const DATA = new URL('../../data/public-suffixes.txt', import.meta.url);
  * one organisation with every other: acme.wordpress.com and
  * spam.wordpress.com. Each is treated as a public suffix of the list's
  * private section. Only services whose own pages say so were added, read on
- * 2026-11-12:
+ * 2026-11-12 (the first three) and 2026-12-09 (the last two, neither of which
+ * is in VERSION 2026-11-13_14-44-35_UTC):
  * - wordpress.com: "your site includes a .wordpress.com address"
  *   (https://wordpress.com/support/domains/);
  * - neocities.org: the sign-up form names a site `<username>.neocities.org`
  *   (https://neocities.org/);
  * - ghost.io: "The ghost.io subdomain (e.g. yoursite.ghost.io)"
- *   (https://ghost.org/help/change-ghost-io-subdomain/).
+ *   (https://ghost.org/help/change-ghost-io-subdomain/);
+ * - tilda.ws: "Any website made on Tilda has a service address that looks like
+ *   this: http://project12345255.tilda.ws." (https://help.tilda.cc/search-engine);
+ * - hashnode.dev: "each publication receives a free subdomain (e.g.,
+ *   yourname.hashnode.dev) by default." (https://hashnode.com/terms, section 3).
  * Others of the kind (tumblr.com, substack.com, weebly.com, squarespace.com,
  * medium.com) are not on the list either, but their pages refused a script
  * or did not say it, so they are not added. Blogger's country domains
  * (blogspot.co.uk) are not on the list any more; blogspot.com is.
  */
-export const TENANT_DOMAINS = Object.freeze(['wordpress.com', 'neocities.org', 'ghost.io']);
+export const TENANT_DOMAINS = Object.freeze(['wordpress.com', 'neocities.org', 'ghost.io', 'tilda.ws', 'hashnode.dev']);
 
 /** The longest DNS name, in characters (RFC 1035; 253 without the trailing dot). */
 const MAX_NAME = 253;

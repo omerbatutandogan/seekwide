@@ -2,6 +2,14 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+Rule set 0.3.3: the hand list of hosting services that give each customer a host of their own has two more domains, so two customers of either are two sites. No check is added, so the audit still has 165 checks, 115 of them scored.
+
+### Changed
+
+- **Two customers of tilda.ws, and two of hashnode.dev, are now two sites, not one organisation.** Neither is on the Public Suffix List copy (VERSION 2026-11-13_14-44-35_UTC), so on `acme.tilda.ws` a hidden link to `spam.tilda.ws`, and on `acme.hashnode.dev` one to `spam.hashnode.dev`, was never reported. Each is added to `TENANT_DOMAINS` only with the service's own page, quoted in the comment above the list with its address and the date it was read (2026-12-09): Tilda's help centre says any website made on Tilda has a service address of the form `project12345255.tilda.ws`, and Hashnode's terms of use say each publication receives a free subdomain such as `yourname.hashnode.dev`.
+
 ## 0.19.3 (2026-12-09)
 
 Rule set 0.3.2: the WordPress vulnerability checks show other patched versions. No check is added, so the audit still has 165 checks, 115 of them scored.
