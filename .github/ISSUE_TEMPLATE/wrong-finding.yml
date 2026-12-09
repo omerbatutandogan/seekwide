@@ -61,7 +61,7 @@ body:
     id: versions
     attributes:
       label: Versions in the report
-      description: The report's footer gives them, for example "Seekwide 0.19.0 · rules 0.3.0".
-      placeholder: Seekwide 0.19.0, rules 0.3.0
+      description: The report's footer gives them, for example "Seekwide 0.19.1 · rules 0.3.0".
+      placeholder: Seekwide 0.19.1, rules 0.3.0
     validations:
       required: false
