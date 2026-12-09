@@ -32,6 +32,15 @@ A finding that is wrong on your site is the most useful report you can send. Ope
 
 A confirmed false finding gets a regression test from your example.
 
+### An example, from report to fix
+
+A review of real sites on 2026-12-03 found a wrong `links.internal.redirect` finding (rule set 0.2.7, `CHANGELOG.md` 0.13.0). The sites are not named in the changelog or the test.
+
+1. The report. Check id `links.internal.redirect`: 49 findings, one per page, for the link `/customer_authentication/redirect?locale=en`. The finding was `likely`, and its detail said the site can mean a temporary redirect (a login, a region, a cart). The response headers, which the form asks for on a redirect: a `302` whose `Location` is the account page on the store platform's own host, with no return parameter. Why it is wrong: this is the store's account link, and the link is right.
+2. The judgement. The note for the check in `docs/CHECKS-SPEC.md` says a temporary redirect (302, 303 or 307) is often meant, so its finding is `likely`, and a login that sends the visitor back is not a unit. This redirect leaves the site and has no return parameter, so the rule did not cover it.
+3. The test. `a temporary redirect that leaves the site for a sign-on page is not a unit (review of real sites, 2026-12-03)` in `test/checks/links/redirect-temporary.test.js` builds that redirect with `makeRedirect` and checks that it is left out of the units. A permanent redirect off the site and a sign-on page on the site without a return parameter still fail.
+4. The change. A temporary redirect that leaves the site and ends at a sign-on page is no longer a unit: `endsAtSignOn` in `plugin/server/src/checks/links/internal.js` asks `namesSignOn` in `plugin/server/src/util/sign-on.js` about the final path. The spec has a new sentence for it, and `RULES_VERSION` was raised to 0.2.7 because the check reports differently.
+
 ## Adding or changing a check
 
 1. Describe the rule in `docs/CHECKS-SPEC.md` first: what a unit is, when it fails, severity, weight, confidence, what it needs, and the official documentation it rests on.
