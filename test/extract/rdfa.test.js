@@ -115,25 +115,45 @@ test('Google\'s three RDFa examples are read: schema: CURIEs, and items nested w
 
 test('rel (RDFa Core 1.1, section 7.5, steps 6 and 11): its object is the IRI, the item its typeof starts, or each item a hanging rel meets next', () => {
   const offers = (/** @type {string} */ inner) => read(`<div ${PRODUCT}><span property="name">P</span>${inner}</div>`).products[0]?.offers.length;
-  assert.equal(offers('<div rel="offers" typeof="Offer"><meta property="price" content="1"></div>'), 1, 'rel and typeof on one element');
-  assert.equal(offers('<div rel="offers"><div typeof="Offer"></div><div typeof="Offer"></div></div>'), 2, 'every child that starts a subject');
-  assert.equal(offers('<div rel="offers"><section><span><div typeof="Offer"></div></span></section></div>'), 1, 'through elements that do nothing');
-  assert.equal(offers('<div rel="offers"><div property="description">D<div typeof="Offer"></div></div></div>'), 0,
+  assert.equal(offers('<div rel="schema:offers" typeof="Offer"><meta property="price" content="1"></div>'), 1, 'rel and typeof on one element');
+  assert.equal(offers('<div rel="schema:offers"><div typeof="Offer"></div><div typeof="Offer"></div></div>'), 2, 'every child that starts a subject');
+  assert.equal(offers('<div rel="schema:offers"><section><span><div typeof="Offer"></div></span></section></div>'), 1, 'through elements that do nothing');
+  assert.equal(offers('<div rel="schema:offers"><div property="description">D<div typeof="Offer"></div></div></div>'), 0,
     'an element with property completes the rel first (its subject is the item), so the Offer below is no object');
-  assert.equal(offers('<div rel="offers"><div property="itemOffered" typeof="Offer"></div></div>'), 0, 'property with typeof keeps the item\'s subject (step 5.1)');
-  assert.equal(offers('<div rel="offers"><div rel="isRelatedTo"><div typeof="Offer"></div></div></div>'), 0, 'an inner rel takes the item');
+  assert.equal(offers('<div rel="schema:offers"><div property="itemOffered" typeof="Offer"></div></div>'), 0, 'property with typeof keeps the item\'s subject (step 5.1)');
+  assert.equal(offers('<div rel="schema:offers"><div rel="schema:isRelatedTo"><div typeof="Offer"></div></div></div>'), 0, 'an inner rel takes the item');
   assert.equal(offers('<div rev="offers" typeof="Offer"></div>'), 0, 'rev is not read');
-  const [linked] = read(`<div ${PRODUCT}><span property="name">P</span><div rel="image" resource="/a.jpg"><span property="sku">S</span></div></div>`).products;
+  const [linked] = read(`<div ${PRODUCT}><span property="name">P</span><div rel="schema:image" resource="/a.jpg"><span property="sku">S</span></div></div>`).products;
   assert.deepEqual([linked.image, linked.identifier], [true, false], 'rel with resource: the descendants describe that resource');
-  const [hanging] = read(`<div ${PRODUCT}><div rel="brand"><span property="name">P</span></div></div>`).products;
+  const [hanging] = read(`<div ${PRODUCT}><div rel="schema:brand"><span property="name">P</span></div></div>`).products;
   assert.equal(hanging.name, true, 'below a rel that hangs, properties stay the item\'s');
-  // A typeof below a rel that hangs is that rel's object: outside any item, the document's, so not a top-level item.
-  assert.deepEqual(read(`<div ${VOCAB} rel="about"><div typeof="Product"><span property="name">P</span>${OFFER}</div></div>`).products, []);
-  const main = read(`<div ${VOCAB} typeof="ItemPage"><div rel="mainEntity"><div typeof="Product"><span property="name">A</span>${OFFER}</div></div></div>`);
-  assert.equal(main.products.length, 1, 'the mainEntity of a top-level item, as with property');
-  assert.equal(read(`<div ${PRODUCT} rel="isRelatedTo"><span property="name">P</span></div>`).products.length, 0, 'a Product that is a rel\'s object');
-  assert.equal(read(`<div rel="nofollow"><div typeof="https://schema.org/Product"><span property="https://schema.org/name">P</span></div></div>`).products.length, 1,
-    'a rel term with no vocab in scope is no IRI, so links nothing');
+  const main = read(`<div ${VOCAB} typeof="ItemPage"><div rel="schema:mainEntity"><div typeof="Product"><span property="name">A</span>${OFFER}</div></div></div>`);
+  assert.equal(main.products.length, 1, 'the mainEntity of a top-level item, nested as with property');
+  const termMain = read(`<div ${VOCAB} typeof="WebPage"><div rel="mainEntity"><div typeof="Product"><span property="name">A</span>${OFFER}</div></div></div>`);
+  assert.equal(termMain.products.length, 1, 'a rel of terms is not read, so the Product is a top-level item, read once');
+  const related = `<div ${PRODUCT}><span property="name">P</span><div typeof="Product" rel="schema:isRelatedTo"><span property="name">Q</span></div></div>`;
+  assert.equal(read(related).products.length, 1, 'a Product that is the rel object of an item is not a top-level item');
+  // Without an item around it, the rel's subject is the document: the Product stays a top-level item, as in 0.20.0.
+  assert.equal(read(`<div ${PRODUCT} rel="schema:isRelatedTo"><span property="name">P</span></div>`).products.length, 1);
+  assert.equal(read(`<body ${VOCAB}><div rel="schema:mainEntity"><div typeof="Product"><span property="name">P</span></div></div></body>`).products.length, 1);
+});
+
+test('rel of plain HTML link types (nofollow, noopener, tooltip) is not read, so a Product with or below one is read as in 0.20.0', () => {
+  const item = `<span property="name">X</span>${OFFER}`;
+  for (const body of [
+    `<a ${VOCAB} href="/p" rel="nofollow" typeof="Product">${item}</a>`,
+    `<div ${VOCAB}><a href="/p" rel="nofollow sponsored" typeof="Product">${item}</a></div>`,
+    `<div ${VOCAB}><a rel="noopener"><div typeof="Product">${item}</div></a></div>`,
+    `<div ${VOCAB}><span rel="tooltip"><div typeof="Product">${item}</div></span></div>`,
+    `<body ${VOCAB}><div rel="mainEntity"><div typeof="Product">${item}</div></div></body>`,
+    `<div ${VOCAB} typeof="ItemList"><a href="/p" rel="nofollow" typeof="Product">${item}</a></div>`,
+  ]) {
+    assert.deepEqual(read(body).products.map((product) => [product.name, product.offers.length]), [[true, 1]], body);
+  }
+  assert.equal(read('<div rel="nofollow"><div typeof="https://schema.org/Product"><span property="https://schema.org/name">P</span></div></div>').products.length, 1,
+    'without a vocab too');
+  const [plain] = read(`<div ${PRODUCT}><span property="name">P</span><div rel="offers" typeof="Offer"></div><a rel="image" href="/a.jpg">a</a></div>`).products;
+  assert.deepEqual([plain.offers.length, plain.image], [0, false], 'terms in rel are no properties either');
 });
 
 test('rel with property (HTML+RDFa 1.1, section 3.1): terms in rel are dropped; a CURIE rel takes the IRI, property the text', () => {
@@ -234,10 +254,10 @@ test('caps: 20 products, 200 top-level items, nesting depth and tokens, each nam
   assert.ok(limitsOf(tokenBody).includes('rdfa'));
   assert.deepEqual(read(`<div ${PRODUCT}><span property="${'x '.repeat(MAX_TOKENS - 1)}name">P</span></div>`).products[0].name, true);
   assert.deepEqual(limitsOf(`<div ${PRODUCT}><span property="name">P</span>${OFFER}</div>`), [], 'a plain product page reaches no cap');
-  const relDeepBody = `<div ${PRODUCT}><span property="name">P</span>${'<div rel="isRelatedTo"><div typeof="Thing">'.repeat(MAX_DEPTH + 14)}${'</div>'.repeat(2 * (MAX_DEPTH + 14))}</div>`;
+  const relDeepBody = `<div ${PRODUCT}><span property="name">P</span>${'<div rel="schema:isRelatedTo"><div typeof="Thing">'.repeat(MAX_DEPTH + 14)}${'</div>'.repeat(2 * (MAX_DEPTH + 14))}</div>`;
   assert.deepEqual([read(relDeepBody).products.length, read(relDeepBody).limited], [1, true], 'items nested with rel count toward the depth');
   assert.ok(limitsOf(relDeepBody).includes('rdfa'));
-  const relTokens = read(`<div ${PRODUCT}><span property="name">P</span><div rel="${'x '.repeat(MAX_TOKENS)}offers" typeof="Offer"></div></div>`);
+  const relTokens = read(`<div ${PRODUCT}><span property="name">P</span><div rel="${'ex:x '.repeat(MAX_TOKENS)}schema:offers" typeof="Offer"></div></div>`);
   assert.deepEqual([relTokens.products[0].offers.length, relTokens.limited], [0, true], 'the first 32 tokens of a rel');
   const prefixTokens = read(`<div prefix="${'a: https://example.test/ '.repeat(MAX_TOKENS / 2)}s: https://schema.org/" typeof="s:Product"></div>`);
   assert.deepEqual([prefixTokens.products, prefixTokens.limited], [[], false], 'the first 32 tokens of a prefix; nothing else read when no Product is named');
@@ -274,9 +294,9 @@ test('a hostile page of rels and prefixes is read in linear time', () => {
   // 20,000 nested rels that hang, each met by the next, with an item at the bottom; then 20,000 nested items each a
   // rel's object (the depth cap stops them); then 2,000 nested elements each mapping 16 prefixes to schema.org and
   // carrying 1,000 more tokens. Each takes under 0.1 s here.
-  const hanging = documentOf(`<div ${PRODUCT}>${'<div rel="isRelatedTo">'.repeat(20_000)}<div typeof="Offer"></div>${'</div>'.repeat(20_000)}</div>`);
+  const hanging = documentOf(`<div ${PRODUCT}>${'<div rel="schema:isRelatedTo">'.repeat(20_000)}<div typeof="Offer"></div>${'</div>'.repeat(20_000)}</div>`);
   assertWithin(cpuMs(() => readRdfa(hanging, PAGE, [], PAGE)), 2000, '20,000 nested hanging rels');
-  const items = documentOf(`<div ${PRODUCT}>${'<div rel="isRelatedTo"><div typeof="Thing">'.repeat(10_000)}${'</div>'.repeat(20_000)}</div>`);
+  const items = documentOf(`<div ${PRODUCT}>${'<div rel="schema:isRelatedTo"><div typeof="Thing">'.repeat(10_000)}${'</div>'.repeat(20_000)}</div>`);
   let result = /** @type {ReturnType<typeof readRdfa>|null} */ (null);
   assertWithin(cpuMs(() => { result = readRdfa(items, PAGE, [], PAGE); }), 2000, '10,000 items nested with rel');
   assert.equal(result?.limited, true);

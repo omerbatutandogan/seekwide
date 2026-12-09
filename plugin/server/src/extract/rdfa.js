@@ -39,30 +39,32 @@ const PRODUCT_TYPES = new Set(['Product', 'ProductGroup']);
 const NO_TEXT = new Set(['script', 'style', 'template', 'noscript']);
 
 /**
- * The RDFa attributes of an element, read once per page: `typeof`, `property` and `resource`; the first `MAX_TOKENS`
- * tokens of its `rel` (`rel`: null when it has none, or, as HTML+RDFa 1.1 (section 3.1, item 7) says, when it also
- * has `property` and none of them is a CURIE or an IRI, which are the only ones kept then); whether that `rel` links
- * to anything (`links`: a token has a colon, so is a CURIE or an IRI, or a `vocab` in scope makes its terms IRIs);
- * whether it has `resource`, `href` or `src` (`iri`) and `content`; whether a schema.org `vocab` is in scope there
- * (its own `vocab`, else the nearest one above it); the prefixes that map to schema.org there; and whether the
- * element starts another subject for its descendants (`startsSubject`).
- * @typedef {{type: string|null, prop: string|null, rel: string[]|null, links: boolean, resource: string|null,
- *   iri: boolean, content: boolean, schema: boolean, prefixes: ReadonlySet<string>, subject: boolean}} RdfaAttributes
+ * The RDFa attributes of an element, read once per page: `typeof`, `property` and `resource`; the CURIEs and IRIs
+ * (tokens with a colon) among the first `MAX_TOKENS` tokens of its `rel` (`rel`: null when there are none). A `rel` of
+ * terms is read as absent: in HTML it holds link types (`nofollow`, `noopener`, `stylesheet`), which a `vocab` would
+ * otherwise turn into schema.org names; HTML+RDFa 1.1 (section 3.1, item 7) drops them next to `property`, and this
+ * reader drops them everywhere. Also whether it has `resource`, `href` or `src` (`iri`) and `content`; whether a
+ * schema.org `vocab` is in scope there (its own `vocab`, else the nearest one above it); the prefixes that map to
+ * schema.org there; and whether the element starts another subject for its descendants (`startsSubject`).
+ * @typedef {{type: string|null, prop: string|null, rel: string[]|null, resource: string|null, iri: boolean,
+ *   content: boolean, schema: boolean, prefixes: ReadonlySet<string>, subject: boolean}} RdfaAttributes
  */
 /** @type {RdfaAttributes} */
 const NO_MARK = Object.freeze({
-  type: null, prop: null, rel: null, links: false, resource: null, iri: false, content: false, schema: false,
+  type: null, prop: null, rel: null, resource: null, iri: false, content: false, schema: false,
   prefixes: INITIAL_PREFIXES, subject: false,
 });
 
 /**
- * What an element passes to its descendants: whether a schema.org `vocab` is in scope (`schema`) or any `vocab`
- * (`vocab`), the prefixes that map to schema.org, and whether a `rel` above hangs (`hanging`: it has no object of its
- * own, so the descendants that start a subject next are its objects, RDFa Core 1.1, section 7.5, steps 6 and 11).
- * @typedef {{schema: boolean, vocab: boolean, prefixes: ReadonlySet<string>, hanging: boolean}} RdfaScope
+ * What an element passes to its descendants: whether a schema.org `vocab` is in scope (`schema`), the prefixes that
+ * map to schema.org, whether a `rel` above hangs (`hanging`: it has no object of its own, so the descendants that
+ * start a subject next are its objects, RDFa Core 1.1, section 7.5, steps 6 and 11), and whether their subject is an
+ * item (`inItem`: an element with `typeof` above starts it, and no element with `resource`, `href` or `src` and no
+ * `typeof` has started another subject since).
+ * @typedef {{schema: boolean, prefixes: ReadonlySet<string>, hanging: boolean, inItem: boolean}} RdfaScope
  */
 /** @type {RdfaScope} */
-const DOCUMENT_SCOPE = Object.freeze({ schema: false, vocab: false, prefixes: INITIAL_PREFIXES, hanging: false });
+const DOCUMENT_SCOPE = Object.freeze({ schema: false, prefixes: INITIAL_PREFIXES, hanging: false, inItem: false });
 
 /**
  * True when what is inside an element describes another subject than the item around it (RDFa Core 1.1, section 7.5,
@@ -98,8 +100,8 @@ function skips(mark) {
 
 /**
  * Every Product in the page's RDFa, read as the JSON-LD reader reads a block (extract/jsonld.js, `productUnits`):
- * each top-level item (an element with `typeof` that is no other item's object: it has no `property`, no `rel` that
- * links, and, without a `rel` of its own, no `rel` hangs above it) becomes an object with `@type` (the schema.org names
+ * each top-level item (an element with `typeof` that is no other item's object: it has no `property`, and when its
+ * subject is an item (`inItem`), no `rel` and, without a `rel`, no `rel` hangs above it) becomes an object with `@type` (the schema.org names
  * of its `typeof`) and its properties, a nested item as an object. A name is a schema.org name when it is a term (no
  * prefix) under a schema.org `vocab`, a CURIE whose prefix maps to schema.org (`schema` does in RDFa's initial
  * context; a `prefix` attribute maps a prefix to schema.org, or elsewhere, for the element and its descendants), or a
@@ -230,32 +232,26 @@ export function readRdfa(document, baseUrl, known, pageUrl) {
         else if (name === 'content') mark.content = true;
         if (name === 'resource' || name === 'href' || name === 'src') mark.iri = true;
       }
-      let anyVocab = outer.vocab;
-      if (vocab !== null) {
-        mark.schema = SCHEMA_VOCAB.test(vocab.trim());
-        anyVocab = vocab.trim() !== '';
-      }
+      if (vocab !== null) mark.schema = SCHEMA_VOCAB.test(vocab.trim());
       if (prefix !== null) mark.prefixes = declare(outer.prefixes, prefix);
       if (rel !== null) {
-        const tokens = tokensOf(rel);
-        const kept = mark.prop === null ? tokens : tokens.filter((token) => token.includes(':'));
-        if (kept.length > 0) {
-          mark.rel = kept;
-          mark.links = anyVocab || kept.some((token) => token.includes(':'));
-        }
+        const kept = tokensOf(rel).filter((token) => token.includes(':'));
+        if (kept.length > 0) mark.rel = kept;
       }
       mark.subject = startsSubject(mark);
       if (mark.type !== null || mark.prop !== null || mark.rel !== null || mark.subject) marks.set(node, mark);
       if (mark.type !== null) {
         if (!wanted && parseTypes(node).some((type) => PRODUCT_TYPES.has(type))) wanted = true;
-        if (mark.prop === null && !(mark.rel !== null ? mark.links : outer.hanging)) {
+        // Another item's object: with property (as before), or the object of a rel whose subject is an item.
+        if (mark.prop === null && !(outer.inItem && (mark.rel !== null || outer.hanging))) {
           if (tops.length < MAX_ITEMS) tops.push(node);
           else limited = true;
         }
       }
-      const hanging = skips(mark) ? outer.hanging : mark.links && !mark.iri && mark.type === null;
-      if (mark.schema !== outer.schema || anyVocab !== outer.vocab || mark.prefixes !== outer.prefixes || hanging !== outer.hanging) {
-        scope = { schema: mark.schema, vocab: anyVocab, prefixes: mark.prefixes, hanging };
+      const hanging = skips(mark) ? outer.hanging : mark.rel !== null && !mark.iri && mark.type === null;
+      const inItem = mark.type !== null || (mark.subject ? false : outer.inItem);
+      if (mark.schema !== outer.schema || mark.prefixes !== outer.prefixes || hanging !== outer.hanging || inItem !== outer.inItem) {
+        scope = { schema: mark.schema, prefixes: mark.prefixes, hanging, inItem };
       }
     }
     const children = node.childNodes ?? [];
@@ -404,7 +400,7 @@ export function readRdfa(document, baseUrl, known, pageUrl) {
         if (mark.type !== null || mark.iri) {
           const value = names.length === 0 ? null : (mark.type !== null ? nestedItem() : iriValue(node));
           if (value !== null) for (const name of names) assignProperty(object, name, value);
-        } else if (mark.links) inner = names;
+        } else inner = names;
       } else if (hang !== null && hang.length > 0 && (mark.type !== null || mark.iri) && (mark.prop === null || mark.content)) {
         // The next element that starts a subject below a rel that hangs is that rel's object.
         const value = mark.type !== null ? nestedItem() : iriValue(node);
