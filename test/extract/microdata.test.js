@@ -32,7 +32,7 @@ test('the work is bounded: an itemref that many items name is walked within one 
   assert.deepEqual([large.visits, large.limited], [MAX_VISITS, true]);
   const html = `<!doctype html><html><body>${body(8000, 8000)}</body></html>`;
   assert.ok(extractHtml(html, { responseUrl: PAGE, siteHost: 'example.test', includeSubdomains: false }).limits_reached?.includes('microdata'));
-  assert.deepEqual(read('<p itemscope itemtype="https://schema.org/WebPage"><span itemprop="name">x</span></p>'), { products: [], visits: 0, limited: false },
+  assert.deepEqual(read('<p itemscope itemtype="https://schema.org/WebPage"><span itemprop="name">x</span></p>'), { products: [], identities: [], visits: 0, limited: false },
     'a page without a Product or ProductGroup item is not read');
 });
 
@@ -61,6 +61,15 @@ test('caps: 20 products, 200 top-level items, nesting depth', () => {
   assert.deepEqual([late.products.length, late.limited], [0, true], 'items past the 200th are not read');
   const deep = read(`<div ${PRODUCT}><span itemprop="name">P</span>${'<div itemprop="isRelatedTo" itemscope>'.repeat(30)}${'</div>'.repeat(30)}</div>`);
   assert.deepEqual([deep.products.length, deep.limited], [1, true]);
+});
+
+test('a page whose visits run out before its last item is limited', () => {
+  // The Product costs its itemtype (1), its empty itemref (1) and its children; a second item past the budget is not read.
+  const body = (/** @type {number} */ children) => `<div ${PRODUCT}>${'<b></b>'.repeat(children)}</div><p itemscope></p>`;
+  const all = read(body(MAX_VISITS - 4));
+  assert.deepEqual([all.visits, all.limited], [MAX_VISITS, false], 'every item read');
+  const spent = read(body(MAX_VISITS - 2));
+  assert.deepEqual([spent.visits, spent.limited, spent.products.length], [MAX_VISITS, true, 1]);
 });
 
 test('an itemref loop ends, and a property named by itemref is read once', () => {

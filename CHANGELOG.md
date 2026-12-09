@@ -2,6 +2,26 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## 0.20.0 (2026-12-09)
+
+Rule set 0.3.3: the six product checks also read Product markup written as RDFa, and the hand list of hosting services that give each customer a host of their own has two more domains, so two customers of either are two sites. No check is added, so the audit still has 165 checks, 115 of them scored.
+
+### Added
+
+- **Product markup in RDFa is checked.** Product, ProductGroup, Offer, AggregateOffer, AggregateRating, Brand and Review written with the RDFa Lite attributes `vocab`, `typeof`, `property` and `resource`, under `vocab="https://schema.org/"` (or `http://schema.org/`), are read the same way as JSON-LD and microdata, so the six `seo.product.*` checks run on them. Their findings use the selector `[typeof="Product"] product[n]` and the line of the item's element. A product also given in JSON-LD or microdata with the same name or url is counted once, from the JSON-LD or the microdata. The reading is bounded per page like microdata's (200 items, nesting of 16 levels, 200,000 nodes and attribute tokens, the first 32 tokens of each `typeof` or `property`), and a page past the bound is named in the audit's notes. Names written with a prefix (`typeof="schema:Product"`, as in Google's own RDFa examples) and `rel` are not read yet. Saved records audit as before; pages crawled again can gain product units, which changes counts and scores for sites that use RDFa.
+
+### Changed
+
+- **Two customers of tilda.ws, and two of hashnode.dev, are now two sites, not one organisation.** Neither is on the Public Suffix List copy (VERSION 2026-11-13_14-44-35_UTC), so on `acme.tilda.ws` a hidden link to `spam.tilda.ws`, and on `acme.hashnode.dev` one to `spam.hashnode.dev`, was never reported. Each is added to `TENANT_DOMAINS` only with the service's own page, quoted in the comment above the list with its address and the date it was read (2026-12-09): Tilda's help centre says any website made on Tilda has a service address of the form `project12345255.tilda.ws`, and Hashnode's terms of use say each publication is assigned a free subdomain under `hashnode.dev`.
+
+## 0.19.3 (2026-12-09)
+
+Rule set 0.3.2: the WordPress vulnerability checks show other patched versions. No check is added, so the audit still has 165 checks, 115 of them scored.
+
+### Fixed
+
+- **The WordPress vulnerability evidence now shows the patched versions that matter for the installed one.** A Wordfence record lists the fixed release of every branch, and WordPress backports fixes as far as 4.7, so a site on 7.1.3 was shown `patched: 4.7.40, 4.8.35, 4.9.36, 5.0.32, 5.1.29`, the first five, and not the 7.1.4 or 7.1.5 that fix it. Each record now shows its patched versions above the installed one, lowest first, or "no patched version above 7.1.3 listed". The detail names the lowest of them that Wordfence lists as vulnerable in no record at all ("Update to a patched version: 7.1.5 is the lowest one listed for them that Wordfence does not list as vulnerable"). When each of those versions is itself listed as vulnerable, the detail says so, and when some record lists no patched version above the installed one, it says how many instead of "Update to a patched version" (for a plugin or theme: replace it if no later release fixes it). Which versions are found vulnerable does not change.
+
 ## 0.19.2 (2026-12-09)
 
 Rule set 0.3.1: the WordPress checks report differently for a site installed in a subfolder. No check is added, so the audit still has 165 checks, 115 of them scored.
