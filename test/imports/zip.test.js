@@ -3,15 +3,8 @@ import { describe, it } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 import { ImportError } from '../../plugin/server/src/imports/errors.js';
 import { ZIP_LIMITS, crc32, looksLikeZip, openZip } from '../../plugin/server/src/imports/zip.js';
+import { assertWithin, cpuMsAsync } from '../helpers/timing.js';
 import { makeZip } from '../helpers/zip.js';
-
-/** CPU time of a call, in milliseconds: user and system time of this process, not wall-clock time. */
-async function cpuMs(/** @type {() => Promise<unknown>} */ call) {
-  const start = process.cpuUsage();
-  await call().catch(() => {});
-  const used = process.cpuUsage(start);
-  return (used.user + used.system) / 1000;
-}
 
 /** @param {string} code @param {RegExp} [message] */
 const importError = (code, message) => (/** @type {unknown} */ error) =>
@@ -83,17 +76,18 @@ describe('openZip', () => {
     it('is refused before unpacking when its stated size is over the limit', async () => {
       const zip = openZip(makeZip([{ name: 'a.csv', data: zeros.subarray(0, 1), packed: bomb, size: zeros.length, crc: 0 }]));
       await assert.rejects(zip.read('a.csv'), importError('LIMIT', /unpacks to 64 MB, more than the 20 MB/));
-      assert.ok((await cpuMs(() => zip.read('a.csv'))) < 20, 'refused without unpacking');
+      // Refusing a read takes no measurable time, and Windows counts CPU time in steps of about 15.6 ms: a hundred
+      // reads are timed together. Unpacking the bomb takes about 30 ms each time, so a hundred would take seconds.
+      assertWithin(await cpuMsAsync(() => Promise.allSettled(Array.from({ length: 100 }, () => zip.read('a.csv')))), 300, 'a hundred refused reads, none unpacked');
     });
 
     it('stops unpacking at its stated size when it claims to be small', async () => {
       const zip = openZip(makeZip([{ name: 'a.csv', data: zeros.subarray(0, 1024), packed: bomb, size: 1024 }]));
       await assert.rejects(zip.read('a.csv'), importError('MALFORMED', /does not unpack to the size/));
-      // Five reads, timed together and built outside the timing: Windows counts CPU time in steps of about 15.6 ms,
-      // so one short read can show 30 ms. Unpacking the whole bomb takes over 50 ms each time.
-      const zips = Array.from({ length: 5 }, () => openZip(makeZip([{ name: 'b.csv', data: zeros.subarray(0, 1024), packed: bomb, size: 1024 }])));
-      const ms = await cpuMs(() => Promise.allSettled(zips.map((each) => each.read('b.csv'))));
-      assert.ok(ms < 100, `took ${ms} ms of CPU for five reads; unpacking the whole bomb takes far longer`);
+      // A hundred reads, timed together and built outside the timing: Windows counts CPU time in steps of about 15.6 ms,
+      // so one short read can show 30 ms. Unpacking the whole bomb takes about 30 ms each time, so a hundred would take seconds.
+      const zips = Array.from({ length: 100 }, () => openZip(makeZip([{ name: 'b.csv', data: zeros.subarray(0, 1024), packed: bomb, size: 1024 }])));
+      assertWithin(await cpuMsAsync(() => Promise.allSettled(zips.map((each) => each.read('b.csv')))), 300, 'a hundred reads that stop at the stated size');
     });
 
     it('cannot unpack more than the total budget through entries that point at the same data', async () => {

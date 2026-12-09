@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { extractHtml } from '../../plugin/server/src/extract/html.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 
 /** React's boundary-completion function, abridged to an empty body. */
 const RUNTIME = '$RC=function(a,b){}';
@@ -140,14 +141,13 @@ test('a page with thousands of ids still has its streamed footer read as reveale
 });
 
 test('nested boundaries with a long fallback are read in a bounded time', () => {
-  const n = 2400;
-  const html = Array.from({ length: n }, (_, i) => `<!--$?--><template id="B:${i}"></template>`).join('') + '<!--x-->'.repeat(180_000) + '<!--/$-->'.repeat(n)
+  const n = 5000;
+  const html = Array.from({ length: n }, (_, i) => `<!--$?--><template id="B:${i}"></template>`).join('') + '<!--x-->'.repeat(150_000) + '<!--/$-->'.repeat(n)
     + Array.from({ length: n }, (_, i) => `<div hidden id="S:${i}"></div>`).join('') + `<script>${RUNTIME};${Array.from({ length: n }, (_, i) => `$RC("B:${i}","S:${i}")`).join(';')}</script>`;
-  const start = process.cpuUsage();
+  const start = cpuNow();
   extract(html);
-  const used = process.cpuUsage(start);
-  // The first version took about 13 seconds of CPU here.
-  assert.ok((used.user + used.system) / 1000 < 3000, `took ${(used.user + used.system) / 1000} ms of CPU time`);
+  // Without the budget of steps this takes about 24 seconds of CPU here: 5000 boundaries around 150,000 comments.
+  assertWithin(cpuNow() - start, 10_000, '5000 nested boundaries with a long fallback');
 });
 
 // Review of the small fixes, 2026-11-12: shapes React never writes, places no visitor sees, ids an SVG element

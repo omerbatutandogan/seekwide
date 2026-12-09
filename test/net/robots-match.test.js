@@ -8,15 +8,10 @@ import { test } from 'node:test';
 import { compileGroup, compileRule, decidingRule, ruleMatches } from '../../plugin/server/src/net/robots-match.js';
 import { groupFor, parseRobotsTxt } from '../../plugin/server/src/net/robots-parse.js';
 import { loadRobots } from '../../plugin/server/src/net/robots.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { fakeFetch } from './fake-fetch.js';
 
 const ORIGIN = 'https://site.test';
-
-/** CPU time of this process in milliseconds; a busy machine does not change it. */
-const cpuMs = () => {
-  const usage = process.cpuUsage();
-  return (usage.user + usage.system) / 1000;
-};
 
 /**
  * Google's matcher: every length of the path the pattern can match so far is
@@ -100,9 +95,9 @@ test('a 500 KiB file of wildcard rules and a long URL are evaluated quickly', as
   const text = `User-agent: *\n${`${rule}\n`.repeat(Math.floor((500 * 1024) / (rule.length + 1)) - 1)}`;
   const { fetch } = fakeFetch({ [`${ORIGIN}/robots.txt`]: { status: 200, text } });
   const robots = await loadRobots(ORIGIN, { fetch });
-  const started = cpuMs();
+  const started = cpuNow();
   for (let i = 0; i < 20; i += 1) assert.equal(robots.isAllowed(`${ORIGIN}/${'a'.repeat(2000)}${i}`), true);
-  assert.ok(cpuMs() - started < 3000, `took ${cpuMs() - started} ms`);
+  assertWithin(cpuNow() - started, 3000, '20 checks of a 2000-character path against 500 KiB of wildcard rules');
   assert.equal(robots.isAllowed(`${ORIGIN}/${'a'.repeat(30)}b`), false);
 });
 

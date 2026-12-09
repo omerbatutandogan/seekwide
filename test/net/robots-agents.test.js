@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { MAX_GENERAL_DISALLOWS, loadRobots } from '../../plugin/server/src/net/robots.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { fakeFetch } from './fake-fetch.js';
 
 const IMAGE = ['Googlebot-Image', 'Googlebot'];
@@ -160,9 +161,9 @@ test('generalGroup stays bounded for a large file of wildcard rules in both grou
   const star = Array.from({ length: 3000 }, (_, i) => `Disallow: /${'a'.repeat(40)}*b*c*${i}`).join('\n');
   const own = Array.from({ length: 3000 }, (_, i) => `Disallow: /*a*a*a*z${i}`).join('\n');
   const file = await robots(`User-agent: *\n${star}\n\nUser-agent: GPTBot\nUser-agent: ClaudeBot\n${own}\n`);
-  const started = performance.now();
+  const started = cpuNow();
   const general = file.generalGroup();
   general.dropped(['GPTBot']);
   general.dropped(['ClaudeBot']);
-  assert.ok(performance.now() - started < 15_000);
+  assertWithin(cpuNow() - started, 15_000, 'generalGroup and two dropped lists for 6000 wildcard rules');
 });

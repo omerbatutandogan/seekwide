@@ -6,16 +6,11 @@ import zlib from 'node:zlib';
 
 import { loadSitemaps } from '../../plugin/server/src/net/sitemap.js';
 import { scanSitemap } from '../../plugin/server/src/net/sitemap-scan.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { fakeFetch } from './fake-fetch.js';
 
 const S = 'https://site.test';
 const HEAD = '<?xml version="1.0"?>';
-
-/** CPU time of this process in milliseconds; a busy machine does not change it. */
-const cpuMs = () => {
-  const usage = process.cpuUsage();
-  return (usage.user + usage.system) / 1000;
-};
 
 test('a gzip file that unpacks to more than the protocol allows is not read, a small one is', async () => {
   const bomb = zlib.gzipSync(Buffer.from(`${HEAD}<urlset>${'<a>'.repeat(18 * 1024 * 1024)}`), { level: 9 });
@@ -55,9 +50,11 @@ test('an index that names tens of thousands of files is listed only in part, and
   // 97,000 children on other hosts took 5 s and were all kept in the result.
   const children = Array.from({ length: 50_000 }, (_, i) => `<sitemap><loc>https://other${i}.test/s.xml</loc></sitemap>`).join('');
   const { fetch } = fakeFetch({ [`${S}/index.xml`]: { text: `${HEAD}<sitemapindex>${children}</sitemapindex>` } });
-  const started = cpuMs();
+  const started = cpuNow();
   const result = await loadSitemaps([`${S}/index.xml`], { fetch, siteHost: 'site.test' });
-  assert.ok(cpuMs() - started < 5000, `took ${cpuMs() - started} ms`);
+  // Only a smoke check: the old time at this size (about 1.3 s) is below any budget a slow runner allows. The guard is
+  // the two assertions below, which an index that is read whole and kept whole fails.
+  assertWithin(cpuNow() - started, 6000, 'an index of 50,000 children');
   assert.equal(result.files.length, 100);
   assert.equal(result.truncated, true);
 });

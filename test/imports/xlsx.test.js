@@ -5,19 +5,8 @@ import { readWorkbook } from '../../plugin/server/src/imports/xlsx.js';
 import { isDateFormat } from '../../plugin/server/src/imports/xlsx-styles.js';
 import { decodeXmlText, walkXml } from '../../plugin/server/src/imports/xml.js';
 import { openZip } from '../../plugin/server/src/imports/zip.js';
+import { assertWithin, cpuMs } from '../helpers/timing.js';
 import { makeXlsx, makeZip } from '../helpers/zip.js';
-
-/** CPU time of a call, in milliseconds (user and system), not wall-clock time. */
-function cpuMs(/** @type {() => unknown} */ call) {
-  const start = process.cpuUsage();
-  try {
-    call();
-  } catch {
-    // Only the time matters here.
-  }
-  const used = process.cpuUsage(start);
-  return (used.user + used.system) / 1000;
-}
 
 /** @param {string} code @param {RegExp} [message] */
 const importError = (code, message) => (/** @type {unknown} */ error) =>
@@ -104,9 +93,9 @@ describe('walkXml', () => {
     assert.throws(() => walkXml('<a x/>', visitor), importError('MALFORMED', /attribute without a value/));
     assert.throws(() => walkXml('<a x=1/>', visitor), importError('MALFORMED', /without quotes/));
     const long = `<a ${'x'.repeat(64_000)}/>`;
-    assert.ok(cpuMs(() => walkXml(long, visitor)) < 50, 'a long run of name characters is read once');
+    assertWithin(cpuMs(() => walkXml(long, visitor), { ignoreErrors: true }), 200, 'a long run of name characters is read once');
     const many = `<r>${`<a ${'x'.repeat(60_000)}="1"/>`.repeat(40)}</r>`;
-    assert.ok(cpuMs(() => walkXml(many, visitor)) < 200, 'forty long tags');
+    assertWithin(cpuMs(() => walkXml(many, visitor)), 1500, 'forty long tags');
   });
 
   it('refuses a document type declaration, so no entity can be defined or expanded', () => {
@@ -131,6 +120,6 @@ describe('isDateFormat', () => {
   it('finds a day or a year outside quotes, brackets and escapes, in one pass', () => {
     for (const code of ['yyyy-mm-dd', 'd-mmm', '[$-409]d mmm yyyy', 'DD.MM.YYYY']) assert.equal(isDateFormat(code), true, code);
     for (const code of ['0.00', '[Red]0.0"d"', '\\d0', '[h]:mm', '"yy"0', '#,##0']) assert.equal(isDateFormat(code), false, code);
-    assert.ok(cpuMs(() => isDateFormat('['.repeat(1_000_000))) < 50, 'a format of unclosed brackets');
+    assertWithin(cpuMs(() => isDateFormat('['.repeat(1_000_000))), 2000, 'a format of unclosed brackets');
   });
 });

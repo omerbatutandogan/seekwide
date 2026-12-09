@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { parseDictionary, readContentSignal, readContentUsage } from '../../plugin/server/src/net/ai-prefs.js';
 import { loadRobots } from '../../plugin/server/src/net/robots.js';
 import { MAX_PREFERENCE_LINES, parseRobotsTxt } from '../../plugin/server/src/net/robots-parse.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { fetchResult } from './fake-fetch.js';
 
 test('parseDictionary reads a Structured Field Dictionary and refuses what is not one', () => {
@@ -34,13 +35,13 @@ test('readContentSignal: name=value pairs; Cloudflare\'s signals take their valu
 
 test('a hostile value is read in linear time', () => {
   const long = `${'a'.repeat(400)}=${'b'.repeat(400)}${', x'.repeat(5000)}`;
-  const started = performance.now();
+  const started = cpuNow();
   for (let i = 0; i < 200; i += 1) {
     readContentUsage(long);
     readContentSignal(long);
     readContentUsage(`train-ai=(${' a'.repeat(5000)}`);
   }
-  assert.ok(performance.now() - started < 2000);
+  assertWithin(cpuNow() - started, 2000, '200 rounds of hostile preference values');
 });
 
 test('robots.txt keeps the first preference lines, clipped, without changing groups', () => {
