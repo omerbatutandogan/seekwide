@@ -2,6 +2,14 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Added
+
+- **A project folder for other MCP clients.** Outside Claude Code the server takes its project folder from the `project_dir` argument or from a new variable, `SEEKWIDE_PROJECT_DIR`; with neither it refuses a call that needs one, with a message that says how to give one, instead of writing `.seekwide/` into whatever folder the client started it in (Claude Desktop starts servers in `/`). Under Claude Code nothing changes: `CLAUDE_PROJECT_DIR` comes first, and the working folder is still the default. A placeholder left unfilled, such as `${user_config.project_dir}`, counts as not set.
+- **A clear message on an old Node.js.** Below Node.js 22 the server now prints what it needs and exits, instead of failing inside the server; `plugin/server/src/index.js` checks the version and then loads the server from `main.js`.
+- **A test that what Claude Code sees stays the same.** It starts the server as Claude Code does and compares the handshake reply, the tool list, five tool results and a hash of every skill and reference file with a snapshot taken at 0.21.0 (`test/claude-code-surface.json`, written by `scripts/claude-code-surface.js --write`).
+
 ## 0.21.0 (2026-12-10)
 
 A reach import from Instagram. Rule set 0.3.4, unchanged: no check is added, removed or changed, so the audit still has 165 checks, 115 of them scored, and no finding or score changes.

@@ -12,7 +12,7 @@ A user runs `/seekwide:basic https://example.com`. The plugin crawls the site po
 skill (SKILL.md)
    │  calls MCP tools
    ▼
-MCP server (plugin/server/src/index.js)
+MCP server (plugin/server/src/index.js checks the Node version, then loads main.js)
    ├─ crawl_start / crawl_status ──► crawl/  ──► net/ (safe-fetch, robots, sitemap)
    │                                   └──────► extract/ (HTML → PageRecord)
    ├─ project_detect ──► repo/ (what kind of project the folder holds, which file answers a URL)
@@ -23,6 +23,8 @@ MCP server (plugin/server/src/index.js)
    ├─ log_import ──► logs/ (access log files in the project: plain or gzip) ──► store/ (.seekwide/imports/server_logs.json)
    └─ report_render ──► report/ (Markdown, HTML), with the imported search data and server logs
 ```
+
+Every tool that keeps something works in a project folder, which holds `.seekwide/`: the `project_dir` argument when given, else Claude Code's project folder (`CLAUDE_PROJECT_DIR`), else `SEEKWIDE_PROJECT_DIR`, else the working folder, but only when the server runs under Claude Code. Other clients start servers in a folder of their own choosing (Claude Desktop uses `/`), so there the server refuses a call that names no folder rather than mix one site's profile, plan and runs with another's (`defaultProjectDir` in `config.js`).
 
 Search data comes in as a file: the user downloads a Performance export from Google Search Console or the Pages table of Bing Webmaster Tools' Search Performance report into the project folder, `search_data_import` reads and stores it, and the report shows it and orders findings by the impressions of their pages (4.17). No account is connected and nothing is sent.
 
