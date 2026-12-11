@@ -59,6 +59,30 @@ export function runTools(deps) {
    * @param {string} ref
    */
   const load = (projectDir, ref) => withStoreErrors(() => deps.loadRun(projectDir, ref));
+  /**
+   * The run a result was built from, so the panel's data does not read and check a run of up to 20 MB a second time.
+   * @type {WeakMap<object, {projectDir: string, run: import('../types.js').Run}>}
+   */
+  const loaded = new WeakMap();
+  /**
+   * @param {Record<string, unknown>} result
+   * @param {string} projectDir
+   * @param {import('../types.js').Run} run
+   */
+  const remember = (result, projectDir, run) => {
+    loaded.set(result, { projectDir, run });
+    return result;
+  };
+  /**
+   * @param {Record<string, unknown>} value
+   * @param {Record<string, any>} args
+   */
+  const loadedRun = async (value, args) => {
+    const known = loaded.get(value);
+    if (known) return known;
+    const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
+    return { projectDir, run: await deps.loadRun(projectDir, String(value.run_id)) };
+  };
 
   return [
     {
@@ -90,10 +114,7 @@ export function runTools(deps) {
         additionalProperties: false,
       },
       ui: AUDIT_PANEL_LINK,
-      structured: panelResult(deps, 'findings', async (value, args) => {
-        const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
-        return { projectDir, run: await deps.loadRun(projectDir, String(value.run_id)) };
-      }),
+      structured: panelResult(deps, 'findings', loadedRun),
       async handler(args) {
         const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
         const run = await load(projectDir, args.run_id ?? 'last');
@@ -121,7 +142,7 @@ export function runTools(deps) {
             copyrights: wordfenceCopyrights(vulnerable),
           },
         };
-        return {
+        return remember({
           run_id: run.run_id,
           total: matches.length,
           returned: findings.length,
@@ -129,7 +150,7 @@ export function runTools(deps) {
           findings,
           ...wordfence,
           _note: UNTRUSTED_NOTE,
-        };
+        }, projectDir, run);
       },
     },
     {
@@ -166,10 +187,7 @@ export function runTools(deps) {
         additionalProperties: false,
       },
       ui: AUDIT_PANEL_LINK,
-      structured: panelResult(deps, 'compare', async (value, args) => {
-        const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
-        return { projectDir, run: await deps.loadRun(projectDir, String(value.run_id)) };
-      }),
+      structured: panelResult(deps, 'compare', loadedRun),
       async handler(args) {
         const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
         const current = await load(projectDir, args.run_id ?? 'last');
@@ -199,7 +217,7 @@ export function runTools(deps) {
             };
           }
         }
-        return {
+        return remember({
           base_run_id: comparison.base_run_id,
           run_id: comparison.run_id,
           resolved_total: comparison.resolved.length,
@@ -211,7 +229,7 @@ export function runTools(deps) {
           added: comparison.added.slice(0, limit).map(compactFinding),
           ...(pages === undefined ? {} : { pages }),
           _note: UNTRUSTED_NOTE,
-        };
+        }, projectDir, current);
       },
     },
   ];

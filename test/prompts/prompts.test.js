@@ -85,7 +85,7 @@ describe('the prompts', () => {
   it('name other prompts, and say what the fix command needs', () => {
     const plan = /** @type {any} */ (prompts.find((prompt) => prompt.name === 'plan')).get({});
     assert.match(plan, /the `start` prompt/);
-    assert.match(plan, /Seekwide's fix command \(it needs a client that can run commands and edit files\)/);
+    assert.match(plan, /Seekwide's fix command \(it needs Claude Code with the Seekwide plugin\)/);
   });
 });
 

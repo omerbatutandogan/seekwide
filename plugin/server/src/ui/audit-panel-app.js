@@ -256,7 +256,7 @@ export function auditPanelApp(win, config) {
   async function proposeMessage(text) {
     try {
       const result = await request('ui/message', { role: 'user', content: [{ type: 'text', text }] });
-      state.notice = result && result.isError ? 'The host did not take the message.' : 'The message is in your chat box. Send it to ask Claude.';
+      state.notice = result && result.isError ? 'The host did not take the message.' : 'The message is in your chat box. Send it to ask the assistant.';
     } catch (error) {
       state.notice = `The host did not take the message: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -269,6 +269,16 @@ export function auditPanelApp(win, config) {
     const args = { run_id: state.run.run_id };
     if (typeof state.run.project_dir === 'string') args.project_dir = state.run.project_dir;
     return args;
+  }
+
+  /**
+   * The documentation a finding's check rests on, from the server's own checks, never from the saved run.
+   * @param {Record<string, any>} finding
+   */
+  function docRef(finding) {
+    const refs = state.run && state.run.doc_refs;
+    const ref = refs && typeof refs === 'object' && Object.hasOwn(refs, String(finding.check_id)) ? refs[String(finding.check_id)] : null;
+    return typeof ref === 'string' ? ref : null;
   }
 
   /** The run shown now, to tell whether an answer that arrives later is still about it. */
@@ -358,6 +368,15 @@ export function auditPanelApp(win, config) {
     return null;
   }
 
+  /**
+   * The project folder for a proposed message: outside Claude Code the tools need it, and the
+   * model may not remember it. It comes from the server's own summary; anything odd is left out.
+   */
+  function folderArg() {
+    const dir = state.run && state.run.project_dir;
+    return typeof dir === 'string' && dir.length <= 1024 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}"`]/u.test(dir) ? `, project_dir ${JSON.stringify(dir)}` : '';
+  }
+
   /** @param {any} finding */
   async function askAbout(finding) {
     const runId = String(state.run.run_id);
@@ -375,14 +394,14 @@ export function auditPanelApp(win, config) {
     }
     await proposeMessage(
       `Explain finding ${index} of check ${checkId} in Seekwide run ${runId}. ` +
-        `Read it with findings_query (run_id "${runId}", check_id "${checkId}", offset ${index}, limit 1).`,
+        `Read it with findings_query (run_id "${runId}"${folderArg()}, check_id "${checkId}", offset ${index}, limit 1).`,
     );
   }
 
   function askForReport() {
     const runId = String(state.run.run_id);
     if (!RUN_ID.test(runId)) return;
-    void proposeMessage(`Write the Seekwide report for run ${runId} with report_render.`);
+    void proposeMessage(`Write the Seekwide report for run ${runId} with report_render${folderArg() === '' ? '' : ` (${folderArg().slice(2)})`}.`);
   }
 
   /**
@@ -548,7 +567,7 @@ export function auditPanelApp(win, config) {
     return el('section', {}, [
       filters,
       el('p', { class: 'mut', text: `${count(list.total, 'finding')}${list.total > list.items.length ? `, ${list.items.length} shown` : ''}.` }),
-      list.asCalled ? el('p', { class: 'mut', text: `Listed as Claude asked for them, with filters the panel cannot see. Pick a filter${list.next !== null ? ' or Show more' : ''} to list them here in priority order.` }) : null,
+      list.asCalled ? el('p', { class: 'mut', text: `Listed as the assistant asked for them, with filters the panel cannot see. Pick a filter${list.next !== null ? ' or Show more' : ''} to list them here in priority order.` }) : null,
       el('div', { class: 'list' }, rows),
       list.next !== null ? button(state.busy ? 'Loading…' : 'Show more', () => void loadFindings(true)) : null,
     ]);
@@ -590,9 +609,9 @@ export function auditPanelApp(win, config) {
     const page = state.pages[finding.id];
     const actions = [
       typeof finding.url === 'string' && typeof state.run.job_id === 'string' ? button('Page details', () => void loadPage(finding)) : null,
-      typeof finding.doc_ref === 'string' && state.hostCapabilities.openLinks ? button('Official documentation', () => openLink(finding.doc_ref)) : null,
+      typeof docRef(finding) === 'string' && state.hostCapabilities.openLinks ? button('Official documentation', () => openLink(docRef(finding))) : null,
       typeof finding.url === 'string' && state.hostCapabilities.openLinks ? button('Open the page', () => openLink(finding.url)) : null,
-      state.hostCapabilities.message && CHECK_ID.test(String(finding.check_id)) ? button('Ask Claude about this finding', () => void askAbout(finding), 'btn primary') : null,
+      state.hostCapabilities.message && CHECK_ID.test(String(finding.check_id)) ? button('Ask about this finding', () => void askAbout(finding), 'btn primary') : null,
     ];
     return el('div', { class: 'detail' }, [
       el('dl', {}, facts.flatMap(([name, value]) => [el('dt', { text: name }), el('dd', { class: 'u', text: value })])),
@@ -617,7 +636,7 @@ export function auditPanelApp(win, config) {
       ['Title', plain(Array.isArray(record.titles) ? record.titles[0] : null)],
       ['Description', plain(Array.isArray(record.meta_descriptions) ? record.meta_descriptions[0] : null)],
       ['Canonical', plain(Array.isArray(record.canonicals) && record.canonicals[0] ? record.canonicals[0].url : null)],
-      ['Headings', String(Array.isArray(record.headings) ? record.headings.length : 0)],
+      ['Headings', Number.isInteger(data.counts && data.counts.headings) ? String(data.counts.headings) : String(Array.isArray(record.headings) ? record.headings.length : 0)],
       ['Words', plain(record.word_count)],
     ];
     return el('div', { class: 'pagebox' }, [
@@ -635,7 +654,12 @@ export function auditPanelApp(win, config) {
     const rows = Object.keys(scores).map((key) => {
       const entry = scores[key] ?? {};
       const delta = typeof entry.delta === 'number' ? (entry.delta > 0 ? `+${entry.delta}` : String(entry.delta)) : '—';
-      return el('tr', {}, [el('td', { text: moduleLabel(key) }), el('td', { text: plain(entry.from) }), el('td', { text: plain(entry.to) }), el('td', { class: 'num', text: delta })]);
+      const counted = 'from_count' in entry || 'to_count' in entry;
+      /** @param {any} score @param {any} tally */
+      const shown = (score, tally) => counted
+        ? (tally && Number.isInteger(tally.passed) && Number.isInteger(tally.of) ? `${tally.passed} of ${tally.of} passed` : '—')
+        : plain(score);
+      return el('tr', {}, [el('td', { text: moduleLabel(key) }), el('td', { text: shown(entry.from, entry.from_count) }), el('td', { text: shown(entry.to, entry.to_count) }), el('td', { class: 'num', text: delta })]);
     });
     /** @param {string} title @param {any[]} items @param {number} total */
     const list = (title, items, total) => el('div', {}, [
@@ -663,7 +687,7 @@ export function auditPanelApp(win, config) {
     pathField = null;
     return el('div', { class: 'report' }, [
       el('span', { class: 'mut', text: 'The full report is not written yet.' }),
-      state.hostCapabilities.message ? button('Ask Claude to write it', askForReport) : null,
+      state.hostCapabilities.message ? button('Ask the assistant to write it', askForReport) : null,
     ]);
   }
 
