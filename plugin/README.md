@@ -1,10 +1,10 @@
 # Seekwide
 
-Claude Code plugin for site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and fixes verified by a second audit.
+Site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and, in Claude Code, fixes verified by a second audit.
 
-This folder is the plugin as Claude Code installs it. The full documentation is in the [repository](https://github.com/omerbatutandogan/seekwide); the links are at the end.
+Seekwide is a Claude Code plugin, and its server is a stdio MCP server that other MCP clients can start too. This folder is the plugin as Claude Code installs it and the `seekwide` package on npm. The full documentation is in the [repository](https://github.com/omerbatutandogan/seekwide); the links are at the end.
 
-## Install
+## Install in Claude Code
 
 You need Claude Code, and Node.js 22 or later with npm on your `PATH` (the plugin's server runs with `node`). In Claude Code, add the repository as a plugin marketplace, then install the plugin from it:
 
@@ -22,7 +22,27 @@ Start a new Claude Code session, then audit a site:
 /seekwide:basic https://www.your-site.com
 ```
 
+## Use it in another MCP client
+
+The npm package starts the same server with `npx`. It needs Node.js 22 or later. Outside Claude Code the server has no default folder, so set `SEEKWIDE_PROJECT_DIR` to the absolute path of the folder that should hold the site's `.seekwide/` data (profile, plan, runs and reports). The optional keys go in as `SEEKWIDE_GOOGLE_API_KEY` (Core Web Vitals) and `SEEKWIDE_WORDFENCE_API_KEY` (WordPress vulnerabilities). For example, in Claude Desktop's `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "seekwide": {
+      "command": "npx",
+      "args": ["-y", "seekwide@0.22.0"],
+      "env": { "SEEKWIDE_PROJECT_DIR": "/path/to/your/site-project" }
+    }
+  }
+}
+```
+
+The setup for VS Code, Gemini CLI, OpenAI Codex and Cursor, what works in each (the audit panel, the workflows as prompts) and how to update the pinned version are in [docs/OTHER-CLIENTS.md](https://github.com/omerbatutandogan/seekwide/blob/main/docs/OTHER-CLIENTS.md). The `fix` workflow and audits of a project in its own folder need Claude Code.
+
 ## Commands
+
+In Claude Code:
 
 | Command | What it does |
 |---|---|

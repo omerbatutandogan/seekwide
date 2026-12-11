@@ -22,6 +22,25 @@ Work goes through `dev` before it reaches `main`:
 
 A release is tagged on `main` (`vX.Y.Z`) right after the merge that brings it there. CI runs on every pull request and on pushes to `dev` and `main`.
 
+## Releasing
+
+The owner releases; nothing here runs without them. A release is a version of the plugin and of the npm package `seekwide`, which are built from the same `plugin/` folder.
+
+1. On a branch from `dev`: date the `## Unreleased` heading of `CHANGELOG.md`, raise the version in `plugin/package.json`, `plugin/package-lock.json` (its two `version` fields) and `plugin/.claude-plugin/plugin.json` to the same number, and change the pinned `seekwide@X.Y.Z` in `docs/OTHER-CLIENTS.md` and `plugin/README.md` to it. `node scripts/check-directory-rules.js` and `test/package/npm-pack.test.js` fail when these differ.
+2. Merge it into `dev`, then `dev` into `main`.
+3. Tag the merge on `main` as `vX.Y.Z` and create the GitHub release for the tag with the changelog's notes (Releases, "Draft a new release").
+4. The tag starts `.github/workflows/publish-npm.yml`. It checks that the tag is `v` plus the version in `plugin/package.json`, installs and runs the tests, and publishes `plugin/` with `npm publish --provenance --access public`. It skips the publish, with a notice, when that version is already on npm.
+5. Check the package: `npm view seekwide version` shows the new version, and the version's page on npmjs.com shows a provenance section that names this repository, the commit and the workflow run. `npm audit signatures`, run in a project that installed it, checks the provenance and the registry's signatures.
+
+The workflow uses npm's trusted publishing: npmjs.com trusts this repository's `publish-npm.yml`, and the workflow proves that it is that file with GitHub's OpenID Connect token, so no npm token is kept in the repository's secrets. A trusted publisher is set in the settings of a package that exists, so the first version is published by hand, once:
+
+1. On your own machine, signed in to npm (`npm login`, with two-factor authentication), at the release commit on `main`: `npm publish --access public` in `plugin/`. npm asks for a one-time password. This version has no provenance; the ones the workflow publishes do.
+2. On npmjs.com, open the package's Settings, "Trusted Publisher", choose GitHub Actions and enter the owner `omerbatutandogan`, the repository `seekwide` and the workflow file `publish-npm.yml`; leave the environment empty.
+3. In the same Settings, under "Publishing access", choose to require two-factor authentication and disallow tokens. The workflow keeps working, since trusted publishing uses no token.
+4. Push the tag. The workflow finds the version already on npm and stops there; the next release is published by it.
+
+npm's trusted publishing needs npm 11.5.1 or later and Node.js 22.14.0 or later; the workflow installs npm 11.21.3. Provenance is made only for a public repository on GitHub-hosted runners, which this is. A package can have one trusted publisher at a time. (npm's documentation on trusted publishing and provenance, read on 2026-12-11.)
+
 ## Reporting a wrong finding
 
 A finding that is wrong on your site is the most useful report you can send. Open an issue (the "Wrong finding" form asks for these) with:

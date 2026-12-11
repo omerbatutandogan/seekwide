@@ -54,10 +54,12 @@ export function stopAll() {
  *
  * @param {string} dir  Working folder, home and project folder of the server.
  * @param {Record<string, string>} env  The server's whole environment besides PATH and HOME.
- * @param {{requestTimeoutMs?: number}} [options]
+ * @param {{requestTimeoutMs?: number, command?: string[]}} [options]  `command`: the program and its
+ *   arguments to start instead of `node` with the repository's entry point (an installed package's `bin`).
  */
-export function startProcess(dir, env, { requestTimeoutMs = REQUEST_TIMEOUT_MS } = {}) {
-  const child = spawn(process.execPath, [ENTRY], { cwd: dir, env: { PATH: process.env.PATH, ...WINDOWS_ENV, HOME: dir, USERPROFILE: dir, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+export function startProcess(dir, env, { requestTimeoutMs = REQUEST_TIMEOUT_MS, command = [process.execPath, ENTRY] } = {}) {
+  const [program, ...args] = command;
+  const child = spawn(program, args, { cwd: dir, env: { PATH: process.env.PATH, ...WINDOWS_ENV, HOME: dir, USERPROFILE: dir, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   running.add(child);
   // A write to a server that was just killed fails with EPIPE; the request is rejected by the exit handler below.
   child.stdin.on('error', () => {});
