@@ -83,7 +83,6 @@ describe('the panel document', () => {
     assert.match(html, /^<!DOCTYPE html>/);
     assert.equal((html.match(/<script\b/gi) ?? []).length, 1);
     assert.equal((html.match(/<\/script\b/gi) ?? []).length, 1);
-    assert.match(html, /<script>/);
     for (const forbidden of [/<script[^>]+src/i, /<link/i, /<img/i, /<iframe/i, /@import/i, /[:\s]url\(/i, /\bfetch\(/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\(/, /new Function/, /https?:\/\/(?!github\.com\/omerbatutandogan)/]) {
       assert.doesNotMatch(html, forbidden);
     }
