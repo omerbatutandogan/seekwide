@@ -47,6 +47,7 @@ function startProcess(extraEnv = {}, options = {}) {
     SEEKWIDE_REPORT_BRAND: '${user_config.report_brand_name}',
     SEEKWIDE_REPORT_LOGO: '',
     SEEKWIDE_GOOGLE_API_KEY: '${user_config.google_api_key}',
+    SEEKWIDE_PROMPTS: 'off',
     ...extraEnv,
   }, options);
 }
@@ -171,4 +172,99 @@ test('a request fails instead of waiting when the server exits or does not answe
   const silent = startProcess({}, { requestTimeoutMs: 300 });
   await assert.rejects(silent.request({ id: /** @type {any} */ ({ not: 'an id' }), method: 'ping' }), /did not answer request/);
   await silent.close();
+});
+
+test('a client that shows panels gets the audit panel, its links and structured results; the text stays the same', async () => {
+  const UI_META = {
+    ...META,
+    'io.modelcontextprotocol/clientCapabilities': { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } },
+  };
+  const site = await startServer({
+    '/robots.txt': { headers: { 'content-type': 'text/plain' }, body: 'User-agent: *\nAllow: /\n' },
+    '/': { body: '<!doctype html><html lang="en"><head><title>&lt;script&gt;alert(1)&lt;/script&gt;</title></head><body><h1>Home</h1><a href="/gone">Gone</a></body></html>' },
+  });
+  const { request, close } = startProcess();
+  try {
+    /** @param {number} id @param {object} meta @param {string} name @param {Record<string, unknown>} args */
+    const call = async (id, meta, name, args) => (await request({ id, method: 'tools/call', params: { _meta: meta, name, arguments: args } })).result;
+
+    const discover = await request({ id: 1, method: 'server/discover', params: { _meta: UI_META } });
+    assert.deepEqual(discover.result.capabilities, { tools: {}, resources: {} });
+    assert.equal(discover.result.cacheScope, 'private');
+
+    const list = await request({ id: 2, method: 'tools/list', params: { _meta: UI_META } });
+    assert.equal(list.result.cacheScope, 'private');
+    const linked = list.result.tools.filter((/** @type {any} */ tool) => tool._meta).map((/** @type {any} */ tool) => [tool.name, tool._meta]);
+    assert.deepEqual(linked.sort(), [
+      ['audit_run', { ui: { resourceUri: 'ui://seekwide/audit' } }],
+      ['findings_query', { ui: { resourceUri: 'ui://seekwide/audit' } }],
+      ['runs_compare', { ui: { resourceUri: 'ui://seekwide/audit' } }],
+    ]);
+    const plainList = await request({ id: 3, method: 'tools/list', params: { _meta: META } });
+    assert.ok(plainList.result.tools.every((/** @type {any} */ tool) => tool._meta === undefined));
+
+    const resources = await request({ id: 4, method: 'resources/list', params: { _meta: UI_META } });
+    assert.deepEqual(resources.result.resources.map((/** @type {any} */ resource) => [resource.uri, resource.mimeType]), [['ui://seekwide/audit', 'text/html;profile=mcp-app']]);
+    const read = await request({ id: 5, method: 'resources/read', params: { _meta: UI_META, uri: 'ui://seekwide/audit' } });
+    assert.equal(read.result.contents[0].mimeType, 'text/html;profile=mcp-app');
+    assert.match(read.result.contents[0].text, /^<!DOCTYPE html>/);
+    assert.equal(typeof read.result.ttlMs, 'number');
+    assert.equal(read.result.cacheScope, 'private');
+
+    const started = JSON.parse((await call(10, META, 'crawl_start', { url: `${site.origin}/`, allow_localhost: true, max_pages: 2 })).content[0].text);
+    let status = JSON.parse((await call(11, META, 'crawl_status', { job_id: started.job_id, wait_seconds: 25 })).content[0].text);
+    for (let id = 12; status.status === 'running'; id += 1) status = JSON.parse((await call(id, META, 'crawl_status', { job_id: started.job_id, wait_seconds: 25 })).content[0].text);
+    assert.equal(status.status, 'done', JSON.stringify(status));
+
+    const audit = await call(30, UI_META, 'audit_run', { job_id: started.job_id, modules: ['seo', 'links'], check_core_web_vitals: false, check_outbound_links: false });
+    assert.equal(audit.isError, undefined, JSON.stringify(audit));
+    const auditValue = JSON.parse(audit.content[0].text);
+    assert.equal(auditValue.panel, undefined, 'the text carries no panel data');
+    assert.deepEqual({ ...audit.structuredContent, panel: undefined }, { ...auditValue, panel: undefined });
+    const panelRun = audit.structuredContent.panel.run;
+    assert.equal(audit.structuredContent.panel.view, 'audit');
+    assert.equal(panelRun.run_id, auditValue.run_id);
+    assert.equal(panelRun.job_id, started.job_id);
+    assert.equal(panelRun.findings_total, auditValue.totals.findings);
+    assert.deepEqual(panelRun.modules, auditValue.modules);
+    assert.equal(panelRun.report.html_written, false);
+
+    // The same call from a client without the extension: the same text, no structured result.
+    const uiFindings = await call(31, UI_META, 'findings_query', { order: 'priority' });
+    const plainFindings = await call(32, META, 'findings_query', { order: 'priority' });
+    assert.equal(uiFindings.content[0].text, plainFindings.content[0].text);
+    assert.equal(plainFindings.structuredContent, undefined);
+    assert.equal(uiFindings.structuredContent.panel.view, 'findings');
+    assert.ok(uiFindings.structuredContent.findings.length > 0);
+
+    await call(33, META, 'report_render', { formats: ['html'] });
+    const again = await call(34, UI_META, 'findings_query', {});
+    assert.equal(again.structuredContent.panel.run.report.html_written, true);
+
+    const second = JSON.parse((await call(35, META, 'audit_run', { job_id: started.job_id, modules: ['seo', 'links'], check_core_web_vitals: false, check_outbound_links: false })).content[0].text);
+    const compare = await call(36, UI_META, 'runs_compare', { run_id: second.run_id, base_run_id: auditValue.run_id });
+    assert.equal(compare.isError, undefined, JSON.stringify(compare));
+    assert.equal(compare.structuredContent.panel.view, 'compare');
+    assert.equal(compare.structuredContent.panel.run.run_id, second.run_id);
+
+    const unknown = await request({ id: 37, method: 'resources/list', params: { _meta: META } });
+    assert.equal(unknown.error.code, -32601);
+    await close();
+  } finally {
+    await site.close();
+  }
+});
+
+test('outside Claude Code, without SEEKWIDE_PROMPTS, the server offers the skills as prompts in both eras', async () => {
+  const { request, close } = startServerProcess(tmp, { SEEKWIDE_DATA_DIR: path.join(tmp, 'data'), SEEKWIDE_PROJECT_DIR: tmp });
+  const discover = await request({ id: 1, method: 'server/discover', params: { _meta: META } });
+  assert.deepEqual(discover.result.capabilities, { tools: {}, prompts: {} });
+  const list = await request({ id: 2, method: 'prompts/list', params: { _meta: META } });
+  assert.ok(list.result.prompts.some((/** @type {any} */ prompt) => prompt.name === 'start'));
+  assert.ok(list.result.prompts.every((/** @type {any} */ prompt) => prompt.name !== 'fix'));
+  const init = await request({ id: 3, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Visual Studio Code', version: '1.149' } } });
+  assert.deepEqual(init.result.capabilities, { tools: {}, prompts: {} });
+  const get = await request({ id: 4, method: 'prompts/get', params: { name: 'start', arguments: { arguments: 'example.com' } } });
+  assert.match(get.result.messages[0].content.text, /example\.com/);
+  await close();
 });

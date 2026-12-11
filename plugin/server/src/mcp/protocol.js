@@ -17,6 +17,11 @@ export const META_PROTOCOL_VERSION = 'io.modelcontextprotocol/protocolVersion';
 export const META_CLIENT_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities';
 export const META_SERVER_INFO = 'io.modelcontextprotocol/serverInfo';
 
+/** The MCP Apps extension (interactive panels), as a client declares it under `capabilities.extensions`. */
+export const UI_EXTENSION = 'io.modelcontextprotocol/ui';
+/** The MIME type of an MCP Apps panel: an HTML document the host renders in a sandboxed frame. */
+export const UI_MIME_TYPE = 'text/html;profile=mcp-app';
+
 export const ERROR = Object.freeze({
   PARSE: -32700,
   INVALID_REQUEST: -32600,
@@ -24,10 +29,17 @@ export const ERROR = Object.freeze({
   INVALID_PARAMS: -32602,
   INTERNAL: -32603,
   UNSUPPORTED_PROTOCOL_VERSION: -32022,
+  RESOURCE_NOT_FOUND: -32002,
 });
 
 /** Tool definitions do not change while the process runs; clients may cache the list for an hour. */
 export const LIST_TTL_MS = 3_600_000;
+
+/**
+ * How a modern-era answer may be cached: `public` when it is the same for every
+ * client, `private` when it depends on the capabilities the client declared.
+ * @typedef {'public'|'private'} CacheScope
+ */
 
 /**
  * A JSON-RPC error that the dispatcher sends back as an error response.
@@ -128,4 +140,37 @@ export function resolveEra(params, legacyVersion) {
  */
 export function supportsToolTitle(era) {
   return era.kind === 'modern' || era.version >= '2025-06-18';
+}
+
+/**
+ * What the server knows about the client that sent one request: the era it is
+ * served in and whether it declared the MCP Apps extension with the panel MIME
+ * type. Everything a non-Claude-Code client gets beyond tools hangs on `ui`.
+ * @typedef {{era: Era, ui: boolean}} Client
+ */
+
+/**
+ * Whether client capabilities declare the MCP Apps extension with support for
+ * `text/html;profile=mcp-app` (`capabilities.extensions["io.modelcontextprotocol/ui"].mimeTypes`).
+ * @param {unknown} capabilities
+ */
+export function declaresUi(capabilities) {
+  if (!isPlainObject(capabilities) || !isPlainObject(capabilities.extensions)) return false;
+  const ui = capabilities.extensions[UI_EXTENSION];
+  return isPlainObject(ui) && Array.isArray(ui.mimeTypes) && ui.mimeTypes.includes(UI_MIME_TYPE);
+}
+
+/**
+ * The client of one request. In the modern era its capabilities travel in the
+ * request's `_meta`; in the legacy era they are the ones the `initialize`
+ * request declared.
+ * @param {unknown} params           The request's params; `resolveEra` has accepted them.
+ * @param {Era} era
+ * @param {unknown} legacyCapabilities  `capabilities` of the legacy `initialize`, or null.
+ * @returns {Client}
+ */
+export function describeClient(params, era, legacyCapabilities) {
+  if (era.kind === 'legacy') return { era, ui: declaresUi(legacyCapabilities) };
+  const meta = isPlainObject(params) && isPlainObject(params._meta) ? params._meta : {};
+  return { era, ui: declaresUi(meta[META_CLIENT_CAPABILITIES]) };
 }

@@ -5,6 +5,8 @@
 /** @import { ToolDeps } from './index.js' */
 
 import { LIMITS, MODULES, SEVERITIES } from '../config.js';
+import { AUDIT_PANEL_LINK } from '../ui/audit-panel.js';
+import { panelResult } from './panel.js';
 import { ToolError } from '../mcp/stdio.js';
 import { clip } from '../util/strings.js';
 import { comparePages } from '../store/compare-pages.js';
@@ -87,6 +89,11 @@ export function runTools(deps) {
         },
         additionalProperties: false,
       },
+      ui: AUDIT_PANEL_LINK,
+      structured: panelResult(deps, 'findings', async (value, args) => {
+        const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
+        return { projectDir, run: await deps.loadRun(projectDir, String(value.run_id)) };
+      }),
       async handler(args) {
         const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
         const run = await load(projectDir, args.run_id ?? 'last');
@@ -158,6 +165,11 @@ export function runTools(deps) {
         },
         additionalProperties: false,
       },
+      ui: AUDIT_PANEL_LINK,
+      structured: panelResult(deps, 'compare', async (value, args) => {
+        const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
+        return { projectDir, run: await deps.loadRun(projectDir, String(value.run_id)) };
+      }),
       async handler(args) {
         const projectDir = resolveProjectDir(args.project_dir, deps.defaultProjectDir);
         const current = await load(projectDir, args.run_id ?? 'last');

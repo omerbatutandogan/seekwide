@@ -12,7 +12,7 @@ A user runs `/seekwide:basic https://example.com`. The plugin crawls the site po
 skill (SKILL.md)
    │  calls MCP tools
    ▼
-MCP server (plugin/server/src/index.js)
+MCP server (plugin/server/src/index.js checks the Node version, then loads main.js)
    ├─ crawl_start / crawl_status ──► crawl/  ──► net/ (safe-fetch, robots, sitemap)
    │                                   └──────► extract/ (HTML → PageRecord)
    ├─ project_detect ──► repo/ (what kind of project the folder holds, which file answers a URL)
@@ -23,6 +23,8 @@ MCP server (plugin/server/src/index.js)
    ├─ log_import ──► logs/ (access log files in the project: plain or gzip) ──► store/ (.seekwide/imports/server_logs.json)
    └─ report_render ──► report/ (Markdown, HTML), with the imported search data and server logs
 ```
+
+Every tool that keeps something works in a project folder, which holds `.seekwide/`: the `project_dir` argument when given, else Claude Code's project folder (`CLAUDE_PROJECT_DIR`), else `SEEKWIDE_PROJECT_DIR`, else the working folder, but only when the server runs under Claude Code. Other clients start servers in a folder of their own choosing (Claude Desktop uses `/`), so there the server refuses a call that names no folder rather than mix one site's profile, plan and runs with another's (`defaultProjectDir` in `config.js`).
 
 Search data comes in as a file: the user downloads a Performance export from Google Search Console or the Pages table of Bing Webmaster Tools' Search Performance report into the project folder, `search_data_import` reads and stores it, and the report shows it and orders findings by the impressions of their pages (4.17). No account is connected and nothing is sent.
 
@@ -82,7 +84,9 @@ plugin/server/data/ai-bots.json         AI crawlers and robots.txt tokens from t
   store/      index.js project.js errors.js fs-util.js runs.js run-file.js run-index.js run-validate.js profile.js
               profile-validate.js compare.js imports.js import-validate.js
   report/     markdown.js html.js search.js ai.js links.js reviews.js youtube.js social.js reach.js (+ shared helpers)
-  mcp/        stdio.js registry.js protocol.js lines.js schema.js
+  mcp/        stdio.js registry.js resources.js prompts.js protocol.js lines.js schema.js
+  ui/         audit-panel.js (the panel's document) audit-panel-app.js (its script, run in the client's frame)
+  prompts/    index.js: the skills as MCP prompts, for clients other than Claude Code
   tools/      index.js (+ one file per tool group, and the audit_run helpers audit-*.js, common.js and logo.js)
   deps.js     the tools' real dependencies, built from the environment
   index.js    entry point
@@ -436,21 +440,30 @@ The HTML report is one file: inline CSS, no scripts, no external requests (the l
 
 ```js
 /**
- * @param {{name: string, version: string, instructions?: string, tools: ToolDef[],
+ * @param {{name: string, version: string, instructions?: string, tools: ToolDef[], resources?: ResourceDef[],
  *          input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream}} options
  * @returns {{start(): void, close(): Promise<void>}}
  */
 export function createStdioServer(options)
-// ToolDef: {name, title, description, inputSchema, handler: (args: object, context: {signal: AbortSignal}) => Promise<unknown>}
+// ToolDef: {name, title, description, inputSchema, ui?: {resourceUri}, structured?: (value, args) => Promise<object>,
+//           handler: (args: object, context: {signal: AbortSignal}) => Promise<unknown>}
+// ResourceDef: {uri: 'ui://…', name, title, description, html: () => string, prefersBorder?, permissions?}
+// options.prompts?: () => PromptDef[], PromptDef: {name, title, description, arguments, get: (args) => string}
 export class ToolError extends Error {}
+export class ToolOutput { constructor({text, structured}); static of(value) }
 ```
 
 - Newline-delimited JSON-RPC 2.0. It speaks two generations of the protocol:
   - **MCP 2026-07-28**, which has no handshake: every request names its version in `_meta`, and the server answers `server/discover`.
   - **MCP 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05** through `initialize`, answering with the client's version when it is one of these.
-- Handles `ping`, `tools/list` and `tools/call`. Unknown requests get `-32601`; unknown notifications are ignored; malformed JSON gets `-32700`; an unknown tool or a malformed request gets `-32602`.
+- Handles `ping`, `tools/list` and `tools/call`, and `resources/list` and `resources/read` for a client that shows panels, and `prompts/list` and `prompts/get` when the server has prompts (below). Unknown requests get `-32601`; unknown notifications are ignored; malformed JSON gets `-32700`; an unknown tool or a malformed request gets `-32602`.
 - Arguments are validated against `inputSchema` by `mcp/schema.js`, a validator for the subset of JSON Schema the tools use (`type`, `properties`, `required`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `maxItems`, `additionalProperties: false`).
-- A handler's return value is sent as one text block of compact JSON. Invalid arguments and a `ToolError` become `isError: true` with a message that says what to do. Any other exception becomes `isError: true` with a generic message; the detail goes to the log.
+- A handler's return value is sent as one text block of compact JSON. A `ToolOutput` sets that text itself (`ToolOutput.of(value)` uses the same compact JSON) and adds `structured`, sent as `structuredContent` only to a client that shows panels: a client without the extension may give `structuredContent` to the model in place of the text. Invalid arguments and a `ToolError` become `isError: true` with a message that says what to do. Any other exception becomes `isError: true` with a generic message; the detail goes to the log.
+- **The client of a request.** `describeClient` (`mcp/protocol.js`) gives every request its era and whether the client declared the MCP Apps extension (`capabilities.extensions["io.modelcontextprotocol/ui"].mimeTypes` holding `text/html;profile=mcp-app`): in the legacy era from the capabilities of `initialize`, kept for the process; in the modern era from the request's own `_meta`, whatever an earlier `initialize` said. The tool list and every tool call get it.
+- **MCP Apps panels, for clients that show them.** `mcp/resources.js` holds the panels (`ResourceDef`, `ui://` URIs, MIME type `text/html;profile=mcp-app`). Only a client that declared the extension, of a server that has at least one panel, is offered `resources: {}` in `initialize` or `server/discover`, can call `resources/list` and `resources/read` (an unknown URI is `-32002` "Resource not found"), sees `_meta.ui.resourceUri` on a tool whose definition has `ui`, and gets `structuredContent` from a handler that returns a `ToolOutput`. Every other client, Claude Code among them, gets `{ tools: {} }`, `-32601` for `resources/*`, no `_meta` on tools and the text alone: `test/claude-code-surface.test.js` holds this. A tool that links to a panel the server does not have stops the server from starting.
+- **The audit panel** (`ui/audit-panel.js`, `ui/audit-panel-app.js`, `tools/panel.js`). `main.js` registers one panel, `ui://seekwide/audit`; `audit_run`, `findings_query` and `runs_compare` link to it and have a `structured` hook (`panelResult`), which the registry calls only for a client that shows panels, after the handler returned: it gives the handler's value plus `panel: {view, run}`, where `run` holds the run id, project folder, start URL, crawl id, module scores and coverage, finding counts, and the report paths with whether `report_render` wrote them. The text stays the value's compact JSON. The document is built on every read from the report's colour tokens (`COLORS_LIGHT`, `COLORS_DARK`, `FONTS` in `report/html-css.js`) and the source of `auditPanelApp`, which runs in the client's frame and is a hand-written MCP Apps bridge (protocol 2026-01-26): `ui/initialize`, then `ui/notifications/initialized`; it handles tool-input, tool-result, tool-cancelled and host-context-changed (theme, and the host's style variables whose names start with `--`), answers `ui/resource-teardown`, reports its height with `ui/notifications/size-changed` after every render and on resize, reads with `tools/call` (`findings_query`, `page_get`, `runs_compare`), opens http and https links with `ui/open-link`, and proposes messages with `ui/message`. A message is built from the run id and check id, each checked against its pattern, and a number, never from audited text. Every string reaches the document through `textContent` or a read-only field's `value`; the panel loads nothing and asks only for `clipboardWrite`. `test/helpers/panel-host.js` runs the script against a stand-in host and document in the tests.
+- **Prompts** (`mcp/prompts.js`, `prompts/index.js`). A server given `prompts` advertises `prompts: {}` to every client and answers `prompts/list` and `prompts/get` (an unknown prompt or argument, or a value that is not a string of at most 10,000 characters, is `-32602`); without it the methods stay `-32601`. `main.js` gives it only when `SEEKWIDE_PROMPTS` is not set (`promptsEnabled`); `plugin/.mcp.json` sets it to `off`, so Claude Code, which runs the skills, gets no prompts. `createPrompts` reads `plugin/skills/*/SKILL.md` on every request, leaves out `fix`, and `promptText` rewrites a skill for a client that has the tools but cannot run commands or edit files: a preface opens with "Everything you need is in this text; do not search for Seekwide's files." and says so; the frontmatter goes and its `description` is the prompt's; the `arguments` argument replaces `$ARGUMENTS`; `##` sections about repo mode and sentences about it, `--repo`, `source_dir`, `repo-mode.md` or `fix.md` are dropped (`dropRepoMode`); each `${CLAUDE_PLUGIN_ROOT}/references/x.md` the skill names, and each skill it tells the model to follow (`start` and `plan` name `basic` and `all`), is appended once as a section the text points to, a followed skill bringing its own references and a reference bringing nothing more; other skill mentions and `/seekwide:x` become "the `x` prompt", and `fix` is named as needing a client that runs commands and edits files. The skill files are never changed.
+- **Caching hints.** In the modern era every result carries `resultType: "complete"`; `server/discover`, `tools/list`, `resources/list`, `resources/read`, `prompts/list` and `prompts/get` carry `ttlMs` and `cacheScope`. `cacheScope` is `private` when the answer depends on the client's capabilities: `server/discover` of a server with panels, `tools/list` when a tool links to a panel, and both `resources/*` methods; otherwise `public`.
 - **Cancellation.** Each `tools/call` has an `AbortController`. `notifications/cancelled` aborts it and the call gets no answer; the handler receives the signal as `context.signal`. `audit_run` passes it to the link check, the image check and the Core Web Vitals measurement, so no request starts after it fires, and checks it again before saving, so a cancelled audit saves nothing. A measurement that several audits wait for stops only when all of them were cancelled, and one that stopped is not kept.
 - **Whose mistake an error is.** A tool turns into "fix the arguments" only an `InputError` (`util/errors.js`, a `TypeError` subclass that the code throws for a value the caller passed) or a `ToolError`; a plain `TypeError` is a fault of the plugin and gets the generic message and a log entry.
 - Nothing but protocol messages is written to stdout.

@@ -4,6 +4,11 @@
 // handshake-based revisions 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05
 // after an `initialize` request ("dual-era" server).
 //
+// Beyond tools it serves MCP Apps panels (`resources/list`, `resources/read`
+// and `_meta.ui` on the tools that link to one), but only to a client that
+// declared the MCP Apps extension; any other client, Claude Code among them,
+// sees the server exactly as it was without them.
+//
 // Framing: one JSON-RPC 2.0 message per line, UTF-8, no embedded newlines.
 // stdout carries protocol messages only; diagnostics go to the log (stderr).
 
@@ -11,16 +16,25 @@ import { log } from '../log.js';
 import { createLineSplitter } from './lines.js';
 import {
   ERROR, LIST_TTL_MS, META_PROTOCOL_VERSION, META_SERVER_INFO, MODERN_VERSIONS, RpcError,
-  errorResponse, isValidId, negotiateLegacyVersion, resolveEra,
+  declaresUi, describeClient, errorResponse, isValidId, negotiateLegacyVersion, resolveEra,
 } from './protocol.js';
 import { createToolRegistry } from './registry.js';
+import { createResourceRegistry } from './resources.js';
+import { createPromptRegistry } from './prompts.js';
 import { isPlainObject } from './schema.js';
 
 // Tools are defined against these two, so they are named here, next to the server.
-export { ToolError } from './registry.js';
+export { ToolError, ToolOutput } from './registry.js';
 /** @typedef {import('./registry.js').ToolDef} ToolDef */
+/** @typedef {import('./resources.js').ResourceDef} ResourceDef */
+/** @typedef {import('./prompts.js').PromptDef} PromptDef */
+/** @import { CacheScope, Client } from './protocol.js' */
 
 const KNOWN_METHODS = new Set(['ping', 'server/discover', 'tools/list', 'tools/call']);
+/** Served only to a client that declared the MCP Apps extension, and only when the server has a panel. */
+const UI_METHODS = new Set(['resources/list', 'resources/read']);
+/** Served only by a server that was given prompts. */
+const PROMPT_METHODS = new Set(['prompts/list', 'prompts/get']);
 const MAX_LINE_CHARS = 4 * 1024 * 1024;
 
 /**
@@ -29,10 +43,15 @@ const MAX_LINE_CHARS = 4 * 1024 * 1024;
  * written to `output`. Tool arguments are validated against each tool's
  * `inputSchema` before the handler runs.
  *
- * @param {{name: string, version: string, instructions?: string, tools: ToolDef[],
+ * `resources` are MCP Apps panels; a tool's `ui.resourceUri` must name one of them. `prompts`, when
+ * given, is called on every prompts request; without it the server offers no prompts.
+ *
+ * @param {{name: string, version: string, instructions?: string, tools: ToolDef[], resources?: ResourceDef[],
+ *          prompts?: () => PromptDef[],
  *          input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream}} options
  * @returns {{start(): void, close(): Promise<void>}}
- * @throws {TypeError} when a tool definition is invalid or uses an unsupported schema keyword.
+ * @throws {TypeError} when a tool or resource definition is invalid, a tool uses an unsupported schema
+ *   keyword, or a tool links to a panel the server does not have.
  */
 export function createStdioServer(options) {
   const { name, version, instructions } = options;
@@ -40,11 +59,19 @@ export function createStdioServer(options) {
   const output = /** @type {NodeJS.WritableStream} */ (options.output ?? process.stdout);
 
   const tools = createToolRegistry(options.tools);
+  const resources = createResourceRegistry(options.resources ?? []);
+  const prompts = createPromptRegistry(options.prompts ?? null);
+  for (const uri of tools.linkedResources()) {
+    if (!resources.has(uri)) throw new TypeError(`A tool links to ${uri}, which is not among the resources`);
+  }
 
   const serverInfo = { name, version };
   /** Version negotiated by a legacy `initialize`; null until one arrives. */
   /** @type {string|null} */
   let legacyVersion = null;
+  /** The client capabilities that the legacy `initialize` declared. */
+  /** @type {unknown} */
+  let legacyCapabilities = null;
   /** @type {Map<string, {cancelled: boolean, controller: AbortController}>} */
   const inFlight = new Map();
   /** @type {Set<Promise<void>>} */
@@ -69,12 +96,26 @@ export function createStdioServer(options) {
       throw new RpcError(ERROR.INVALID_PARAMS, 'Invalid params: initialize needs a string "protocolVersion".');
     }
     legacyVersion = negotiateLegacyVersion(params.protocolVersion);
-    log.debug('legacy initialize', { requested: params.protocolVersion, negotiated: legacyVersion });
+    legacyCapabilities = params.capabilities ?? null;
+    const ui = declaresUi(legacyCapabilities);
+    log.debug('legacy initialize', { requested: params.protocolVersion, negotiated: legacyVersion, ui });
     return {
       protocolVersion: legacyVersion,
-      capabilities: { tools: {} },
+      capabilities: capabilities(ui),
       serverInfo,
       ...(instructions ? { instructions } : {}),
+    };
+  }
+
+  /**
+   * What the server offers a client: tools, and its panels to a client that shows them.
+   * @param {boolean} ui
+   */
+  function capabilities(ui) {
+    return {
+      tools: {},
+      ...(prompts.enabled ? { prompts: {} } : {}),
+      ...(ui && resources.size > 0 ? { resources: {} } : {}),
     };
   }
 
@@ -86,32 +127,52 @@ export function createStdioServer(options) {
    */
   async function dispatch(method, params, signal) {
     if (method === 'initialize') return initialize(params);
-    if (!KNOWN_METHODS.has(method)) throw new RpcError(ERROR.METHOD_NOT_FOUND, `Method not found: ${method}`);
+    const notFound = () => new RpcError(ERROR.METHOD_NOT_FOUND, `Method not found: ${method}`);
+    if (!KNOWN_METHODS.has(method) && !UI_METHODS.has(method) && !(PROMPT_METHODS.has(method) && prompts.enabled)) throw notFound();
 
     const hasVersionMeta = isPlainObject(params) && isPlainObject(params._meta) && Object.hasOwn(params._meta, META_PROTOCOL_VERSION);
     // Legacy revisions allow ping before initialize.
     if (method === 'ping' && !hasVersionMeta && legacyVersion === null) return {};
+    // A client that has not said who it is cannot have declared the extension.
+    if (UI_METHODS.has(method) && !hasVersionMeta && legacyVersion === null) throw notFound();
 
     const era = resolveEra(params, legacyVersion);
+    /** @type {Client} */
+    const client = describeClient(params, era, legacyCapabilities);
+    if (UI_METHODS.has(method) && !(client.ui && resources.size > 0)) throw notFound();
+
     /** @type {Record<string, unknown>} */
     let body;
-    let cacheable = false;
+    /** @type {CacheScope|null} */
+    let cacheScope = null;
     if (method === 'ping') {
       body = {};
     } else if (method === 'server/discover') {
-      body = { supportedVersions: [...MODERN_VERSIONS], capabilities: { tools: {} }, ...(instructions ? { instructions } : {}) };
-      cacheable = true;
+      body = { supportedVersions: [...MODERN_VERSIONS], capabilities: capabilities(client.ui), ...(instructions ? { instructions } : {}) };
+      cacheScope = resources.size > 0 ? 'private' : 'public';
     } else if (method === 'tools/list') {
-      body = { tools: tools.list(era) };
-      cacheable = true;
+      body = { tools: tools.list(client) };
+      cacheScope = tools.listDependsOnClient ? 'private' : 'public';
+    } else if (method === 'resources/list') {
+      body = { resources: resources.list() };
+      cacheScope = 'private';
+    } else if (method === 'resources/read') {
+      body = resources.read(params);
+      cacheScope = 'private';
+    } else if (method === 'prompts/list') {
+      body = { prompts: prompts.list(era) };
+      cacheScope = 'public';
+    } else if (method === 'prompts/get') {
+      body = prompts.get(params);
+      cacheScope = 'public';
     } else {
-      body = await tools.call(params, signal);
+      body = await tools.call(params, client, signal);
     }
     if (era.kind === 'legacy') return body;
     return {
       resultType: 'complete',
       ...body,
-      ...(cacheable ? { ttlMs: LIST_TTL_MS, cacheScope: 'public' } : {}),
+      ...(cacheScope ? { ttlMs: LIST_TTL_MS, cacheScope } : {}),
       _meta: { [META_SERVER_INFO]: serverInfo },
     };
   }
