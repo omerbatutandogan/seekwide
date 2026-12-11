@@ -3,8 +3,8 @@
 // tool list from the server itself (tools/list), so neither can drift from
 // the code. Used by build-mcpb.js and by the tests.
 
-import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,8 +13,27 @@ export const PLUGIN = path.join(ROOT, 'plugin');
 export const TEMPLATE_FILE = path.join(ROOT, 'desktop', 'manifest.json');
 /** The icon the bundle carries, the Claude Code plugin's own (scripts/make-icon.js draws it). */
 export const ICON_FILE = path.join(PLUGIN, '.claude-plugin', 'icon.png');
-/** The @anthropic-ai/mcpb version the bundle is validated and packed with. */
-export const MCPB_PACKAGE = '@anthropic-ai/mcpb@2.1.2';
+/**
+ * The @anthropic-ai/mcpb that validates, packs and unpacks the bundle: the version in desktop/package.json, installed
+ * with its dependencies exactly as desktop/package-lock.json records them (`npm ci --ignore-scripts` in desktop/), so
+ * no newer release of any of them runs in a build.
+ */
+export const MCPB_CLI = path.join(ROOT, 'desktop', 'node_modules', '@anthropic-ai', 'mcpb', 'dist', 'cli', 'cli.js');
+
+/**
+ * Run the locked mcpb with the Node.js that runs this script. Throws with its output when it fails.
+ * @param {string[]} args
+ * @param {string} cwd
+ * @param {{quiet?: boolean}} [options]  `quiet: false` lets its progress through to stderr.
+ * @returns {string}  What it printed on stdout.
+ */
+export function mcpb(args, cwd, { quiet = true } = {}) {
+  if (!existsSync(MCPB_CLI)) throw new Error('mcpb is not installed; run "npm ci --ignore-scripts" in desktop/ first.');
+  const result = spawnSync(process.execPath, [MCPB_CLI, ...args], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', quiet ? 'pipe' : 'inherit'] });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`mcpb ${args.join(' ')} failed (${result.status}):\n${result.stdout}\n${result.stderr ?? ''}`);
+  return result.stdout;
+}
 /** Longest wait for the server to answer tools/list. */
 const TIMEOUT_MS = 30_000;
 

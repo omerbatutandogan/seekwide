@@ -96,10 +96,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: plugin/package-lock.json
+          cache-dependency-path: |
+            plugin/package-lock.json
+            desktop/package-lock.json
 
       - name: Install dependencies
         working-directory: plugin
+        run: npm ci --ignore-scripts
+
+      - name: Install the locked mcpb
+        working-directory: desktop
         run: npm ci --ignore-scripts
 
       - name: Build and check the bundle

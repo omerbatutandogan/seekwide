@@ -4,6 +4,11 @@
 # (workflow_dispatch), it must be started on a tag ("Use workflow from" →
 # Tags); started on a branch it stops before building.
 #
+# Two jobs: `build` makes and checks the bundle with read-only access and the
+# tools locked in plugin/ and desktop/; `attach` holds the write access and runs
+# no package code, only GitHub's own steps and gh, so a compromised dependency of
+# the build cannot reach a token that can change releases or tags.
+#
 # The release is usually created by the maintainer with the changelog's notes;
 # when the tag has none yet, this workflow creates one that points to the
 # changelog, for the maintainer to edit. The bundle is not signed.
@@ -22,11 +27,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  mcpb:
+  build:
     runs-on: ubuntu-latest
     permissions:
-      # To create the release when it is missing and to upload the bundle; nothing else.
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Check that the run is for a version tag
         env:
@@ -47,6 +53,7 @@ jobs:
           node-version: 22
 
       - name: Check that the tag names the package's version
+        id: version
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -55,10 +62,14 @@ jobs:
             echo "::error::The tag is $TAG, but plugin/package.json says $VERSION; the tag must be v$VERSION."
             exit 1
           fi
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         working-directory: plugin
+        run: npm ci --ignore-scripts
+
+      - name: Install the locked mcpb
+        working-directory: desktop
         run: npm ci --ignore-scripts
 
       - name: Build the bundle
@@ -69,10 +80,30 @@ jobs:
       - name: Check the bundle
         run: npm run test:mcpb
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcpb
+          path: dist/seekwide-${{ steps.version.outputs.version }}.mcpb
+          if-no-files-found: error
+          retention-days: 1
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      # To create the release when it is missing and to upload the bundle; nothing else.
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcpb
+          path: dist
+
       - name: Attach the bundle to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \

@@ -3,13 +3,14 @@
 // plugin/: the same files the npm package ships (plugin/package.json's
 // `files`), parse5 installed from plugin/package-lock.json, and a manifest
 // written from desktop/manifest.json with the version and the server's own
-// tool list. The bundle is validated and packed with a pinned
-// @anthropic-ai/mcpb, and is not signed.
+// tool list. The bundle is validated and packed with the @anthropic-ai/mcpb
+// that desktop/package-lock.json locks, and is not signed.
 //
-// Usage: node scripts/build-mcpb.js [--out <folder>]   (npm run build:mcpb)
+// Usage: npm ci --ignore-scripts --prefix desktop (once), then
+//        node scripts/build-mcpb.js [--out <folder>]   (npm run build:mcpb)
 //
-// It needs the npm registry, or npm's cache, for parse5 and @anthropic-ai/mcpb;
-// nothing else goes over the network. The staging folder is made under the
+// It needs the npm registry, or npm's cache, for parse5; nothing else goes
+// over the network. The staging folder is made under the
 // system's temporary folder and removed afterwards.
 
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { ICON_FILE, MCPB_PACKAGE, PLUGIN, ROOT, buildManifest, readTemplate, serverTools } from './mcpb-manifest.js';
+import { ICON_FILE, PLUGIN, ROOT, buildManifest, mcpb as runMcpb, readTemplate, serverTools } from './mcpb-manifest.js';
 import { npm } from './npm.js';
 
 const REQUIRED_MAJOR = 22;
@@ -62,7 +63,7 @@ export async function buildMcpb(outDir) {
     const manifest = buildManifest(readTemplate(), version, tools);
     writeFileSync(path.join(staging, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
-    const mcpb = (/** @type {string[]} */ ...args) => npm(['exec', '--yes', `--package=${MCPB_PACKAGE}`, '--', 'mcpb', ...args], staging, { quiet: false });
+    const mcpb = (/** @type {string[]} */ ...args) => runMcpb(args, staging, { quiet: false });
     process.stdout.write(mcpb('validate', path.join(staging, 'manifest.json')));
     mkdirSync(outDir, { recursive: true });
     const output = path.join(path.resolve(outDir), `seekwide-${version}.mcpb`);

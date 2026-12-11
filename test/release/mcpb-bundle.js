@@ -11,7 +11,7 @@ import path from 'node:path';
 import { after, afterEach, before, test } from 'node:test';
 
 import { buildMcpb } from '../../scripts/build-mcpb.js';
-import { MCPB_PACKAGE, PLUGIN, serverTools } from '../../scripts/mcpb-manifest.js';
+import { PLUGIN, mcpb, serverTools } from '../../scripts/mcpb-manifest.js';
 import { npm } from '../helpers/npm.js';
 import { ENTRY, startProcess, stopAll } from '../helpers/server-process.js';
 
@@ -26,7 +26,7 @@ before(async () => {
   tmp = mkdtempSync(path.join(os.tmpdir(), 'seekwide-mcpb-bundle-'));
   bundle = await buildMcpb(path.join(tmp, 'dist'));
   unpacked = path.join(tmp, 'unpacked');
-  npm(['exec', '--yes', `--package=${MCPB_PACKAGE}`, '--', 'mcpb', 'unpack', bundle, unpacked], tmp);
+  mcpb(['unpack', bundle, unpacked], tmp);
 });
 afterEach(stopAll);
 after(() => {
