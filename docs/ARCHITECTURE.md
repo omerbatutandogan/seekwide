@@ -84,7 +84,7 @@ plugin/server/data/ai-bots.json         AI crawlers and robots.txt tokens from t
   store/      index.js project.js errors.js fs-util.js runs.js run-file.js run-index.js run-validate.js profile.js
               profile-validate.js compare.js imports.js import-validate.js
   report/     markdown.js html.js search.js ai.js links.js reviews.js youtube.js social.js reach.js (+ shared helpers)
-  mcp/        stdio.js registry.js protocol.js lines.js schema.js
+  mcp/        stdio.js registry.js resources.js protocol.js lines.js schema.js
   tools/      index.js (+ one file per tool group, and the audit_run helpers audit-*.js, common.js and logo.js)
   deps.js     the tools' real dependencies, built from the environment
   index.js    entry point
@@ -438,21 +438,26 @@ The HTML report is one file: inline CSS, no scripts, no external requests (the l
 
 ```js
 /**
- * @param {{name: string, version: string, instructions?: string, tools: ToolDef[],
+ * @param {{name: string, version: string, instructions?: string, tools: ToolDef[], resources?: ResourceDef[],
  *          input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream}} options
  * @returns {{start(): void, close(): Promise<void>}}
  */
 export function createStdioServer(options)
-// ToolDef: {name, title, description, inputSchema, handler: (args: object, context: {signal: AbortSignal}) => Promise<unknown>}
+// ToolDef: {name, title, description, inputSchema, ui?: {resourceUri}, handler: (args: object, context: {signal: AbortSignal}) => Promise<unknown>}
+// ResourceDef: {uri: 'ui://…', name, title, description, html: () => string, prefersBorder?}
 export class ToolError extends Error {}
+export class ToolOutput { constructor({text, structured}); static of(value) }
 ```
 
 - Newline-delimited JSON-RPC 2.0. It speaks two generations of the protocol:
   - **MCP 2026-07-28**, which has no handshake: every request names its version in `_meta`, and the server answers `server/discover`.
   - **MCP 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05** through `initialize`, answering with the client's version when it is one of these.
-- Handles `ping`, `tools/list` and `tools/call`. Unknown requests get `-32601`; unknown notifications are ignored; malformed JSON gets `-32700`; an unknown tool or a malformed request gets `-32602`.
+- Handles `ping`, `tools/list` and `tools/call`, and `resources/list` and `resources/read` for a client that shows panels (below). Unknown requests get `-32601`; unknown notifications are ignored; malformed JSON gets `-32700`; an unknown tool or a malformed request gets `-32602`.
 - Arguments are validated against `inputSchema` by `mcp/schema.js`, a validator for the subset of JSON Schema the tools use (`type`, `properties`, `required`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `maxItems`, `additionalProperties: false`).
-- A handler's return value is sent as one text block of compact JSON. Invalid arguments and a `ToolError` become `isError: true` with a message that says what to do. Any other exception becomes `isError: true` with a generic message; the detail goes to the log.
+- A handler's return value is sent as one text block of compact JSON. A `ToolOutput` sets that text itself (`ToolOutput.of(value)` uses the same compact JSON) and adds `structured`, sent as `structuredContent` only to a client that shows panels: a client without the extension may give `structuredContent` to the model in place of the text. Invalid arguments and a `ToolError` become `isError: true` with a message that says what to do. Any other exception becomes `isError: true` with a generic message; the detail goes to the log.
+- **The client of a request.** `describeClient` (`mcp/protocol.js`) gives every request its era and whether the client declared the MCP Apps extension (`capabilities.extensions["io.modelcontextprotocol/ui"].mimeTypes` holding `text/html;profile=mcp-app`): in the legacy era from the capabilities of `initialize`, kept for the process; in the modern era from the request's own `_meta`, whatever an earlier `initialize` said. The tool list and every tool call get it.
+- **MCP Apps panels, for clients that show them.** `mcp/resources.js` holds the panels (`ResourceDef`, `ui://` URIs, MIME type `text/html;profile=mcp-app`). Only a client that declared the extension, of a server that has at least one panel, is offered `resources: {}` in `initialize` or `server/discover`, can call `resources/list` and `resources/read` (an unknown URI is `-32002` "Resource not found"), sees `_meta.ui.resourceUri` on a tool whose definition has `ui`, and gets `structuredContent` from a handler that returns a `ToolOutput`. Every other client, Claude Code among them, gets `{ tools: {} }`, `-32601` for `resources/*`, no `_meta` on tools and the text alone: `test/claude-code-surface.test.js` holds this. A tool that links to a panel the server does not have stops the server from starting.
+- **Caching hints.** In the modern era every result carries `resultType: "complete"`; `server/discover`, `tools/list`, `resources/list` and `resources/read` carry `ttlMs` and `cacheScope`. `cacheScope` is `private` when the answer depends on the client's capabilities: `server/discover` of a server with panels, `tools/list` when a tool links to a panel, and both `resources/*` methods; otherwise `public`.
 - **Cancellation.** Each `tools/call` has an `AbortController`. `notifications/cancelled` aborts it and the call gets no answer; the handler receives the signal as `context.signal`. `audit_run` passes it to the link check, the image check and the Core Web Vitals measurement, so no request starts after it fires, and checks it again before saving, so a cancelled audit saves nothing. A measurement that several audits wait for stops only when all of them were cancelled, and one that stopped is not kept.
 - **Whose mistake an error is.** A tool turns into "fix the arguments" only an `InputError` (`util/errors.js`, a `TypeError` subclass that the code throws for a value the caller passed) or a `ToolError`; a plain `TypeError` is a fault of the plugin and gets the generic message and a log entry.
 - Nothing but protocol messages is written to stdout.
