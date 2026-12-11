@@ -26,7 +26,10 @@ const LEFT_OUT = new Set(['fix']);
 const NO_COMMANDS =
   'needs a client that can run commands and edit files, such as Claude Code with the Seekwide plugin';
 
+// The first line keeps a client with file tools (Gemini CLI, VS Code) from searching the
+// disk for Seekwide's skills or references: everything they say is in the prompt.
 const PREFACE = [
+  "Everything you need is in this text; do not search for Seekwide's files.\n\n" +
   'These are the instructions of a Seekwide workflow. Follow them, using the Seekwide MCP tools.',
   `This client does not run commands or edit files for Seekwide, so auditing a web project's own source folder through its local server (repo mode) and applying fixes to it are left out: that ${NO_COMMANDS}. When the instructions need a site and none was given, ask the user for its URL.`,
 ].join(' ');

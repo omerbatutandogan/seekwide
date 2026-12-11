@@ -41,7 +41,7 @@ describe('the prompts', () => {
         for (const piece of FORBIDDEN) assert.equal(text.includes(piece), false, `${prompt.name} contains ${piece}`);
         assert.doesNotMatch(text, /^---\nname:/m, `${prompt.name} keeps its frontmatter`);
         assert.doesNotMatch(text, /^#{1,6} .*repo mode/im, `${prompt.name} keeps a repo mode section`);
-        assert.match(text, /^These are the instructions of a Seekwide workflow\./);
+        assert.match(text, /^Everything you need is in this text; do not search for Seekwide's files\.\n\nThese are the instructions of a Seekwide workflow\./);
       }
     });
   }
