@@ -1,5 +1,5 @@
-// The server itself, loaded by index.js once the Node version is known to be
-// supported. Build the tools with their real dependencies (deps.js) and serve
+#!/usr/bin/env node
+// Entry point: build the tools with their real dependencies (deps.js) and serve
 // them over stdio. stdout is reserved for MCP messages; everything else goes to
 // the log (stderr).
 

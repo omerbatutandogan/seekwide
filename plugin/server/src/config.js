@@ -201,29 +201,12 @@ export function dataDir(env = process.env) {
 }
 
 /**
- * A variable's value, or null when it is unset, empty or an unsubstituted
- * placeholder such as "${CLAUDE_PROJECT_DIR}" or "${user_config.project_dir}".
- * @param {string | undefined} value
- * @returns {string | null}
- */
-function setting(value) {
-  return value && !value.includes('${') ? value : null;
-}
-
-/**
- * Directory that receives `.seekwide/` when a tool call does not name one:
- * Claude Code's project folder, else the folder the user gave this server in
- * SEEKWIDE_PROJECT_DIR, else the working folder, but only under Claude Code.
- * Other clients start servers in a folder of their own choosing (Claude
- * Desktop uses "/"), and a guessed folder would mix one site's profile, plan
- * and runs with another's, so outside Claude Code there is no default: null.
+ * Directory that receives `.seekwide/` when a tool call does not name one.
  * @param {NodeJS.ProcessEnv} [env]
- * @param {() => string} [cwd]
- * @returns {string | null}
+ * @returns {string}
  */
-export function defaultProjectDir(env = process.env, cwd = process.cwd) {
-  const named = setting(env.CLAUDE_PROJECT_DIR) ?? setting(env.SEEKWIDE_PROJECT_DIR);
-  if (named) return named;
-  const underClaudeCode = env.CLAUDECODE === '1' || setting(env.CLAUDE_PLUGIN_ROOT) !== null;
-  return underClaudeCode ? cwd() : null;
+export function defaultProjectDir(env = process.env) {
+  const fromEnv = env.CLAUDE_PROJECT_DIR;
+  if (fromEnv && !fromEnv.includes('${')) return fromEnv;
+  return process.cwd();
 }

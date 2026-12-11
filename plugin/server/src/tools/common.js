@@ -43,19 +43,13 @@ export function runRefSchema(description) {
 
 /**
  * The project directory a tool call works on: the argument when given,
- * otherwise the default; refuses when there is neither. Guarantees an absolute path.
+ * otherwise the default. Guarantees an absolute path.
  * @param {unknown} value
- * @param {() => string | null} defaultProjectDir
+ * @param {() => string} defaultProjectDir
  * @returns {string}
  */
 export function resolveProjectDir(value, defaultProjectDir) {
   const dir = typeof value === 'string' && value !== '' ? value : defaultProjectDir();
-  if (dir === null) {
-    throw new ToolError(
-      'No project folder is set. Pass project_dir with the full path of the folder that holds this site\'s Seekwide data (one folder per site), ' +
-        'or set SEEKWIDE_PROJECT_DIR to that path in this server\'s settings in your MCP client.',
-    );
-  }
   if (!path.isAbsolute(dir)) {
     throw new ToolError(`project_dir must be an absolute path (got "${dir}"). Pass the full path of the project folder, or leave project_dir out to use the current project.`);
   }

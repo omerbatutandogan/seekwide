@@ -103,8 +103,7 @@ import { searchDataTools } from './search-data.js';
  * @property {(projectDir: string, source: import('../imports/reach-data.js').ReachSource) => Promise<import('../imports/reach-record.js').ReachImport|null>} loadReachImport
  *   The stored AI report import from one source; null when there is none.
  * @property {() => Date} now
- * @property {() => string | null} defaultProjectDir
- *   The project folder when a call names none; null outside Claude Code when the user gave none.
+ * @property {() => string} defaultProjectDir
  * @property {{SEEKWIDE_REPORT_BRAND?: string, SEEKWIDE_REPORT_LOGO?: string}} env
  *   The report settings from the environment, and nothing else of it (`toolSettings` in config.js).
  */
