@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream';
 import { createStdioServer } from '../../plugin/server/src/mcp/stdio.js';
 import { validate } from '../../plugin/server/src/mcp/schema.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
+import { AUDIT_PANEL } from '../../plugin/server/src/ui/audit-panel.js';
 import { makeDeps, sampleCrawl, jobFor, toolNamed } from './fakes.js';
 
 const tools = createTools(makeDeps().deps);
@@ -24,7 +25,7 @@ describe('createTools', () => {
   });
 
   it('uses only schemas the MCP server accepts', () => {
-    assert.doesNotThrow(() => createStdioServer({ name: 'seekwide', version: '0', tools, input: new PassThrough(), output: new PassThrough() }));
+    assert.doesNotThrow(() => createStdioServer({ name: 'seekwide', version: '0', tools, resources: [AUDIT_PANEL], input: new PassThrough(), output: new PassThrough() }));
   });
 
   it('enforces the documented argument limits', () => {
@@ -56,7 +57,7 @@ describe('tools through the MCP server', () => {
     /** @type {Buffer[]} */
     const chunks = [];
     output.on('data', (chunk) => chunks.push(chunk));
-    const server = createStdioServer({ name: 'seekwide', version: '0', tools: createTools(fake.deps), input, output });
+    const server = createStdioServer({ name: 'seekwide', version: '0', tools: createTools(fake.deps), resources: [AUDIT_PANEL], input, output });
     server.start();
     const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
     input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { _meta: meta, name: 'audit_run', arguments: { job_id: 'c-1' } } })}\n`);

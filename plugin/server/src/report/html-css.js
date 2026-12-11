@@ -20,12 +20,21 @@
 // cells included, may break anywhere, so no table is wider than the page and
 // the browser never shrinks the document to fit one.
 
+/** The report's colours as CSS custom properties, light; the MCP Apps panel (`ui/audit-panel.js`) uses them too. */
+export const COLORS_LIGHT = `--brand:#0f5b52;--brand-ink:#fff;--brand-soft:#e6f0ee;--canvas:#eef1f5;--panel:#fff;--ink:#121a26;--ink-2:#3b4757;--mut:#5a6677;--line:#d9dfe7;--line-2:#e8ecf1;
+--crit:#9b1c1c;--crit-bg:#fde8e8;--high:#9a3412;--high-bg:#ffedd5;--med:#6f5200;--med-bg:#fbf0c2;--low:#1e4f8a;--low-bg:#e2edfa;--info:#4b5563;--info-bg:#eceff3;--warn:#8a3d05;--warn-bg:#fdf3e7;`;
+
+/** The same colours for a dark screen. */
+export const COLORS_DARK = `--brand:#5fc2b3;--brand-ink:#06201c;--brand-soft:#173230;--canvas:#0d1117;--panel:#161b23;--ink:#e8edf3;--ink-2:#c3ccd7;--mut:#9aa6b6;--line:#2f3844;--line-2:#222a34;
+--crit:#ffb4b4;--crit-bg:#3b1414;--high:#ffc99a;--high-bg:#3a2210;--med:#f3d77a;--med-bg:#332a0c;--low:#a9cbff;--low-bg:#132842;--info:#c3ccd7;--info-bg:#262d37;--warn:#ffc99a;--warn-bg:#2e2012`;
+
+/** The report's font stacks as CSS custom properties. */
+export const FONTS = `--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace`;
+
 export const CSS = `
-:root{--brand:#0f5b52;--brand-ink:#fff;--brand-soft:#e6f0ee;--canvas:#eef1f5;--panel:#fff;--ink:#121a26;--ink-2:#3b4757;--mut:#5a6677;--line:#d9dfe7;--line-2:#e8ecf1;
---crit:#9b1c1c;--crit-bg:#fde8e8;--high:#9a3412;--high-bg:#ffedd5;--med:#6f5200;--med-bg:#fbf0c2;--low:#1e4f8a;--low-bg:#e2edfa;--info:#4b5563;--info-bg:#eceff3;--warn:#8a3d05;--warn-bg:#fdf3e7;
---sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
-@media screen and (prefers-color-scheme:dark){:root{--brand:#5fc2b3;--brand-ink:#06201c;--brand-soft:#173230;--canvas:#0d1117;--panel:#161b23;--ink:#e8edf3;--ink-2:#c3ccd7;--mut:#9aa6b6;--line:#2f3844;--line-2:#222a34;
---crit:#ffb4b4;--crit-bg:#3b1414;--high:#ffc99a;--high-bg:#3a2210;--med:#f3d77a;--med-bg:#332a0c;--low:#a9cbff;--low-bg:#132842;--info:#c3ccd7;--info-bg:#262d37;--warn:#ffc99a;--warn-bg:#2e2012}}
+:root{${COLORS_LIGHT}
+${FONTS}}
+@media screen and (prefers-color-scheme:dark){:root{${COLORS_DARK}}}
 @media screen and (prefers-color-scheme:dark){.brand img{background:#fff;padding:4px;border-radius:6px}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}

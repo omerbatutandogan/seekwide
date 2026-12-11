@@ -5,6 +5,8 @@
 /** @import { ToolDeps } from './index.js' */
 
 import { LIMITS, MODULES, RULES_VERSION, SCHEMA_VERSION, SEVERITIES, VERSION } from '../config.js';
+import { AUDIT_PANEL_LINK } from '../ui/audit-panel.js';
+import { panelResult } from './panel.js';
 import { buildContext, runChecks } from '../checks/engine.js';
 import { isUnverifiable } from '../checks/page-helpers.js';
 import { notRequestedImages } from '../checks/media/select.js';
@@ -118,6 +120,11 @@ export function auditTools(deps) {
         required: ['job_id'],
         additionalProperties: false,
       },
+      ui: AUDIT_PANEL_LINK,
+      structured: panelResult(deps, 'audit', async (value) => {
+        const projectDir = String(value.project_dir);
+        return { projectDir, run: await deps.loadRun(projectDir, String(value.run_id)) };
+      }),
       async handler(args, context) {
         // Fires when the client cancels the call: no request starts after that, and nothing is saved.
         const signal = context?.signal;

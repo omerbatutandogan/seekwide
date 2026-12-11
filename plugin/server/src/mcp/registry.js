@@ -19,6 +19,10 @@ import { assertSupportedSchema, isPlainObject, validate } from './schema.js';
  *   result itself.
  * @property {{resourceUri: string}} [ui]  The MCP Apps panel that shows this tool's results. Listed as
  *   `_meta.ui.resourceUri` only to a client that declared the MCP Apps extension.
+ * @property {(value: Record<string, unknown>, args: Record<string, any>) => Promise<Record<string, unknown>>} [structured]
+ *   The structured result for a client that declared the MCP Apps extension, built from the handler's plain
+ *   value after it returned; the text stays the value's compact JSON. Called for no other client. When it
+ *   fails, the result goes out without `structuredContent` and the failure is logged.
  */
 
 /**
@@ -100,6 +104,7 @@ export function createToolRegistry(tools) {
     if (typeof tool.handler !== 'function') throw new TypeError(`Tool ${tool.name} has no handler`);
     assertSupportedSchema(tool.inputSchema, `${tool.name}.inputSchema`);
     if (tool.inputSchema.type !== 'object') throw new TypeError(`${tool.name}.inputSchema must have type "object"`);
+    if (tool.structured !== undefined && typeof tool.structured !== 'function') throw new TypeError(`${tool.name}.structured must be a function`);
     if (tool.ui !== undefined && (!isPlainObject(tool.ui) || typeof tool.ui.resourceUri !== 'string' || !tool.ui.resourceUri.startsWith('ui://'))) {
       throw new TypeError(`${tool.name}.ui.resourceUri must be a ui:// URI`);
     }
@@ -148,7 +153,15 @@ export function createToolRegistry(tools) {
       if (value instanceof ToolOutput) {
         return { content: [{ type: 'text', text: value.text }], ...(client.ui ? { structuredContent: value.structured } : {}) };
       }
-      return { content: [{ type: 'text', text: JSON.stringify(value ?? null) }] };
+      const text = JSON.stringify(value ?? null);
+      if (client.ui && tool.structured && isPlainObject(value)) {
+        try {
+          return { content: [{ type: 'text', text }], structuredContent: await tool.structured(value, args) };
+        } catch (error) {
+          log.error('structured result failed', { tool: tool.name, error: error instanceof Error ? (error.stack ?? error.message) : String(error) });
+        }
+      }
+      return { content: [{ type: 'text', text }] };
     } catch (error) {
       if (error instanceof ToolError) return toolErrorResult(error.message);
       if (signal.aborted) {

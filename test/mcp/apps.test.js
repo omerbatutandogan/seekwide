@@ -227,3 +227,25 @@ describe('MCP Apps configuration', () => {
     assert.deepEqual(output.structured, { a: 1 });
   });
 });
+
+describe('the structured hook of a tool', () => {
+  /** @param {(value: any) => Promise<any>} structured */
+  const tools = (structured) => [{ ...TOOLS[1], ui: { resourceUri: 'ui://test/panel' }, structured }];
+
+  it('is called only for a client with the extension, and keeps the text', async () => {
+    let calls = 0;
+    const h = mcpHarness({ tools: tools(async (value) => { calls += 1; return { ...value, extra: 1 }; }), resources: RESOURCES });
+    const plain = await h.request({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { _meta: PLAIN_META, name: 'plain', arguments: {} } });
+    assert.equal(plain.result.structuredContent, undefined);
+    assert.equal(calls, 0);
+    const ui = await h.request({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { _meta: UI_META, name: 'plain', arguments: {} } });
+    assert.deepEqual(ui.result.structuredContent, { plain: true, extra: 1 });
+    assert.equal(ui.result.content[0].text, '{"plain":true}');
+  });
+
+  it('leaves the structured result out when it fails', async () => {
+    const h = mcpHarness({ tools: tools(async () => { throw new Error('no run'); }), resources: RESOURCES });
+    const ui = await h.request({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { _meta: UI_META, name: 'plain', arguments: {} } });
+    assert.deepEqual(ui.result, { resultType: 'complete', content: [{ type: 'text', text: '{"plain":true}' }], _meta: ui.result._meta });
+  });
+});
