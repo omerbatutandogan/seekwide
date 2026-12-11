@@ -63,8 +63,8 @@ export async function captureSurface() {
         .replace(/\$\{user_config\.[a-z_]+\}/g, '');
     /** @type {NodeJS.ProcessEnv} */
     const env = {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
+      // This process's environment without anything Claude Code or Seekwide set, so the capture is the same inside and outside Claude Code.
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|SEEKWIDE)/.test(name))),
       CLAUDECODE: '1',
       CLAUDE_PLUGIN_ROOT: PLUGIN,
       CLAUDE_PLUGIN_DATA: data,
