@@ -45,3 +45,9 @@ test('the workflow tests before it publishes, and its actions are pinned to comm
   assert.ok(CODE.indexOf('run: npm test') < CODE.indexOf('npm publish'));
   for (const [, ref] of CODE.matchAll(/uses: [^@\s]+@(\S+)/g)) assert.match(ref, /^[0-9a-f]{40}$/);
 });
+
+test('a tag on a commit that is not on main stops before publishing', () => {
+  assert.match(CODE, /fetch-depth: 0/);
+  assert.match(CODE, /git merge-base --is-ancestor HEAD origin\/main/);
+  assert.ok(CODE.indexOf('merge-base --is-ancestor') < CODE.indexOf('npm publish'));
+});

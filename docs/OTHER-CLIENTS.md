@@ -6,11 +6,13 @@ Seekwide is a Claude Code plugin, and Claude Code is where it is built and teste
 
 | Client | Status | Audit panel | Workflows as prompts |
 |---|---|---|---|
-| Claude Desktop (Chat tab) | Tried on 2026-12-11: an audit ran and the panel showed | Yes | No: Claude Desktop shows a server's prompts nowhere |
-| VS Code (agent mode) | Tried on 2026-12-11: `/mcp.seekwide.basic` ran an audit and the panel showed | Yes | Yes, as `/mcp.seekwide.<name>` |
-| Gemini CLI | Tried on 2026-12-11 (version 0.73.0): `/basic` ran a crawl, an audit and the report | No | Yes, as `/<name>` |
+| Claude Desktop (Chat tab) | Tried on 2026-12-11, run from a clone: an audit ran and the panel showed | Yes | No: Claude Desktop shows a server's prompts nowhere |
+| VS Code (agent mode) | Tried on 2026-12-11, run from a clone: `/mcp.seekwide.basic` ran an audit and the panel showed | Yes | Yes, as `/mcp.seekwide.<name>` |
+| Gemini CLI | Tried on 2026-12-11 (version 0.73.0), run from a clone: `/basic` ran a crawl, an audit and the report | No | Yes, as `/<name>` |
 | OpenAI Codex | Expected to work, not yet tried (Codex listed the tools, but no audit was run) | Not checked | Not checked |
 | Cursor | Expected to work, not yet tried | Not checked | Not checked |
+
+The `npx` setup below has not been tried in any client; the clients marked as tried ran the server from a clone.
 
 A tried client was tried once, by hand, with the version current on that day. "Expected to work" means the setup below follows each client's own documentation for stdio MCP servers, but nobody has run an audit with Seekwide in that client yet. If something fails there, this page is the first thing to check, and a report of what happened (client, version, what the client showed) is welcome as a GitHub issue.
 
@@ -26,7 +28,7 @@ In VS Code the server starts only after the first message in a chat, so its prom
 ## What every setup needs
 
 - **Node.js 22 or later**, which comes with `npm` and `npx`. A desktop app may not see the `node` of a version manager such as nvm. If the server does not start, give the full path of `npx` (`which npx` prints it; on Windows, `where npx`) as the command. In the examples below, a Windows path is written with forward slashes (`C:/Users/you/site-project`) or doubled backslashes, in TOML and in JSON alike.
-- **The package, pinned to one version.** Every example starts `npx -y seekwide@0.22.0`. `npx` downloads that version from npm the first time and reuses it after that; `-y` lets it do so without asking, since a client cannot answer the question. Pinning an exact version means a new release reaches you only when you change the number in your client's settings: read the [changelog](../CHANGELOG.md), change `seekwide@0.22.0` to the new version and restart the client. Without a version (`seekwide` alone), `npx` may keep running whichever version it downloaded first, or start a new one without saying so.
+- **The package, pinned to one version.** The package is on npm from the first release after 0.22.0; for 0.22.0 and older, [run from a clone](#run-from-a-clone-instead). Every example starts `npx -y seekwide@0.22.0`. `npx` downloads that version from npm the first time and reuses it after that; `-y` lets it do so without asking, since a client cannot answer the question. Pinning an exact version means a new release reaches you only when you change the number in your client's settings: read the [changelog](../CHANGELOG.md), change `seekwide@0.22.0` to the new version and restart the client. Without a version (`seekwide` alone), `npx` may keep running whichever version it downloaded first, or start a new one without saying so.
 - **A project folder.** Outside Claude Code the server has no default folder. Set `SEEKWIDE_PROJECT_DIR` to the absolute path of the folder that should hold the site's `.seekwide/` (profile, plan, runs and reports), or give `project_dir` in each tool call. Without either, a call that needs a folder is refused with a message that says so.
 - **Optional keys.** The Google API key (Core Web Vitals) and the Wordfence API key (WordPress vulnerabilities) go to the server as `SEEKWIDE_GOOGLE_API_KEY` and `SEEKWIDE_WORDFENCE_API_KEY`. Keep them out of the configuration file: set them in your shell and let the client pass them on, as shown below.
 - **Optional report branding.** `SEEKWIDE_REPORT_BRAND` (a name) and `SEEKWIDE_REPORT_LOGO` (an absolute path to a PNG, JPEG, WebP or SVG of 200 KB or less).
@@ -113,7 +115,7 @@ env_vars = ["SEEKWIDE_GOOGLE_API_KEY", "SEEKWIDE_WORDFENCE_API_KEY"]
 tool_timeout_sec = 600
 ```
 
-Codex's default `startup_timeout_sec` (10 seconds) is enough for the server, which starts in well under a second. The first start also downloads the package (about 0.8 MB with its dependency); on a slow connection, raise `startup_timeout_sec` for the first start.
+Codex's default `startup_timeout_sec` (10 seconds) is enough for the server, which starts in well under a second. The first start also downloads the package (about 1 MB with its dependency); on a slow connection, raise `startup_timeout_sec` for the first start.
 
 ## Cursor
 
