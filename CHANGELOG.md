@@ -2,7 +2,9 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.22.0 (2026-12-11)
+
+Seekwide in other MCP clients, and text sitemaps. Rule set 0.3.5: `seo.sitemap.file_error` no longer reports a valid text sitemap, and its URLs now reach the sitemap checks; no check is added or removed, so the audit still has 165 checks, 115 of them scored. What Claude Code sees (the skills, the references, the tools and their text) is unchanged, which a new test holds to the snapshot taken at 0.21.0.
 
 ### Added
 
