@@ -38,6 +38,13 @@ export function auditPanelApp(win, config) {
   /** The read-only field that shows the report's path, once rendered. @type {any} */
   let pathField = null;
 
+  const ORDERS = ['stored', 'priority', 'quick_wins'];
+
+  /** "1 page", "3 pages", "? pages". @param {unknown} n @param {string} noun */
+  function count(n, noun) {
+    return typeof n === 'number' ? `${n} ${noun}${n === 1 ? '' : 's'}` : `? ${noun}s`;
+  }
+
   const state = {
     /** @type {any} */ hostCapabilities: {},
     /** @type {any} */ toolArgs: null,
@@ -171,7 +178,17 @@ export function auditPanelApp(win, config) {
       render();
       return;
     }
+    if (!state.run || state.run.run_id !== panel.run.run_id) {
+      // Another run: nothing loaded for the previous one may stay on screen.
+      state.findings = null;
+      state.compare = null;
+      state.pages = {};
+      state.open = null;
+    }
     state.run = panel.run;
+    // Without tool-input (optional for a host) the call's filters, order and
+    // offset are unknown, so the list is shown as the call returned it.
+    const known = state.toolArgs !== null;
     const args = state.toolArgs ?? {};
     if (panel.view === 'findings') {
       state.view = 'findings';
@@ -185,7 +202,8 @@ export function auditPanelApp(win, config) {
         items: Array.isArray(data.findings) ? data.findings : [],
         total: Number(data.total) || 0,
         next: Number.isInteger(data.next_offset) ? data.next_offset : null,
-        order: typeof args.order === 'string' ? args.order : 'stored',
+        order: ORDERS.includes(args.order) ? args.order : 'stored',
+        asCalled: !known,
       };
     } else if (panel.view === 'compare') {
       state.view = 'changes';
@@ -255,19 +273,24 @@ export function auditPanelApp(win, config) {
     state.busy = true;
     render();
     try {
-      const offset = more && state.findings ? state.findings.items.length : 0;
+      // The next page continues the shown list in its own order from the offset
+      // the server gave; a list whose call is unknown starts over in priority order.
+      const list = state.findings;
+      const append = more && list !== null && !list.asCalled && list.next !== null;
+      const order = append ? list.order : 'priority';
       /** @type {Record<string, unknown>} */
-      const args = { ...runArgs(), order: 'priority', limit: PAGE_SIZE, offset };
+      const args = { ...runArgs(), order, limit: PAGE_SIZE, offset: append ? list.next : 0 };
       for (const key of /** @type {const} */ (['module', 'severity', 'check_id', 'url_contains'])) {
         if (state.filters[key]) args[key] = state.filters[key];
       }
       const data = await callTool('findings_query', args);
       const items = Array.isArray(data.findings) ? data.findings : [];
       state.findings = {
-        items: more && state.findings ? [...state.findings.items, ...items] : items,
+        items: append ? [...list.items, ...items] : items,
         total: Number(data.total) || 0,
         next: Number.isInteger(data.next_offset) ? data.next_offset : null,
-        order: 'priority',
+        order,
+        asCalled: false,
       };
       state.error = null;
     } catch (error) {
@@ -416,7 +439,7 @@ export function auditPanelApp(win, config) {
     const crawl = run.crawl ?? {};
     return el('header', { class: 'head' }, [
       el('div', { class: 'site u', text: run.start_url }),
-      el('div', { class: 'meta', text: `Run ${run.run_id} · ${crawl.pages_crawled ?? '?'} pages crawled${crawl.truncated ? ` (stopped at ${crawl.max_pages})` : ''} · ${run.findings_total ?? 0} findings` }),
+      el('div', { class: 'meta', text: `Run ${run.run_id} · ${count(crawl.pages_crawled, 'page')} crawled${crawl.truncated ? ` (stopped at ${crawl.max_pages})` : ''} · ${count(run.findings_total ?? 0, 'finding')}` }),
     ]);
   }
 
@@ -508,7 +531,8 @@ export function auditPanelApp(win, config) {
     const rows = list.items.map((/** @type {any} */ finding) => findingRow(finding));
     return el('section', {}, [
       filters,
-      el('p', { class: 'mut', text: `${list.total} findings${list.total > list.items.length ? `, ${list.items.length} shown` : ''}.` }),
+      el('p', { class: 'mut', text: `${count(list.total, 'finding')}${list.total > list.items.length ? `, ${list.items.length} shown` : ''}.` }),
+      list.asCalled ? el('p', { class: 'mut', text: 'Listed as Claude asked for them, with filters the panel cannot see. Pick a filter or Show more to list them here in priority order.' }) : null,
       el('div', { class: 'list' }, rows),
       list.next !== null ? button(state.busy ? 'Loading…' : 'Show more', () => void loadFindings(true)) : null,
     ]);
