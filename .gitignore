@@ -5,6 +5,9 @@ next-env.d.ts
 *.log
 coverage/
 
+# The Claude Desktop bundle that npm run build:mcpb writes
+dist/
+
 # Audit output written by the plugin itself
 .seekwide/
 

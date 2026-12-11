@@ -1,0 +1,112 @@
+# Builds the Claude Desktop extension (seekwide-<version>.mcpb) for a pushed
+# version tag and attaches it to the GitHub release of that tag. It runs on
+# nothing else: not on pull requests, not on branches. Run by hand
+# (workflow_dispatch), it must be started on a tag ("Use workflow from" →
+# Tags); started on a branch it stops before building.
+#
+# Two jobs: `build` makes and checks the bundle with read-only access and the
+# tools locked in plugin/ and desktop/; `attach` holds the write access and runs
+# no package code, only GitHub's own steps and gh, so a compromised dependency of
+# the build cannot reach a token that can change releases or tags.
+#
+# The release is usually created by the maintainer with the changelog's notes;
+# when the tag has none yet, this workflow creates one that points to the
+# changelog, for the maintainer to edit. The bundle is not signed.
+name: Release assets
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-assets-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check that the run is for a version tag
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::This workflow builds a version tag; it was started on the $REF_TYPE $REF_NAME."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Check that the tag names the package's version
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="$(node -p "require('./plugin/package.json').version")"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The tag is $TAG, but plugin/package.json says $VERSION; the tag must be v$VERSION."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        working-directory: plugin
+        run: npm ci --ignore-scripts
+
+      - name: Install the locked mcpb
+        working-directory: desktop
+        run: npm ci --ignore-scripts
+
+      - name: Build the bundle
+        run: npm run build:mcpb
+
+      # Builds the bundle again in a temporary folder and checks its files,
+      # manifest and server (test/release/mcpb-bundle.js).
+      - name: Check the bundle
+        run: npm run test:mcpb
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcpb
+          path: dist/seekwide-${{ steps.version.outputs.version }}.mcpb
+          if-no-files-found: error
+          retention-days: 1
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      # To create the release when it is missing and to upload the bundle; nothing else.
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcpb
+          path: dist
+
+      - name: Attach the bundle to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md) for what changed."
+          fi
+          gh release upload "$TAG" "dist/seekwide-$VERSION.mcpb" --repo "$GITHUB_REPOSITORY" --clobber

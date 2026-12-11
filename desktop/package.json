@@ -1,0 +1,9 @@
+{
+  "name": "seekwide-desktop-build",
+  "private": true,
+  "description": "The tool that validates and packs the Claude Desktop extension, locked with its dependencies in package-lock.json. Installed with npm ci --ignore-scripts; nothing here is part of the extension.",
+  "license": "MIT",
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2"
+  }
+}

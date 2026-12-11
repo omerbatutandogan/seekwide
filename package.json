@@ -9,6 +9,8 @@
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
-    "check": "node scripts/check.js"
+    "check": "node scripts/check.js",
+    "build:mcpb": "node scripts/build-mcpb.js",
+    "test:mcpb": "node --test test/release/mcpb-bundle.js"
   }
 }

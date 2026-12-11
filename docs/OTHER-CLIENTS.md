@@ -1,6 +1,6 @@
 # Seekwide in other MCP clients
 
-Seekwide is a Claude Code plugin, and Claude Code is where it is built and tested. Its server is a plain stdio MCP server, so other MCP clients can start it too. This page says how to set it up in Claude Desktop, VS Code, Gemini CLI, OpenAI Codex and Cursor. Each setup starts the server from the `seekwide` package on npm with `npx`; [running it from a clone of the repository](#run-from-a-clone-instead) is the second option.
+Seekwide is a Claude Code plugin, and Claude Code is where it is built and tested. Its server is a plain stdio MCP server, so other MCP clients can start it too. This page says how to set it up in Claude Desktop, VS Code, Gemini CLI, OpenAI Codex and Cursor. Claude Desktop can install it as an extension from a file attached to each release. The other setups start the server from the `seekwide` package on npm with `npx`; [running it from a clone of the repository](#run-from-a-clone-instead) is the second option.
 
 ## Status
 
@@ -46,7 +46,28 @@ In TOML (Codex): `command = "cmd"` and `args = ["/c", "npx", "-y", "seekwide@0.2
 
 ## Claude Desktop
 
-Open Settings, Developer, Edit Config, and add Seekwide to `claude_desktop_config.json`:
+### As an extension (.mcpb)
+
+From the release after 0.22.0 on, each [GitHub release](https://github.com/omerbatutandogan/seekwide/releases) has a Claude Desktop extension attached, `seekwide-<version>.mcpb`. It holds the server with its dependency, so it needs no `npx` and no clone. The MCPB documentation says that Node.js ships with Claude Desktop on macOS and Windows; the extension asks for Node.js 22 or later, and if the Node.js that starts it is older, the server writes what it needs to the log (below) and stops.
+
+1. Download `seekwide-<version>.mcpb` from the latest release.
+2. Open it. Claude Desktop shows the extension and asks you to install it.
+3. In its settings, choose the **Project folder**: the folder that holds one site's `.seekwide/` (profile, plan, runs and reports). Use one folder per site, and change the setting to work on another site.
+4. Add the Google API key and the Wordfence API key if you have them, and a report brand name and logo if you want them. All four are optional.
+
+Then ask in the Chat tab, for example "Audit https://www.example.com with Seekwide". To update, install the bundle of the newer release the same way.
+
+- **Unsigned.** The bundle is not signed: signing (`mcpb sign`) needs a code-signing certificate, and the project has none. `mcpb info` reports it as "Not signed", and Claude Desktop may say so when you install it. Download it only from this repository's releases page.
+- **Keys.** The two keys are marked `sensitive` in the extension's manifest; the MCPB specification says such a field is masked when you type it and stored securely by the app. Claude Desktop passes them to the server as `SEEKWIDE_GOOGLE_API_KEY` and `SEEKWIDE_WORDFENCE_API_KEY`.
+- **Settings left empty.** An optional setting you leave empty reaches the server as nothing or as its unfilled placeholder (such as `${user_config.google_api_key}`), and the server counts both as not set.
+- **The project folder is needed.** Claude Desktop starts servers in `/`, so the server uses only the folder in the setting (or a `project_dir` that Claude passes); without it, a call that needs a folder is refused with a message that says so.
+- **180 seconds.** In a test on 2026-12-11, Claude Desktop's Chat tab stopped a tool call after 180 seconds, so on a large site ask for a smaller crawl.
+- **The log.** Claude Desktop keeps a log for each server, `mcp-server-<name>.log`, in `~/Library/Logs/Claude` on macOS and `%APPDATA%\Claude\logs` on Windows. Look there first when the extension does not start.
+- **No prompts.** Claude Desktop shows a server's prompts nowhere, so the workflows are not offered as commands there; ask for what you want in words.
+
+### In the configuration file
+
+Instead of the extension, open Settings, Developer, Edit Config, and add Seekwide to `claude_desktop_config.json`:
 
 ```json
 {
@@ -60,7 +81,7 @@ Open Settings, Developer, Edit Config, and add Seekwide to `claude_desktop_confi
 }
 ```
 
-Restart Claude Desktop. The panel shows in the Chat tab. In a test on 2026-12-11, Claude Desktop's Chat tab stopped a tool call after 180 seconds, so on a large site ask for a smaller crawl. This file is plain text, so add a key here only on a computer that is yours alone.
+Restart Claude Desktop. The panel shows in the Chat tab. This file is plain text, so add a key here only on a computer that is yours alone; the extension's settings keep keys as sensitive values instead.
 
 ## VS Code
 
@@ -165,3 +186,4 @@ In TOML (Codex): `command = "node"` and `args = ["/path/to/seekwide/plugin/serve
 - Gemini CLI: [MCP servers with the Gemini CLI](https://google-gemini.github.io/gemini-cli/docs/tools/mcp-server.html) (`mcpServers`, `command`, `args`, `env`), read on 2026-12-11.
 - Windows reports: Codex issues [#3111](https://github.com/openai/codex/issues/3111) and [#3510](https://github.com/openai/codex/issues/3510) and pull request [#3828](https://github.com/openai/codex/pull/3828), and a Cursor forum thread, [How to add browser tools mcp on Windows?](https://forum.cursor.com/t/how-to-add-browser-tools-mcp-on-windows/67887), read on 2026-12-11.
 - The network of the session that wrote this page did not reach these sites, so the pages read on 2026-12-11 were read as a search engine returned them; check a page before you rely on a detail of it.
+- MCPB: [MCPB Manifest.json Spec](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md) (manifest version 0.3, `user_config`, `sensitive`, `${__dirname}` and `${user_config.KEY}`), read on 2026-12-11; the bundle is built and validated with `@anthropic-ai/mcpb` 2.1.2.
