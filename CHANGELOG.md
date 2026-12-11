@@ -2,7 +2,9 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.23.0 (2026-12-11)
+
+Seekwide as an npm package and as a Claude Desktop extension. Rule set 0.3.5, unchanged: no check is added, removed or changed, so the audit still has 165 checks, 115 of them scored, and no finding or score changes. What Claude Code sees is unchanged.
 
 ### Added
 
