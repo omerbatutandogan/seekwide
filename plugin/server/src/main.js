@@ -8,6 +8,7 @@ import { createToolDeps } from './deps.js';
 import { log } from './log.js';
 import { createStdioServer } from './mcp/stdio.js';
 import { createTools } from './tools/index.js';
+import { AUDIT_PANEL } from './ui/audit-panel.js';
 
 const INSTRUCTIONS = [
   'Seekwide audits a website with deterministic checks: SEO and links, signs that it was hacked, images and videos, social sharing previews, app links, AI access and readiness, forms and contact paths, and the search experience.',
@@ -22,7 +23,8 @@ const INSTRUCTIONS = [
 
 const tools = createTools(createToolDeps());
 
-const server = createStdioServer({ name: 'seekwide', version: VERSION, instructions: INSTRUCTIONS, tools });
+// The panel is offered only to clients that declared the MCP Apps extension (mcp/stdio.js).
+const server = createStdioServer({ name: 'seekwide', version: VERSION, instructions: INSTRUCTIONS, tools, resources: [AUDIT_PANEL] });
 
 process.on('uncaughtException', (error) => log.error('uncaught exception', { error: error.stack ?? error.message }));
 process.on('unhandledRejection', (reason) => log.error('unhandled rejection', { error: reason instanceof Error ? (reason.stack ?? reason.message) : String(reason) }));

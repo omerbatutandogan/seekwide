@@ -14,6 +14,7 @@ import { isPlainObject } from './schema.js';
  * @property {string} description
  * @property {() => string} html    The panel: one self-contained HTML document.
  * @property {boolean} [prefersBorder]  Asks the host to draw a border around the panel.
+ * @property {{clipboardWrite?: {}}} [permissions]  Sandbox permissions the panel asks for (MCP Apps `_meta.ui.permissions`).
  */
 
 /**
@@ -63,7 +64,7 @@ export function createResourceRegistry(resources) {
           mimeType: UI_MIME_TYPE,
           text: resource.html(),
           // No network: the panel loads nothing, so it asks for no CSP domains.
-          _meta: { ui: { prefersBorder: resource.prefersBorder ?? false } },
+          _meta: { ui: { prefersBorder: resource.prefersBorder ?? false, ...(resource.permissions ? { permissions: resource.permissions } : {}) } },
         },
       ],
     };
