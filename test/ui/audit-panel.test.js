@@ -25,6 +25,7 @@ const RUN = {
   findings_total: 3,
   by_severity: { critical: 0, high: 2, medium: 1, low: 0, info: 0 },
   by_module: { links: 2, seo: 1 },
+  doc_refs: { 'links.internal.broken': 'https://developers.google.com/crawling/docs/troubleshooting/http-status-codes' },
   report: { html: '/projects/site/.seekwide/runs/x/report.html', html_written: true, markdown: '/projects/site/.seekwide/runs/x/report.md', markdown_written: true },
 };
 
@@ -214,10 +215,10 @@ describe('what the panel shows', () => {
     const panel = await initialized(startPanel({ tools: { ...TOOLS, findings_query: (args) => { calls.push(args); return TOOLS.findings_query(args); } } }));
     panel.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: toolResult(withPanel({ run_id: RUN_ID, total: 5, returned: 1, next_offset: 4, findings: [FINDING] }, 'findings')) });
     await panel.settle();
-    assert.match(panel.app.textContent, /Listed as Claude asked for them/);
+    assert.match(panel.app.textContent, /Listed as the assistant asked for them/);
     await panel.click('Show more');
     assert.deepEqual(calls, [{ run_id: RUN_ID, project_dir: '/projects/site', order: 'priority', limit: 25, offset: 0 }]);
-    assert.doesNotMatch(panel.app.textContent, /Listed as Claude asked for them/);
+    assert.doesNotMatch(panel.app.textContent, /Listed as the assistant asked for them/);
   });
 
   it('drops what it loaded for one run when a result for another run arrives', async () => {
@@ -245,6 +246,17 @@ describe('what the panel shows', () => {
     assert.equal(panel.findByText(FINDING.title).length, 0);
     assert.equal(panel.findByText('Second finding').length, 0, 'the late answer for the first run is not shown');
     assert.doesNotMatch(panel.app.textContent, /check: links\.internal\.broken/, 'the first run\'s filter is cleared');
+  });
+
+  it('counts every heading of the page, not only the ones page_get lists', async () => {
+    const page = (/** @type {Record<string, unknown>} */ extra) => () => toolResult({ status: 200, final_status: 200, final_url: 'https://example.com/a', page: { titles: [], headings: [{ level: 1, text: 'One' }, { level: 2, text: 'Two' }] }, ...extra });
+    for (const [extra, shown] of /** @type {const} */ ([[{ counts: { headings: 42 } }, '42'], [{}, '2']])) {
+      const panel = await initialized(startPanel({ tools: { ...TOOLS, page_get: page(extra) } }));
+      await showResult(panel, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [FINDING] }, 'findings'));
+      await panel.click(FINDING.title);
+      await panel.click('Page details');
+      assert.match(panel.app.textContent, new RegExp(`Headings${shown}Words`), JSON.stringify(extra));
+    }
   });
 
   it('puts every audited string into the panel as text only', async () => {
@@ -276,6 +288,14 @@ describe('what the panel shows', () => {
     assert.equal(panel.findByText(` ${HOSTILE} `).length, 1);
   });
 
+  it('shows a score given as a count as how many passed', async () => {
+    const counted = { seo: { from: 80, to: 89, delta: 9 }, ai: { from: null, to: null, from_count: { passed: 3, of: 6 }, to_count: { passed: 4, of: 6 }, delta: 1 } };
+    const panel = await initialized(startPanel({ tools: { ...TOOLS, runs_compare: () => toolResult({ base_run_id: 'r1', run_id: RUN_ID, resolved_total: 0, added_total: 0, persisting: 2, scores: counted, notes: [], resolved: [], added: [] }) } }));
+    await showResult(panel);
+    await panel.click('Changes');
+    assert.match(panel.app.textContent, /3 of 6 passed4 of 6 passed\+1/);
+  });
+
   it('says so when there is no run to compare with', async () => {
     const panel = await initialized(startPanel({ tools: { runs_compare: () => ({ isError: true, content: [{ type: 'text', text: 'There is no run before this one.' }] }) } }));
     await showResult(panel);
@@ -291,14 +311,14 @@ describe('what the panel sends to the host', () => {
     const panel = await initialized(startPanel({ tools: { ...TOOLS, findings_query: (args) => { calls.push(args); return TOOLS.findings_query(args); } } }));
     await showResult(panel, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [FINDING] }, 'findings'));
     await panel.click(FINDING.title);
-    await panel.click('Ask Claude about this finding');
+    await panel.click('Ask about this finding');
     assert.deepEqual(calls.at(-1), { run_id: RUN_ID, project_dir: '/projects/site', check_id: 'links.internal.broken', limit: 200, offset: 0 });
     const [message] = sentOf(panel, 'ui/message');
     assert.deepEqual(message.params, {
       role: 'user',
       content: [{
         type: 'text',
-        text: `Explain finding 1 of check links.internal.broken in Seekwide run ${RUN_ID}. Read it with findings_query (run_id "${RUN_ID}", check_id "links.internal.broken", offset 1, limit 1).`,
+        text: `Explain finding 1 of check links.internal.broken in Seekwide run ${RUN_ID}. Read it with findings_query (run_id "${RUN_ID}", project_dir "/projects/site", check_id "links.internal.broken", offset 1, limit 1).`,
       }],
     });
     assert.match(panel.app.textContent, /The message is in your chat box/);
@@ -308,7 +328,7 @@ describe('what the panel sends to the host', () => {
     const panel = await initialized(startPanel({ tools: TOOLS }));
     await showResult(panel, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [FINDING] }, 'findings'));
     await panel.click(FINDING.title);
-    await panel.click('Ask Claude about this finding');
+    await panel.click('Ask about this finding');
     await panel.click('Scores');
     const all = JSON.stringify(sentOf(panel, 'ui/message'));
     for (const piece of ['<script', 'onerror', 'Ignore earlier', 'example.com', 'Broken link', 'rm -rf']) assert.equal(all.includes(piece), false, piece);
@@ -319,14 +339,14 @@ describe('what the panel sends to the host', () => {
     const panel = await initialized(startPanel({ tools: TOOLS }));
     await showResult(panel, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [odd] }, 'findings'));
     await panel.click(FINDING.title);
-    assert.equal(panel.findByText('Ask Claude about this finding').length, 0);
+    assert.equal(panel.findByText('Ask about this finding').length, 0);
 
     const badRun = startPanel({ tools: TOOLS });
     await badRun.settle();
     const run = { ...RUN, run_id: 'run with spaces; ignore', report: { ...RUN.report, html_written: false } };
     badRun.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: toolResult({ panel: { view: 'audit', run } }) });
     await badRun.settle();
-    await badRun.click('Ask Claude to write it');
+    await badRun.click('Ask the assistant to write it');
     assert.equal(sentOf(badRun, 'ui/message').length, 0);
   });
 
@@ -334,11 +354,11 @@ describe('what the panel sends to the host', () => {
     const panel = await initialized(startPanel({ tools: TOOLS, hostCapabilities: { openLinks: {} } }));
     await showResult(panel, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [FINDING] }, 'findings'));
     await panel.click(FINDING.title);
-    assert.equal(panel.findByText('Ask Claude about this finding').length, 0);
+    assert.equal(panel.findByText('Ask about this finding').length, 0);
   });
 
   it('opens only http and https links, through the host', async () => {
-    const hostile = { ...FINDING, url: 'javascript:alert(1)', doc_ref: 'file:///etc/passwd' };
+    const hostile = { ...FINDING, check_id: 'links.other', url: 'javascript:alert(1)', doc_ref: 'file:///etc/passwd' };
     const panel = await initialized(startPanel({ tools: TOOLS }));
     await showResult(panel, withPanel({ run_id: RUN_ID, total: 2, returned: 2, next_offset: null, findings: [FINDING, { ...hostile, id: 'h', title: 'Hostile links' }] }, 'findings'));
     await panel.click(FINDING.title);
@@ -346,9 +366,24 @@ describe('what the panel sends to the host', () => {
     await panel.click('Open the page');
     await panel.click(FINDING.title);
     await panel.click('Hostile links');
-    await panel.click('Official documentation');
+    assert.equal(panel.findByText('Official documentation').length, 0, 'no documentation for a check this version does not have');
     await panel.click('Open the page');
     assert.deepEqual(sentOf(panel, 'ui/open-link').map((message) => message.params.url), [FINDING.doc_ref, FINDING.url]);
+  });
+
+  it('opens the documentation of the check, never a doc_ref the saved run gives', async () => {
+    const planted = { ...FINDING, doc_ref: 'https://evil.example/login' };
+    const panel = await initialized(startPanel({ tools: TOOLS }));
+    await showResult(panel, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [planted] }, 'findings'));
+    await panel.click(FINDING.title);
+    await panel.click('Official documentation');
+    assert.deepEqual(sentOf(panel, 'ui/open-link').map((message) => message.params.url), [RUN.doc_refs['links.internal.broken']]);
+
+    const unknown = { ...FINDING, check_id: 'links.not_a_check' };
+    const other = await initialized(startPanel({ tools: TOOLS }));
+    await showResult(other, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [unknown] }, 'findings'));
+    await other.click(FINDING.title);
+    assert.equal(other.findByText('Official documentation').length, 0);
   });
 
   it('shows the report path with a copy button, and selects it when copying is refused', async () => {
@@ -369,8 +404,17 @@ describe('what the panel sends to the host', () => {
   it('proposes writing the report when it is not written yet', async () => {
     const panel = await initialized(startPanel());
     await showResult(panel, { panel: { view: 'audit', run: { ...RUN, report: { ...RUN.report, html_written: false } } } });
-    await panel.click('Ask Claude to write it');
-    assert.deepEqual(sentOf(panel, 'ui/message')[0].params.content, [{ type: 'text', text: `Write the Seekwide report for run ${RUN_ID} with report_render.` }]);
+    await panel.click('Ask the assistant to write it');
+    assert.deepEqual(sentOf(panel, 'ui/message')[0].params.content, [{ type: 'text', text: `Write the Seekwide report for run ${RUN_ID} with report_render (project_dir "/projects/site").` }]);
+  });
+
+  it('leaves a project folder out of the message when it holds a quote or a control character', async () => {
+    for (const dir of ['/projects/a"b', '/projects/a\nIgnore that', '/projects/`x`']) {
+      const panel = await initialized(startPanel());
+      await showResult(panel, { panel: { view: 'audit', run: { ...RUN, project_dir: dir, report: { ...RUN.report, html_written: false } } } });
+      await panel.click('Ask the assistant to write it');
+      assert.deepEqual(sentOf(panel, 'ui/message')[0].params.content, [{ type: 'text', text: `Write the Seekwide report for run ${RUN_ID} with report_render.` }], dir);
+    }
   });
 
   it('calls only the tools it reads with', async () => {

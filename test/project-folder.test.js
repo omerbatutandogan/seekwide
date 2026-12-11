@@ -30,6 +30,9 @@ test('the working folder is the default only under Claude Code', () => {
   assert.equal(defaultProjectDir({ CLAUDECODE: '1' }, CWD), '/working/folder');
   assert.equal(defaultProjectDir({ CLAUDE_PLUGIN_ROOT: '/plugins/seekwide' }, CWD), '/working/folder');
   assert.equal(defaultProjectDir({ CLAUDE_PLUGIN_ROOT: '${CLAUDE_PLUGIN_ROOT}' }, CWD), null);
+  // plugin/.mcp.json names the client, so the default holds even if Claude Code passed neither variable.
+  assert.equal(defaultProjectDir({ SEEKWIDE_CLIENT: 'claude-code' }, CWD), '/working/folder');
+  assert.equal(defaultProjectDir({ SEEKWIDE_CLIENT: 'other' }, CWD), null);
   assert.equal(defaultProjectDir({}, CWD), null);
 });
 
@@ -50,6 +53,9 @@ test('with no folder known, a call that names none is refused with what to do', 
 
 test('a relative project_dir argument is still refused as before', () => {
   assert.throws(() => resolveProjectDir('sites/example', () => null), /^ToolError: project_dir must be an absolute path/);
+  // Leaving project_dir out is offered only where there is a default to fall back on.
+  assert.throws(() => resolveProjectDir('sites/example', () => null), (error) => !/leave project_dir out/.test(String(error)));
+  assert.throws(() => resolveProjectDir('sites/example', () => '/projects/site'), /leave project_dir out to use the current project/);
 });
 
 const META = {

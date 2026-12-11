@@ -95,6 +95,7 @@ Then open the pull request into `dev` and fill in its template.
 - No new runtime dependencies without a discussion first. The plugin installs on every user's machine.
 - `plugin/LICENSE` is a copy of `LICENSE` and the versions in `plugin/package.json` and `plugin/.claude-plugin/plugin.json` are the same; `node scripts/check-directory-rules.js` fails when they are not.
 - No stubs, `TODO` comments or skipped tests in a pull request.
+- What Claude Code sees (the skills, the references, the tool descriptions and schemas, the server instructions and a few tool results) is compared with a snapshot by `test/claude-code-surface.test.js`. A change to it fails that test. When the change is meant, run `node scripts/claude-code-surface.js --write`, say so in the pull request, and expect the evals to be run again.
 - Tests must not send requests outside `127.0.0.1`.
 
 ## Checks to run

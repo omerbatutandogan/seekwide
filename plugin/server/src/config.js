@@ -224,6 +224,7 @@ function setting(value) {
 export function defaultProjectDir(env = process.env, cwd = process.cwd) {
   const named = setting(env.CLAUDE_PROJECT_DIR) ?? setting(env.SEEKWIDE_PROJECT_DIR);
   if (named) return named;
-  const underClaudeCode = env.CLAUDECODE === '1' || setting(env.CLAUDE_PLUGIN_ROOT) !== null;
+  // plugin/.mcp.json sets SEEKWIDE_CLIENT, so the default does not rest on the variables Claude Code happens to pass.
+  const underClaudeCode = env.SEEKWIDE_CLIENT === 'claude-code' || env.CLAUDECODE === '1' || setting(env.CLAUDE_PLUGIN_ROOT) !== null;
   return underClaudeCode ? cwd() : null;
 }

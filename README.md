@@ -72,7 +72,7 @@ claude plugin install seekwide@seekwide
 
 ### In other MCP clients
 
-The server can also run in other MCP clients. [docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md) gives the setup for OpenAI Codex and Cursor; both are expected to work but have not been tried yet.
+The server can also run in other MCP clients. [docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md) gives the setup for Claude Desktop and VS Code, which show an audit panel, Gemini CLI, which offers the workflows as `/` commands (so does VS Code), and OpenAI Codex and Cursor, which are expected to work but have not been tried yet.
 
 ## See it on a sample site
 

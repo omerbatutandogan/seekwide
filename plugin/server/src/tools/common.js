@@ -65,7 +65,9 @@ export function resolveProjectDir(value, defaultProjectDir) {
     );
   }
   if (!path.isAbsolute(dir)) {
-    throw new ToolError(`project_dir must be an absolute path (got "${dir}"). Pass the full path of the project folder, or leave project_dir out to use the current project.`);
+    const fallbackDir = defaultProjectDir();
+    const fallback = fallbackDir !== null && path.isAbsolute(fallbackDir) ? ', or leave project_dir out to use the current project' : '';
+    throw new ToolError(`project_dir must be an absolute path (got "${dir}"). Pass the full path of the project folder${fallback}.`);
   }
   return path.normalize(dir);
 }
