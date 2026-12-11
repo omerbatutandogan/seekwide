@@ -231,6 +231,22 @@ describe('what the panel shows', () => {
     assert.equal(panel.findByText('Second finding').length, 1);
   });
 
+  it('drops an answer that arrives after another run is shown', async () => {
+    /** @type {(value: unknown) => void} */
+    let answer = () => {};
+    const panel = await initialized(startPanel({ tools: { ...TOOLS, findings_query: () => new Promise((resolve) => { answer = resolve; }) } }));
+    await showResult(panel, withPanel({ run_id: RUN_ID, total: 3, returned: 1, next_offset: 1, findings: [FINDING] }, 'findings'), { check_id: 'links.internal.broken' });
+    await panel.click('Show more');
+    const other = { ...RUN, run_id: '2026-12-12T00-00-00Z', findings_total: 0 };
+    await showResult(panel, { run_id: other.run_id, panel: { view: 'audit', run: other } });
+    answer(toolResult({ run_id: RUN_ID, total: 3, returned: 1, next_offset: null, findings: [SECOND] }));
+    await panel.settle();
+    await panel.click('Findings (0)');
+    assert.equal(panel.findByText(FINDING.title).length, 0);
+    assert.equal(panel.findByText('Second finding').length, 0, 'the late answer for the first run is not shown');
+    assert.doesNotMatch(panel.app.textContent, /check: links\.internal\.broken/, 'the first run\'s filter is cleared');
+  });
+
   it('puts every audited string into the panel as text only', async () => {
     const panel = await initialized(startPanel({ tools: TOOLS }));
     await showResult(panel, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [FINDING] }, 'findings'));
