@@ -1,6 +1,6 @@
 {
   "name": "seekwide",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "description": "Site audits you can re-run and trust, as an MCP server for any MCP client and a Claude Code plugin: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores and a client-ready report.",
   "type": "module",
   "license": "MIT",

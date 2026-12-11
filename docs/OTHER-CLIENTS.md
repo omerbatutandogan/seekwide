@@ -28,7 +28,7 @@ In VS Code the server starts only after the first message in a chat, so its prom
 ## What every setup needs
 
 - **Node.js 22 or later**, which comes with `npm` and `npx`. A desktop app may not see the `node` of a version manager such as nvm. If the server does not start, give the full path of `npx` (`which npx` prints it; on Windows, `where npx`) as the command. In the examples below, a Windows path is written with forward slashes (`C:/Users/you/site-project`) or doubled backslashes, in TOML and in JSON alike.
-- **The package, pinned to one version.** The package is on npm from the first release after 0.22.0; for 0.22.0 and older, [run from a clone](#run-from-a-clone-instead). Every example starts `npx -y seekwide@0.22.0`. `npx` downloads that version from npm the first time and reuses it after that; `-y` lets it do so without asking, since a client cannot answer the question. Pinning an exact version means a new release reaches you only when you change the number in your client's settings: read the [changelog](../CHANGELOG.md), change `seekwide@0.22.0` to the new version and restart the client. Without a version (`seekwide` alone), `npx` may keep running whichever version it downloaded first, or start a new one without saying so.
+- **The package, pinned to one version.** The package is on npm from 0.23.0; for 0.22.0 and older, [run from a clone](#run-from-a-clone-instead). Every example starts `npx -y seekwide@0.23.0`. `npx` downloads that version from npm the first time and reuses it after that; `-y` lets it do so without asking, since a client cannot answer the question. Pinning an exact version means a new release reaches you only when you change the number in your client's settings: read the [changelog](../CHANGELOG.md), change `seekwide@0.23.0` to the new version and restart the client. Without a version (`seekwide` alone), `npx` may keep running whichever version it downloaded first, or start a new one without saying so.
 - **A project folder.** Outside Claude Code the server has no default folder. Set `SEEKWIDE_PROJECT_DIR` to the absolute path of the folder that should hold the site's `.seekwide/` (profile, plan, runs and reports), or give `project_dir` in each tool call. Without either, a call that needs a folder is refused with a message that says so.
 - **Optional keys.** The Google API key (Core Web Vitals) and the Wordfence API key (WordPress vulnerabilities) go to the server as `SEEKWIDE_GOOGLE_API_KEY` and `SEEKWIDE_WORDFENCE_API_KEY`. Keep them out of the configuration file: set them in your shell and let the client pass them on, as shown below.
 - **Optional report branding.** `SEEKWIDE_REPORT_BRAND` (a name) and `SEEKWIDE_REPORT_LOGO` (an absolute path to a PNG, JPEG, WebP or SVG of 200 KB or less).
@@ -39,16 +39,16 @@ In VS Code the server starts only after the first message in a chat, so its prom
 
 ```json
 "command": "cmd",
-"args": ["/c", "npx", "-y", "seekwide@0.22.0"]
+"args": ["/c", "npx", "-y", "seekwide@0.23.0"]
 ```
 
-In TOML (Codex): `command = "cmd"` and `args = ["/c", "npx", "-y", "seekwide@0.22.0"]`. Seekwide has not been tried on Windows in any of these clients.
+In TOML (Codex): `command = "cmd"` and `args = ["/c", "npx", "-y", "seekwide@0.23.0"]`. Seekwide has not been tried on Windows in any of these clients.
 
 ## Claude Desktop
 
 ### As an extension (.mcpb)
 
-From the release after 0.22.0 on, each [GitHub release](https://github.com/omerbatutandogan/seekwide/releases) has a Claude Desktop extension attached, `seekwide-<version>.mcpb`. It holds the server with its dependency, so it needs no `npx` and no clone. The MCPB documentation says that Node.js ships with Claude Desktop on macOS and Windows; the extension asks for Node.js 22 or later, and if the Node.js that starts it is older, the server writes what it needs to the log (below) and stops.
+From 0.23.0 on, each [GitHub release](https://github.com/omerbatutandogan/seekwide/releases) has a Claude Desktop extension attached, `seekwide-<version>.mcpb`. It holds the server with its dependency, so it needs no `npx` and no clone. The MCPB documentation says that Node.js ships with Claude Desktop on macOS and Windows; the extension asks for Node.js 22 or later, and if the Node.js that starts it is older, the server writes what it needs to the log (below) and stops.
 
 1. Download `seekwide-<version>.mcpb` from the latest release.
 2. Open it. Claude Desktop shows the extension and asks you to install it.
@@ -74,7 +74,7 @@ Instead of the extension, open Settings, Developer, Edit Config, and add Seekwid
   "mcpServers": {
     "seekwide": {
       "command": "npx",
-      "args": ["-y", "seekwide@0.22.0"],
+      "args": ["-y", "seekwide@0.23.0"],
       "env": { "SEEKWIDE_PROJECT_DIR": "/path/to/your/site-project" }
     }
   }
@@ -93,7 +93,7 @@ Add `.vscode/mcp.json` to the folder you open:
     "seekwide": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "seekwide@0.22.0"],
+      "args": ["-y", "seekwide@0.23.0"],
       "env": { "SEEKWIDE_PROJECT_DIR": "${workspaceFolder}" }
     }
   }
@@ -111,7 +111,7 @@ Add Seekwide to `.gemini/settings.json` in the project, or to `~/.gemini/setting
   "mcpServers": {
     "seekwide": {
       "command": "npx",
-      "args": ["-y", "seekwide@0.22.0"],
+      "args": ["-y", "seekwide@0.23.0"],
       "env": { "SEEKWIDE_PROJECT_DIR": "/path/to/your/site-project" }
     }
   }
@@ -127,7 +127,7 @@ Codex reads MCP servers from `~/.codex/config.toml`, or from `.codex/config.toml
 ```toml
 [mcp_servers.seekwide]
 command = "npx"
-args = ["-y", "seekwide@0.22.0"]
+args = ["-y", "seekwide@0.23.0"]
 env = { SEEKWIDE_PROJECT_DIR = "/path/to/your/site-project" }
 # Pass the keys on from your shell, if you set them there.
 env_vars = ["SEEKWIDE_GOOGLE_API_KEY", "SEEKWIDE_WORDFENCE_API_KEY"]
@@ -147,7 +147,7 @@ Cursor reads MCP servers from `~/.cursor/mcp.json` (every project) or `.cursor/m
   "mcpServers": {
     "seekwide": {
       "command": "npx",
-      "args": ["-y", "seekwide@0.22.0"],
+      "args": ["-y", "seekwide@0.23.0"],
       "env": {
         "SEEKWIDE_PROJECT_DIR": "/path/to/your/site-project",
         "SEEKWIDE_GOOGLE_API_KEY": "${env:SEEKWIDE_GOOGLE_API_KEY}",
