@@ -194,8 +194,41 @@ describe('what the panel shows', () => {
   it('opens on findings_query\'s own result and filters', async () => {
     const panel = await initialized(startPanel({ tools: TOOLS }));
     await showResult(panel, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [FINDING] }, 'findings'), { module: 'links', check_id: 'links.internal.broken' });
-    assert.match(panel.app.textContent, /1 findings\./);
+    assert.match(panel.app.textContent, /1 finding\./);
     assert.match(panel.app.textContent, /check: links\.internal\.broken/);
+  });
+
+  it('continues a result of the model\'s call in its own order from the offset the server gave', async () => {
+    /** @type {any[]} */
+    const calls = [];
+    const panel = await initialized(startPanel({ tools: { ...TOOLS, findings_query: (args) => { calls.push(args); return toolResult({ run_id: RUN_ID, total: 3, returned: 1, next_offset: null, findings: [SECOND] }); } } }));
+    await showResult(panel, withPanel({ run_id: RUN_ID, total: 3, returned: 1, next_offset: 2, findings: [FINDING] }, 'findings'), { order: 'quick_wins', offset: 1, limit: 1 });
+    await panel.click('Show more');
+    assert.deepEqual(calls, [{ run_id: RUN_ID, project_dir: '/projects/site', order: 'quick_wins', limit: 25, offset: 2 }]);
+    assert.match(panel.app.textContent, /3 findings, 2 shown\./);
+  });
+
+  it('starts over in priority order when the host never said what the model asked for', async () => {
+    /** @type {any[]} */
+    const calls = [];
+    const panel = await initialized(startPanel({ tools: { ...TOOLS, findings_query: (args) => { calls.push(args); return TOOLS.findings_query(args); } } }));
+    panel.deliver({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: toolResult(withPanel({ run_id: RUN_ID, total: 5, returned: 1, next_offset: 4, findings: [FINDING] }, 'findings')) });
+    await panel.settle();
+    assert.match(panel.app.textContent, /Listed as Claude asked for them/);
+    await panel.click('Show more');
+    assert.deepEqual(calls, [{ run_id: RUN_ID, project_dir: '/projects/site', order: 'priority', limit: 25, offset: 0 }]);
+    assert.doesNotMatch(panel.app.textContent, /Listed as Claude asked for them/);
+  });
+
+  it('drops what it loaded for one run when a result for another run arrives', async () => {
+    const panel = await initialized(startPanel({ tools: { ...TOOLS, findings_query: () => toolResult({ run_id: '2026-12-12T00-00-00Z', total: 1, returned: 1, next_offset: null, findings: [SECOND] }) } }));
+    await showResult(panel, withPanel({ run_id: RUN_ID, total: 1, returned: 1, next_offset: null, findings: [FINDING] }, 'findings'));
+    const other = { ...RUN, run_id: '2026-12-12T00-00-00Z', crawl: { ...RUN.crawl, pages_crawled: 1 }, findings_total: 1 };
+    await showResult(panel, { run_id: other.run_id, panel: { view: 'audit', run: other } });
+    assert.match(panel.app.textContent, /1 page crawled · 1 finding/);
+    await panel.click('Findings (1)');
+    assert.equal(panel.findByText(FINDING.title).length, 0, 'the first run\'s list is gone');
+    assert.equal(panel.findByText('Second finding').length, 1);
   });
 
   it('puts every audited string into the panel as text only', async () => {
