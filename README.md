@@ -72,7 +72,7 @@ claude plugin install seekwide@seekwide
 
 ### In other MCP clients
 
-The server can also run in other MCP clients. [docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md) gives the setup for Claude Desktop and VS Code, which show an audit panel, Gemini CLI, which offers the workflows as `/` commands (so does VS Code), and OpenAI Codex and Cursor, which are expected to work but have not been tried yet. Other MCP clients start it from the npm package `seekwide` with `npx`, as that page shows.
+The server can also run in other MCP clients. [docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md) gives the setup for Claude Desktop and VS Code, which show an audit panel, Gemini CLI, which offers the workflows as `/` commands (so does VS Code), and OpenAI Codex and Cursor, which are expected to work but have not been tried yet. Other MCP clients start it from the npm package `seekwide` with `npx`, as that page shows. Claude Desktop users can also install it as an extension: open the `seekwide-<version>.mcpb` attached to a [release](https://github.com/omerbatutandogan/seekwide/releases) and choose a project folder in its settings.
 
 ## See it on a sample site
 

@@ -1,0 +1,79 @@
+{
+  "manifest_version": "0.3",
+  "name": "seekwide",
+  "display_name": "Seekwide",
+  "description": "Site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing, app links, AI readiness, forms and search experience, with evidence for every finding and a report.",
+  "long_description": "Seekwide crawls a website politely (it obeys robots.txt, sends about one request a second and names itself in its user agent) and audits it with scripted checks in nine areas: SEO and Core Web Vitals, links, signs that the site was hacked, images and video, social sharing previews, the site's side of its apps, AI access and readiness (a count, never a score), forms and contact paths, and the search experience. Every finding comes with its evidence, the same crawl always gives the same scores, and Claude writes no score itself.\n\nAsk Claude in a chat to audit a site, for example \"Audit https://www.example.com with Seekwide\". In the Chat tab an audit opens a panel with the scores, the findings with their evidence, and what changed since the audit before. Seekwide writes a Markdown and an HTML report you can give to a client, and keeps a work plan and every audit of the site in the project folder you choose in the settings, in a folder named `.seekwide`.\n\nA Google API key lets audits measure Core Web Vitals; a free Wordfence API key lets audits check WordPress, its plugins and its themes against Wordfence Intelligence's vulnerability feed. Both are optional.\n\nClaude Desktop stops a tool call after 180 seconds, so on a large site ask for a smaller crawl.",
+  "author": {
+    "name": "omerbatutandogan",
+    "url": "https://github.com/omerbatutandogan"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/omerbatutandogan/seekwide"
+  },
+  "homepage": "https://github.com/omerbatutandogan/seekwide",
+  "documentation": "https://github.com/omerbatutandogan/seekwide/blob/main/docs/OTHER-CLIENTS.md",
+  "support": "https://github.com/omerbatutandogan/seekwide/issues",
+  "icon": "icon.png",
+  "license": "MIT",
+  "keywords": ["seo", "technical-seo", "site-audit", "broken-links", "core-web-vitals", "security", "report"],
+  "privacy_policies": ["https://policies.google.com/privacy", "https://www.wordfence.com/privacy-policy/"],
+  "server": {
+    "type": "node",
+    "entry_point": "server/src/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/src/index.js"],
+      "env": {
+        "SEEKWIDE_PROJECT_DIR": "${user_config.project_dir}",
+        "SEEKWIDE_GOOGLE_API_KEY": "${user_config.google_api_key}",
+        "SEEKWIDE_WORDFENCE_API_KEY": "${user_config.wordfence_api_key}",
+        "SEEKWIDE_REPORT_BRAND": "${user_config.report_brand_name}",
+        "SEEKWIDE_REPORT_LOGO": "${user_config.report_logo_path}"
+      }
+    }
+  },
+  "user_config": {
+    "project_dir": {
+      "type": "directory",
+      "title": "Project folder",
+      "description": "The folder that holds one site's Seekwide data in a .seekwide folder: its profile, work plan, audits and reports. Use one folder per site, and choose another folder here to work on another site.",
+      "required": true
+    },
+    "google_api_key": {
+      "type": "string",
+      "title": "Google API key",
+      "description": "Optional. Used to measure Core Web Vitals with Google's PageSpeed Insights API and Chrome UX Report API; enable both for the key's Google Cloud project. The key is sent only to those two APIs. Without it, real-user data is not collected and Google usually refuses the lab test.",
+      "sensitive": true,
+      "required": false
+    },
+    "wordfence_api_key": {
+      "type": "string",
+      "title": "Wordfence API key",
+      "description": "Optional. Used to compare WordPress core, plugin and theme versions with Wordfence Intelligence's vulnerability feed; the key is free with a wordfence.com account (Account, Integrations). The key is sent only to www.wordfence.com, in a request header, to download the feed at most once a day; nothing about the audited site is sent. Without it, the WordPress vulnerability checks are skipped.",
+      "sensitive": true,
+      "required": false
+    },
+    "report_brand_name": {
+      "type": "string",
+      "title": "Report brand name",
+      "description": "Optional. Shown as \"Prepared by\" on audit reports. Leave empty for unbranded reports.",
+      "required": false
+    },
+    "report_logo_path": {
+      "type": "file",
+      "title": "Report logo file",
+      "description": "Optional. A PNG, JPEG, WebP or SVG file of 200 KB or less, shown on audit reports.",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "node": ">=22.0.0"
+    }
+  },
+  "tools_generated": false,
+  "prompts_generated": true
+}
