@@ -2,6 +2,22 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Added
+
+- **An npm package, `seekwide`, for MCP clients other than Claude Code.** `npx -y seekwide@X.Y.Z` starts the same stdio server as `node plugin/server/src/index.js`, with its tools, its audit panel and its prompts. The package is built from `plugin/`: `plugin/package.json` is no longer private and names a `bin` (`seekwide`, the entry point that checks the Node.js version first), the repository, keywords and a `files` list with what the server reads at run time (`server/src`, `server/data`, `skills`, `references`, `LICENSE`, `README.md`). It has the same one dependency, `parse5`, pinned exactly. A test checks the file list, the size and the fields; another packs the package, installs it into an empty folder without the registry, starts its `bin` and compares the handshake, the tools, the prompts and their texts with the server run from the repository. `plugin/README.md` now speaks to both Claude Code and npm users. The Claude Code plugin and what Claude Code sees are unchanged.
+- **A workflow that publishes the package.** `.github/workflows/publish-npm.yml` runs for a pushed version tag (or by hand on one) and for nothing else: it checks that the tag names the package's version, runs the tests and publishes `plugin/` with provenance through npm's trusted publishing, with no npm token stored. CONTRIBUTING.md ("Releasing") has the steps, including the one-time setup on npmjs.com and the first version, which is published by hand.
+
+### Changed
+
+- **`docs/OTHER-CLIENTS.md` starts the server with `npx`.** Every client's setup now uses `"command": "npx"` with `["-y", "seekwide@X.Y.Z"]`, pinned to one version so that an update is a deliberate edit, and says how to update. Running from a clone is the second option. A section on Windows says what each client's documentation says about starting `npx` there (nothing specific), what users reported, and the `cmd /c npx` form to use when the server does not start.
+
+### Not verified before release
+
+- Nothing has been published to npm, so `npx -y seekwide@X.Y.Z` was not run against the registry; the package was packed, installed from the tarball and started in the tests only. The publish workflow has not run. Trusted publishing, the first publish by hand and the npmjs.com settings follow npm's documentation, read on 2026-12-11 in search results, since this session's network did not reach docs.npmjs.com.
+- No client was started through `npx`, on any system, and none on Windows.
+
 ## 0.22.0 (2026-12-11)
 
 Seekwide in other MCP clients, and text sitemaps. Rule set 0.3.5: `seo.sitemap.file_error` no longer reports a valid text sitemap, and its URLs now reach the sitemap checks; no check is added or removed, so the audit still has 165 checks, 115 of them scored. What Claude Code sees (the skills, the references, the tools and their text) is unchanged, which a new test holds to the snapshot taken at 0.21.0.

@@ -1,11 +1,40 @@
 {
   "name": "seekwide",
   "version": "0.22.0",
-  "private": true,
-  "description": "Claude Code plugin for site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and fixes verified by a second audit.",
+  "description": "Site audits you can re-run and trust, as an MCP server for any MCP client and a Claude Code plugin: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores and a client-ready report.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://github.com/omerbatutandogan/seekwide",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/omerbatutandogan/seekwide.git",
+    "directory": "plugin"
+  },
+  "bugs": {
+    "url": "https://github.com/omerbatutandogan/seekwide/issues"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "seo",
+    "technical-seo",
+    "site-audit",
+    "broken-links",
+    "core-web-vitals",
+    "security",
+    "report"
+  ],
+  "bin": {
+    "seekwide": "server/src/index.js"
+  },
+  "files": [
+    "server/src",
+    "server/data",
+    "skills",
+    "references",
+    "LICENSE",
+    "README.md"
+  ],
   "engines": {
     "node": ">=22"
   },
