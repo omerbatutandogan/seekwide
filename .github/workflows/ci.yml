@@ -82,6 +82,35 @@ jobs:
       - name: Check plugin directory rules
         run: node scripts/check-directory-rules.js
 
+  # The Claude Desktop bundle, built and checked as the release workflow does
+  # (release-assets.yml). It installs @anthropic-ai/mcpb from the registry, so
+  # it is not part of npm test.
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            plugin/package-lock.json
+            desktop/package-lock.json
+
+      - name: Install dependencies
+        working-directory: plugin
+        run: npm ci --ignore-scripts
+
+      - name: Install the locked mcpb
+        working-directory: desktop
+        run: npm ci --ignore-scripts
+
+      - name: Build and check the bundle
+        run: npm run test:mcpb
+
   validate:
     runs-on: ubuntu-latest
     steps:
