@@ -112,7 +112,7 @@ export class FakeElement {
 /**
  * Run the panel in a stand-in frame with a host that answers it.
  * @param {{hostCapabilities?: object, hostContext?: object, tools?: Record<string, (args: any) => any>, clipboard?: boolean}} [options]
- *   `tools` answers the panel's tools/call requests: a function's value is the tool result (CallToolResult).
+ *   `tools` answers the panel's tools/call requests: a function's value (or the value of its promise) is the tool result (CallToolResult).
  */
 export function startPanel(options = {}) {
   const html = new FakeElement('html');
@@ -178,7 +178,7 @@ export function startPanel(options = {}) {
     } else if (message.method === 'tools/call') {
       const tool = options.tools?.[message.params.name];
       if (!tool) deliver({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'no such tool here' } });
-      else reply(tool(message.params.arguments));
+      else void Promise.resolve(tool(message.params.arguments)).then(reply);
     } else if (message.method === 'ui/message' || message.method === 'ui/open-link') {
       reply({});
     }

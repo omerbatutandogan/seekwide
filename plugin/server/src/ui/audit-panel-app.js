@@ -39,6 +39,8 @@ export function auditPanelApp(win, config) {
   let pathField = null;
 
   const ORDERS = ['stored', 'priority', 'quick_wins'];
+  /** Thrown when an answer arrives for a run that is no longer shown. */
+  const STALE = new Error('stale');
 
   /** "1 page", "3 pages", "? pages". @param {unknown} n @param {string} noun */
   function count(n, noun) {
@@ -184,6 +186,7 @@ export function auditPanelApp(win, config) {
       state.compare = null;
       state.pages = {};
       state.open = null;
+      state.filters = { module: '', severity: '', check_id: '', url_contains: '' };
     }
     state.run = panel.run;
     // Without tool-input (optional for a host) the call's filters, order and
@@ -268,8 +271,14 @@ export function auditPanelApp(win, config) {
     return args;
   }
 
+  /** The run shown now, to tell whether an answer that arrives later is still about it. */
+  function shownRun() {
+    return state.run ? state.run.run_id : null;
+  }
+
   /** @param {boolean} more  Append the next page instead of starting over. */
   async function loadFindings(more) {
+    const runId = shownRun();
     state.busy = true;
     render();
     try {
@@ -284,6 +293,7 @@ export function auditPanelApp(win, config) {
         if (state.filters[key]) args[key] = state.filters[key];
       }
       const data = await callTool('findings_query', args);
+      if (shownRun() !== runId) throw STALE;
       const items = Array.isArray(data.findings) ? data.findings : [];
       state.findings = {
         items: append ? [...list.items, ...items] : items,
@@ -294,19 +304,21 @@ export function auditPanelApp(win, config) {
       };
       state.error = null;
     } catch (error) {
-      state.error = error instanceof Error ? error.message : String(error);
+      if (error !== STALE) state.error = error instanceof Error ? error.message : String(error);
     }
     state.busy = false;
     render();
   }
 
   async function loadCompare() {
+    const runId = shownRun();
     state.busy = true;
     render();
     try {
-      state.compare = { data: await callTool('runs_compare', runArgs()) };
+      const data = await callTool('runs_compare', runArgs());
+      if (shownRun() === runId) state.compare = { data };
     } catch (error) {
-      state.compare = { error: error instanceof Error ? error.message : String(error) };
+      if (shownRun() === runId) state.compare = { error: error instanceof Error ? error.message : String(error) };
     }
     state.busy = false;
     render();
@@ -315,13 +327,17 @@ export function auditPanelApp(win, config) {
   /** @param {any} finding */
   async function loadPage(finding) {
     if (typeof state.run.job_id !== 'string' || typeof finding.url !== 'string') return;
-    state.pages[finding.id] = { loading: true };
+    const runId = shownRun();
+    const pages = state.pages;
+    pages[finding.id] = { loading: true };
     render();
+    // An answer for a run no longer shown goes into that run's map, which is gone.
     try {
-      state.pages[finding.id] = { data: await callTool('page_get', { job_id: state.run.job_id, url: finding.url }) };
+      pages[finding.id] = { data: await callTool('page_get', { job_id: state.run.job_id, url: finding.url }) };
     } catch (error) {
-      state.pages[finding.id] = { error: error instanceof Error ? error.message : String(error) };
+      pages[finding.id] = { error: error instanceof Error ? error.message : String(error) };
     }
+    if (shownRun() !== runId) return;
     render();
   }
 
@@ -532,7 +548,7 @@ export function auditPanelApp(win, config) {
     return el('section', {}, [
       filters,
       el('p', { class: 'mut', text: `${count(list.total, 'finding')}${list.total > list.items.length ? `, ${list.items.length} shown` : ''}.` }),
-      list.asCalled ? el('p', { class: 'mut', text: 'Listed as Claude asked for them, with filters the panel cannot see. Pick a filter or Show more to list them here in priority order.' }) : null,
+      list.asCalled ? el('p', { class: 'mut', text: `Listed as Claude asked for them, with filters the panel cannot see. Pick a filter${list.next !== null ? ' or Show more' : ''} to list them here in priority order.` }) : null,
       el('div', { class: 'list' }, rows),
       list.next !== null ? button(state.busy ? 'Loading…' : 'Show more', () => void loadFindings(true)) : null,
     ]);
