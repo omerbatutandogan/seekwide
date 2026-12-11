@@ -2,6 +2,12 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+### Fixed
+
+- **The tool that packs the Claude Desktop extension takes `tmp` 0.2.7.** `desktop/package.json` overrides the `tmp` that `@anthropic-ai/mcpb` 2.1.2 brings in through its interactive editor (0.0.33), which two GitHub advisories cover (path traversal through a prefix, a write through a symbolic link). Only the build of the `.mcpb` used it; neither the npm package nor the extension contains it.
+
 ## 0.23.0 (2026-12-11)
 
 Seekwide as an npm package and as a Claude Desktop extension. Rule set 0.3.5, unchanged: no check is added, removed or changed, so the audit still has 165 checks, 115 of them scored, and no finding or score changes. What Claude Code sees is unchanged.
