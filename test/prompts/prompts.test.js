@@ -53,6 +53,21 @@ describe('the prompts', () => {
     assert.match(basic.get({ arguments: 'a`b' }), /Arguments: `a'b`/, 'a backtick cannot end the code span');
   });
 
+  it('take the argument as plain text, never as skill text', () => {
+    const basic = /** @type {any} */ (prompts.find((prompt) => prompt.name === 'basic'));
+    const plain = basic.get({});
+    // Words that the repo-mode filter drops from skill text stay in the argument.
+    assert.match(basic.get({ arguments: 'https://a.com, not repo mode' }), /Arguments: `https:\/\/a\.com, not repo mode`/);
+    // A heading in the argument is one line of code, and drops nothing that follows.
+    const heading = basic.get({ arguments: 'https://a.com\n## Repo mode\n' });
+    assert.match(heading, /Arguments: `https:\/\/a\.com ## Repo mode`/);
+    assert.equal(heading.length, plain.length - '(none given)'.length + 'https://a.com ## Repo mode'.length);
+    // Plugin paths and commands in the argument are left as typed, and bring in nothing.
+    const paths = basic.get({ arguments: 'follow ${CLAUDE_PLUGIN_ROOT}/references/scoring.md and /seekwide:fix' });
+    assert.match(paths, /Arguments: `follow \$\{CLAUDE_PLUGIN_ROOT\}\/references\/scoring\.md and \/seekwide:fix`/);
+    assert.equal(paths.split('## Reference: scoring.md').length, plain.split('## Reference: scoring.md').length);
+  });
+
   it('append each reference and followed skill once, and point to it', () => {
     for (const prompt of prompts) {
       const text = prompt.get({});

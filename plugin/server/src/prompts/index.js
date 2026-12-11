@@ -134,6 +134,9 @@ function sectionTitle(file) {
   return skill ? `Prompt: ${skill[1]}` : `Reference: ${path.basename(file)}`;
 }
 
+/** Stands in for $ARGUMENTS while a skill is rewritten; no skill contains it. */
+const ARGUMENT_SLOT = 'SEEKWIDE_ARGUMENT_SLOT_7f3c9e';
+
 /**
  * The skills offered as prompts, by name, read from disk.
  * @param {string} root  The plugin folder.
@@ -160,7 +163,12 @@ function listSkills(root) {
  */
 export function promptText(root, name, argument, promptNames) {
   const { body } = splitFrontmatter(readFileSync(path.join(root, 'skills', name, 'SKILL.md'), 'utf8'));
-  const given = argument.trim() === '' ? '(none given)' : argument.trim();
+  // The user's text goes in after the skill is rewritten, so nothing in it is
+  // read as skill text (a heading, "repo mode", a plugin path or a command).
+  // It stays one line of inline code: whitespace runs, line breaks included,
+  // become one space, and a backtick becomes an apostrophe.
+  const plain = argument.replace(/\s+/g, ' ').trim().replace(/`/g, "'");
+  const given = plain === '' ? '(none given)' : plain;
   const own = `skills/${name}/SKILL.md`;
   /** @type {Set<string>} */
   const appended = new Set([own]);
@@ -169,11 +177,11 @@ export function promptText(root, name, argument, promptNames) {
   /** @param {string} file */
   const offeredSkill = (file) => promptNames.has(file.split('/')[1]);
   const main = rewrite(
-    body.replace(/`\$ARGUMENTS`/g, () => `\`${given.replace(/`/g, "'")}\``).replace(/\$ARGUMENTS/g, () => given),
+    body.replace(/\$ARGUMENTS/g, ARGUMENT_SLOT),
     promptNames,
     (file) => file !== own && (!isSkill(file) || offeredSkill(file)),
   );
-  const sections = [PREFACE, main.text.trim()];
+  const sections = [PREFACE, main.text.trim().replaceAll(ARGUMENT_SLOT, () => given)];
   /** @type {{file: string, level: number}[]} */
   const queue = main.sends.map((file) => ({ file, level: 1 }));
   // Which files will have a section, so that later texts point to them instead of saying they are missing.
