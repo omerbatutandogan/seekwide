@@ -24,7 +24,7 @@ Start a new Claude Code session, then audit a site:
 
 ## Use it in another MCP client
 
-The npm package starts the same server with `npx`. It needs Node.js 22 or later. Outside Claude Code the server has no default folder, so set `SEEKWIDE_PROJECT_DIR` to the absolute path of the folder that should hold the site's `.seekwide/` data (profile, plan, runs and reports). The optional keys go in as `SEEKWIDE_GOOGLE_API_KEY` (Core Web Vitals) and `SEEKWIDE_WORDFENCE_API_KEY` (WordPress vulnerabilities). For example, in Claude Desktop's `claude_desktop_config.json`:
+The npm package starts the same server with `npx`. It is on npm from the first release after 0.22.0; for 0.22.0 and older, [run it from a clone](https://github.com/omerbatutandogan/seekwide/blob/main/docs/OTHER-CLIENTS.md#run-from-a-clone-instead). It needs Node.js 22 or later. Outside Claude Code the server has no default folder, so set `SEEKWIDE_PROJECT_DIR` to the absolute path of the folder that should hold the site's `.seekwide/` data (profile, plan, runs and reports). The optional keys go in as `SEEKWIDE_GOOGLE_API_KEY` (Core Web Vitals) and `SEEKWIDE_WORDFENCE_API_KEY` (WordPress vulnerabilities). For example, in Claude Desktop's `claude_desktop_config.json`:
 
 ```json
 {
