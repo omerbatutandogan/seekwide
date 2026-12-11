@@ -70,6 +70,10 @@ claude plugin marketplace add /path/to/seekwide
 claude plugin install seekwide@seekwide
 ```
 
+### In other MCP clients
+
+The server can also run in other MCP clients. [docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md) gives the setup for OpenAI Codex and Cursor; both are expected to work but have not been tried yet.
+
 ## See it on a sample site
 
 The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-site) by the plugin: a small, fictional café site with problems put in on purpose, a broken link, a page without a title, hidden spam links, images without alt text and a contact form with ordinary mistakes among them. It was served from this machine with Python's static server, which is why the addresses are `http://localhost:8000/` and why HTTPS, Core Web Vitals and security headers were not measured. It was audited as a project in its own folder with all nine modules, with `https://www.harbor-coffee.example` given as the address the site is deployed at (the home page's canonical link names it), and the report was branded for "Example Agency", a name and logo made up for the sample. Three of the report pictures come from that audit, the fourth from the audit after the fixes, and the terminal picture from a `/seekwide:basic` audit (SEO and links) of the unfixed site.
