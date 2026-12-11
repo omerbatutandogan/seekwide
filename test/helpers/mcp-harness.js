@@ -6,14 +6,15 @@ import { createStdioServer } from '../../plugin/server/src/mcp/stdio.js';
 
 /** @typedef {import('../../plugin/server/src/mcp/stdio.js').ToolDef} ToolDef */
 /** @typedef {import('../../plugin/server/src/mcp/stdio.js').ResourceDef} ResourceDef */
+/** @typedef {import('../../plugin/server/src/mcp/stdio.js').PromptDef} PromptDef */
 
 /**
- * @param {{tools: ToolDef[], resources?: ResourceDef[], instructions?: string}} options
+ * @param {{tools: ToolDef[], resources?: ResourceDef[], prompts?: () => PromptDef[], instructions?: string}} options
  */
-export function mcpHarness({ tools, resources, instructions = 'Use the tools.' }) {
+export function mcpHarness({ tools, resources, prompts, instructions = 'Use the tools.' }) {
   const input = new PassThrough();
   const output = new PassThrough();
-  const server = createStdioServer({ name: 'test-server', version: '9.9.9', instructions, tools, resources, input, output });
+  const server = createStdioServer({ name: 'test-server', version: '9.9.9', instructions, tools, resources, prompts, input, output });
   server.start();
   /** @type {string[]} */
   const raw = [];

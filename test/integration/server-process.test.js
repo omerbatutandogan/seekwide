@@ -47,6 +47,7 @@ function startProcess(extraEnv = {}, options = {}) {
     SEEKWIDE_REPORT_BRAND: '${user_config.report_brand_name}',
     SEEKWIDE_REPORT_LOGO: '',
     SEEKWIDE_GOOGLE_API_KEY: '${user_config.google_api_key}',
+    SEEKWIDE_PROMPTS: 'off',
     ...extraEnv,
   }, options);
 }
@@ -252,4 +253,18 @@ test('a client that shows panels gets the audit panel, its links and structured 
   } finally {
     await site.close();
   }
+});
+
+test('outside Claude Code, without SEEKWIDE_PROMPTS, the server offers the skills as prompts in both eras', async () => {
+  const { request, close } = startServerProcess(tmp, { SEEKWIDE_DATA_DIR: path.join(tmp, 'data'), SEEKWIDE_PROJECT_DIR: tmp });
+  const discover = await request({ id: 1, method: 'server/discover', params: { _meta: META } });
+  assert.deepEqual(discover.result.capabilities, { tools: {}, prompts: {} });
+  const list = await request({ id: 2, method: 'prompts/list', params: { _meta: META } });
+  assert.ok(list.result.prompts.some((/** @type {any} */ prompt) => prompt.name === 'start'));
+  assert.ok(list.result.prompts.every((/** @type {any} */ prompt) => prompt.name !== 'fix'));
+  const init = await request({ id: 3, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Visual Studio Code', version: '1.149' } } });
+  assert.deepEqual(init.result.capabilities, { tools: {}, prompts: {} });
+  const get = await request({ id: 4, method: 'prompts/get', params: { name: 'start', arguments: { arguments: 'example.com' } } });
+  assert.match(get.result.messages[0].content.text, /example\.com/);
+  await close();
 });
