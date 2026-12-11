@@ -20,6 +20,50 @@ async function isFile(file) {
   }
 }
 
+/** @param {unknown} value  A count from a saved run, or null when it is not one. */
+function count(value) {
+  return Number.isInteger(value) && /** @type {number} */ (value) >= 0 ? /** @type {number} */ (value) : null;
+}
+
+/** @param {unknown} value @param {number} max  A number from 0 to max, or null. */
+function within(value, max) {
+  return typeof value === 'number' && value >= 0 && value <= max ? value : null;
+}
+
+/**
+ * A module's score as the panel shows it, built field by field: a saved run is
+ * checked only for the score and the count, and its other fields reach the
+ * structured result, which a host may pass to the model.
+ * @param {unknown} value
+ */
+function panelModule(value) {
+  const module = /** @type {Record<string, unknown>} */ (value !== null && typeof value === 'object' ? value : {});
+  const counted = /** @type {Record<string, unknown>|null} */ (module.count !== null && typeof module.count === 'object' ? module.count : null);
+  return {
+    score: within(module.score, 100),
+    // Only a score given as a count has one, as in the run.
+    ...('count' in module ? { count: counted === null ? null : { passed: count(counted.passed), of: count(counted.of) } } : {}),
+    coverage: within(module.coverage, 1),
+    checks_total: count(module.checks_total),
+    checks_run: count(module.checks_run),
+    checks_skipped: count(module.checks_skipped),
+    note: typeof module.note === 'string' ? clip(module.note, LIMITS.maxStringLength) : null,
+  };
+}
+
+/** @type {WeakMap<object, Map<string, import('../types.js').CheckDef>>} */
+const CHECK_INDEX = new WeakMap();
+
+/** @param {ToolDeps} deps */
+function checksById(deps) {
+  let index = CHECK_INDEX.get(deps.checks);
+  if (!index) {
+    index = new Map(deps.checks.map((check) => [check.id, check]));
+    CHECK_INDEX.set(deps.checks, index);
+  }
+  return index;
+}
+
 /**
  * The run as the panel shows it: where it came from, its scores and coverage,
  * its finding counts, the crawl to read pages from, and where report_render
@@ -39,8 +83,20 @@ export async function panelRun(deps, projectDir, run) {
     created_at: run.created_at,
     start_url: clip(run.start_url, LIMITS.maxStringLength),
     job_id: run.crawl.id,
-    crawl: { pages_crawled: run.crawl.pages_crawled, html_pages: run.crawl.html_pages, truncated: run.crawl.truncated, max_pages: run.crawl.max_pages },
-    modules: run.modules,
+    crawl: {
+      pages_crawled: count(run.crawl.pages_crawled),
+      html_pages: count(run.crawl.html_pages),
+      truncated: run.crawl.truncated === true,
+      max_pages: count(run.crawl.max_pages),
+    },
+    modules: Object.fromEntries(Object.entries(run.modules ?? {}).map(([name, module]) => [name, panelModule(module)])),
+    // The documentation each check rests on, from this version's own checks: a saved run can say anything in doc_ref.
+    doc_refs: Object.fromEntries(
+      [...new Set(run.findings.map((finding) => finding.check_id))].flatMap((id) => {
+        const check = checksById(deps).get(id);
+        return check ? [[id, check.doc_ref]] : [];
+      }),
+    ),
     findings_total: run.findings.length,
     by_severity: Object.fromEntries(SEVERITIES.map((severity) => [severity, run.findings.filter((finding) => finding.severity === severity).length])),
     by_module: countBy(run.findings, (finding) => finding.module),
