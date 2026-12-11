@@ -20,17 +20,21 @@ import {
 } from './protocol.js';
 import { createToolRegistry } from './registry.js';
 import { createResourceRegistry } from './resources.js';
+import { createPromptRegistry } from './prompts.js';
 import { isPlainObject } from './schema.js';
 
 // Tools are defined against these two, so they are named here, next to the server.
 export { ToolError, ToolOutput } from './registry.js';
 /** @typedef {import('./registry.js').ToolDef} ToolDef */
 /** @typedef {import('./resources.js').ResourceDef} ResourceDef */
+/** @typedef {import('./prompts.js').PromptDef} PromptDef */
 /** @import { CacheScope, Client } from './protocol.js' */
 
 const KNOWN_METHODS = new Set(['ping', 'server/discover', 'tools/list', 'tools/call']);
 /** Served only to a client that declared the MCP Apps extension, and only when the server has a panel. */
 const UI_METHODS = new Set(['resources/list', 'resources/read']);
+/** Served only by a server that was given prompts. */
+const PROMPT_METHODS = new Set(['prompts/list', 'prompts/get']);
 const MAX_LINE_CHARS = 4 * 1024 * 1024;
 
 /**
@@ -39,9 +43,11 @@ const MAX_LINE_CHARS = 4 * 1024 * 1024;
  * written to `output`. Tool arguments are validated against each tool's
  * `inputSchema` before the handler runs.
  *
- * `resources` are MCP Apps panels; a tool's `ui.resourceUri` must name one of them.
+ * `resources` are MCP Apps panels; a tool's `ui.resourceUri` must name one of them. `prompts`, when
+ * given, is called on every prompts request; without it the server offers no prompts.
  *
  * @param {{name: string, version: string, instructions?: string, tools: ToolDef[], resources?: ResourceDef[],
+ *          prompts?: () => PromptDef[],
  *          input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream}} options
  * @returns {{start(): void, close(): Promise<void>}}
  * @throws {TypeError} when a tool or resource definition is invalid, a tool uses an unsupported schema
@@ -54,6 +60,7 @@ export function createStdioServer(options) {
 
   const tools = createToolRegistry(options.tools);
   const resources = createResourceRegistry(options.resources ?? []);
+  const prompts = createPromptRegistry(options.prompts ?? null);
   for (const uri of tools.linkedResources()) {
     if (!resources.has(uri)) throw new TypeError(`A tool links to ${uri}, which is not among the resources`);
   }
@@ -105,7 +112,11 @@ export function createStdioServer(options) {
    * @param {boolean} ui
    */
   function capabilities(ui) {
-    return ui && resources.size > 0 ? { tools: {}, resources: {} } : { tools: {} };
+    return {
+      tools: {},
+      ...(prompts.enabled ? { prompts: {} } : {}),
+      ...(ui && resources.size > 0 ? { resources: {} } : {}),
+    };
   }
 
   /**
@@ -117,7 +128,7 @@ export function createStdioServer(options) {
   async function dispatch(method, params, signal) {
     if (method === 'initialize') return initialize(params);
     const notFound = () => new RpcError(ERROR.METHOD_NOT_FOUND, `Method not found: ${method}`);
-    if (!KNOWN_METHODS.has(method) && !UI_METHODS.has(method)) throw notFound();
+    if (!KNOWN_METHODS.has(method) && !UI_METHODS.has(method) && !(PROMPT_METHODS.has(method) && prompts.enabled)) throw notFound();
 
     const hasVersionMeta = isPlainObject(params) && isPlainObject(params._meta) && Object.hasOwn(params._meta, META_PROTOCOL_VERSION);
     // Legacy revisions allow ping before initialize.
@@ -148,6 +159,12 @@ export function createStdioServer(options) {
     } else if (method === 'resources/read') {
       body = resources.read(params);
       cacheScope = 'private';
+    } else if (method === 'prompts/list') {
+      body = { prompts: prompts.list(era) };
+      cacheScope = 'public';
+    } else if (method === 'prompts/get') {
+      body = prompts.get(params);
+      cacheScope = 'public';
     } else {
       body = await tools.call(params, client, signal);
     }

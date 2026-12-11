@@ -8,6 +8,7 @@ import { createToolDeps } from './deps.js';
 import { log } from './log.js';
 import { createStdioServer } from './mcp/stdio.js';
 import { createTools } from './tools/index.js';
+import { createPrompts, promptsEnabled } from './prompts/index.js';
 import { AUDIT_PANEL } from './ui/audit-panel.js';
 
 const INSTRUCTIONS = [
@@ -24,7 +25,11 @@ const INSTRUCTIONS = [
 const tools = createTools(createToolDeps());
 
 // The panel is offered only to clients that declared the MCP Apps extension (mcp/stdio.js).
-const server = createStdioServer({ name: 'seekwide', version: VERSION, instructions: INSTRUCTIONS, tools, resources: [AUDIT_PANEL] });
+// Prompts are for clients other than Claude Code, which runs the skills themselves: plugin/.mcp.json sets
+// SEEKWIDE_PROMPTS=off for it.
+const prompts = promptsEnabled(process.env) ? () => createPrompts() : undefined;
+
+const server = createStdioServer({ name: 'seekwide', version: VERSION, instructions: INSTRUCTIONS, tools, resources: [AUDIT_PANEL], prompts });
 
 process.on('uncaughtException', (error) => log.error('uncaught exception', { error: error.stack ?? error.message }));
 process.on('unhandledRejection', (reason) => log.error('unhandled rejection', { error: reason instanceof Error ? (reason.stack ?? reason.message) : String(reason) }));
