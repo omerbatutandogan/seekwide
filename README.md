@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/omerbatutandogan/seekwide/actions/workflows/ci.yml/badge.svg)](https://github.com/omerbatutandogan/seekwide/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Claude Code plugin for site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and fixes verified by a second audit.
+Site audits you can re-run and trust, in Claude Code, Claude Desktop and other MCP clients: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and, in Claude Code, fixes verified by a second audit.
 
 > **Status: 0.23.0.** Nine modules work today, `seo`, `links`, `security`, `media`, `smo` (social sharing), `aso` (the site's side of its apps), `ai` (AI access and readiness), `cro` (forms and contact paths) and `sxo` (search experience), plus fixes for metadata, internal links and image markup (including alt text) in a project in its own folder, imports of server access logs and of the AI reports of Search Console and Bing, checks of Organization markup and of button names for agents, and checks of hreflang and LocalBusiness markup, and of near-duplicate template pages and article authors and dates, a click-through rate view by position, imports of Search Console's Links report, Play Console reviews and YouTube Studio's search data, an opt-in table of search terms from other social platforms, imports of reach from TikTok, X and Instagram, a saved work plan with step-by-step fixes on a live site, a progress table across audits and playbooks by goal, checks of Product and Offer markup in JSON-LD, microdata and RDFa, information on what an AI crawler's own robots.txt group leaves out of the general rules, checks of WordPress core, plugin and theme versions against Wordfence's free vulnerability feed, text sitemaps, and setup for other MCP clients, from npm or as a Claude Desktop extension, with an audit panel in Claude Desktop and VS Code and the guided workflows as prompts in VS Code and Gemini CLI. The [roadmap](#roadmap) says what is built and what is planned and not built yet.
 
@@ -12,9 +12,21 @@ Claude Code plugin for site audits you can re-run and trust: scripted SEO, Core 
 
 ## Install
 
+Seekwide is a Claude Code plugin with its own MCP server, so it runs in more than one place. Pick yours:
+
+| Where you use it | How to install | What you get |
+|---|---|---|
+| **Claude Code** | [As a plugin](#in-claude-code), from this repository | Everything: the `/seekwide:` commands, fixes in your project's files with `/seekwide:fix`, and audits of a project in its own folder |
+| **Claude Desktop** | [As an extension](#in-claude-desktop), from the `.mcpb` file of a release | The audits, reports and work plan, with an audit panel in the Chat tab; you ask in your own words |
+| **VS Code, Gemini CLI, Cursor, OpenAI Codex** | [From npm](#in-vs-code-gemini-cli-cursor-and-openai-codex), with `npx seekwide@0.23.0` in the client's MCP settings | The audits, reports and work plan; the workflows as `/` commands in VS Code and Gemini CLI, and an audit panel in VS Code |
+
+Every way needs Node.js 22 or later (Claude Desktop brings its own for the extension). The checks, scores and reports are the same everywhere; only fixing files and repo mode need Claude Code. [docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md) says which clients have been tried and how.
+
+### In Claude Code
+
 You need Claude Code, and Node.js 22 or later with npm on your `PATH` (the plugin's server runs with `node`).
 
-### From GitHub
+#### From GitHub
 
 In Claude Code, add this repository as a plugin marketplace, then install the plugin from it:
 
@@ -46,7 +58,7 @@ The agency name, the logo, the Google API key for Core Web Vitals and the Wordfe
 
 Not sure where to start? `/seekwide:start` asks what you want from the site, what it is built with and which data you have, proposes a plan, and explains the findings in the order that matters for your goals, with where to make each fix in WordPress, Shopify, Wix and other systems. Its advice is labelled as suggestions; the scores come only from the scripted checks. `guidance: brief` in the profile makes every command ask only what it cannot do without.
 
-### From a local copy
+#### From a local copy
 
 The plugin is the `plugin/` folder of the repository. With `--plugin-dir`, Claude Code loads it in place and does not install packages into it, so install the plugin's one small dependency (`parse5`) in `plugin/` first, with the exact versions the lockfile pins:
 
@@ -70,9 +82,33 @@ claude plugin marketplace add /path/to/seekwide
 claude plugin install seekwide@seekwide
 ```
 
-### In other MCP clients
+### In Claude Desktop
 
-The server can also run in other MCP clients. [docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md) gives the setup for Claude Desktop and VS Code, which show an audit panel, Gemini CLI, which offers the workflows as `/` commands (so does VS Code), and OpenAI Codex and Cursor, which are expected to work but have not been tried yet. Other MCP clients start it from the npm package `seekwide` with `npx`, as that page shows. Claude Desktop users can also install it as an extension: open the `seekwide-<version>.mcpb` attached to a [release](https://github.com/omerbatutandogan/seekwide/releases) and choose a project folder in its settings.
+1. Download `seekwide-<version>.mcpb` from the [latest release](https://github.com/omerbatutandogan/seekwide/releases/latest).
+2. Open it. Claude Desktop shows the extension and asks you to install it. It says the extension is not signed: the project has no code-signing certificate, so download it only from this repository's releases page.
+3. In Settings, Extensions, make sure Seekwide is turned on, and choose its **Project folder**: the folder that holds one site's audits, reports and plan. Use one folder per site.
+4. The Google and Wordfence API keys and the report brand are optional, in the same settings.
+
+Then ask in the Chat tab, for example "Audit https://www.your-site.com with Seekwide". Claude Desktop has no `/seekwide:` commands, so ask for what you want in words; it stops a tool call after 180 seconds, so ask for a smaller crawl of a large site. [docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md#claude-desktop) has the details and a setup through `claude_desktop_config.json` instead.
+
+### In VS Code, Gemini CLI, Cursor and OpenAI Codex
+
+Add the server to the client's MCP settings, started from the `seekwide` package on npm. In VS Code, for example, `.vscode/mcp.json` in the folder you open:
+
+```json
+{
+  "servers": {
+    "seekwide": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "seekwide@0.23.0"],
+      "env": { "SEEKWIDE_PROJECT_DIR": "${workspaceFolder}" }
+    }
+  }
+}
+```
+
+`SEEKWIDE_PROJECT_DIR` is the folder that holds the site's audits, reports and plan. [docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md) gives the settings for each client, the optional keys, Windows, and which clients have been tried: Claude Desktop, VS Code and Gemini CLI have run an audit; Cursor and Codex follow their own documentation but have not been tried yet.
 
 ## See it on a sample site
 
@@ -134,6 +170,8 @@ The pictures below come from audits of [`fixtures/sample-site`](fixtures/sample-
 - It does not read social platforms or app stores. It never requests a Facebook, X, LinkedIn or other social page, a Google Play page or an App Store page, and never pretends to be a platform's crawler, so what a platform finally shows in a preview (after its own cache and rules) is not measured.
 
 ## Commands
+
+In Claude Code the workflows are slash commands. VS Code and Gemini CLI offer the same workflows (except `fix`) as `/` commands of their own, such as `/mcp.seekwide.basic` and `/basic`; in Claude Desktop, Cursor and Codex, ask for the same thing in words.
 
 | Command | What it does | Default page budget |
 |---|---|---|
@@ -249,7 +287,7 @@ A value passes when it is in Google's "good" range: LCP of 2.5 s or less, INP of
 
 **The Google API key is optional, and without it you get no Core Web Vitals today.** The Chrome UX Report API requires a key. PageSpeed Insights accepts requests without one in principle, but when this was built (November 2026) Google refused every keyless request with "quota exceeded". The audit never fails because of that: the six Core Web Vitals checks are reported as skipped with the reason, and the coverage figure shows it.
 
-To get a key, create an API key in the Google Cloud console and enable the PageSpeed Insights API and the Chrome UX Report API for its project. Then run `/plugin` in Claude Code, pick Seekwide on the Installed tab, choose "Configure options" and paste the key into "Google API key". Claude Code keeps it in your system's secure storage. Enter the key in that field only: a key pasted into a chat with Claude becomes part of the conversation.
+To get a key, create an API key in the Google Cloud console and enable the PageSpeed Insights API and the Chrome UX Report API for its project. Then run `/plugin` in Claude Code, pick Seekwide on the Installed tab, choose "Configure options" and paste the key into "Google API key". Claude Code keeps it in your system's secure storage. In Claude Desktop, paste it into the extension's "Google API key" setting; in other clients, see [Settings](#settings). Enter the key in that field only: a key pasted into a chat with Claude becomes part of the conversation.
 
 The plugin's server gets the key when it starts. A Claude Code session that was already open when you saved the key keeps running without it and reports that no key is set; start a new session to use it. `claude plugin configure seekwide@seekwide` shows which settings are saved, without showing the key. A saved value that no request can carry (one with a space or a line break inside, a character outside plain ASCII, or more than 256 characters) is reported as a key that cannot be used, and then nothing is sent to Google.
 
@@ -466,7 +504,7 @@ Pages, sitemaps and redirect targets on other hosts are never fetched during the
 
 ## Settings
 
-All four are optional. Set them in Claude Code: run `/plugin`, pick Seekwide on the Installed tab and choose "Configure options".
+All four are optional. In Claude Code, run `/plugin`, pick Seekwide on the Installed tab and choose "Configure options". In Claude Desktop they are the extension's settings. In other clients they are environment variables, `SEEKWIDE_REPORT_BRAND`, `SEEKWIDE_REPORT_LOGO`, `SEEKWIDE_GOOGLE_API_KEY` and `SEEKWIDE_WORDFENCE_API_KEY` ([docs/OTHER-CLIENTS.md](docs/OTHER-CLIENTS.md#what-every-setup-needs)).
 
 | Setting | Meaning |
 |---|---|
