@@ -2,7 +2,7 @@
 
 Site audits you can re-run and trust: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and, in Claude Code, fixes verified by a second audit.
 
-Seekwide is a Claude Code plugin, and its server is a stdio MCP server that other MCP clients can start too. This folder is the plugin as Claude Code installs it and the `seekwide` package on npm. The full documentation is in the [repository](https://github.com/omerbatutandogan/seekwide); the links are at the end.
+Seekwide runs in Claude Code as a plugin, in Claude Desktop as an extension, and in other MCP clients (VS Code, Gemini CLI, Cursor, OpenAI Codex) from this npm package: its server is a stdio MCP server that any of them can start. This folder is the plugin as Claude Code installs it and the `seekwide` package on npm. The full documentation is in the [repository](https://github.com/omerbatutandogan/seekwide); the links are at the end.
 
 ## Install in Claude Code
 
