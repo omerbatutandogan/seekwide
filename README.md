@@ -1,8 +1,10 @@
 # Seekwide
 
-[![CI](https://github.com/omerbatutandogan/seekwide/actions/workflows/ci.yml/badge.svg)](https://github.com/omerbatutandogan/seekwide/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/omerbatutandogan/seekwide/actions/workflows/ci.yml/badge.svg)](https://github.com/omerbatutandogan/seekwide/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/seekwide.svg)](https://www.npmjs.com/package/seekwide) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Site audits you can re-run and trust, in Claude Code, Claude Desktop and other MCP clients: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and, in Claude Code, fixes verified by a second audit.
+Site audits you can re-run and trust, in Claude Code, Claude Desktop, VS Code, Gemini CLI, Cursor, OpenAI Codex and other MCP clients: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and, in Claude Code, fixes verified by a second audit.
+
+**Works in:** [Claude Code](#in-claude-code) (plugin) · [Claude Desktop](#in-claude-desktop) (extension) · [VS Code](#in-vs-code-gemini-cli-cursor-and-openai-codex), [Gemini CLI](#in-vs-code-gemini-cli-cursor-and-openai-codex), [Cursor](#in-vs-code-gemini-cli-cursor-and-openai-codex) and [OpenAI Codex](#in-vs-code-gemini-cli-cursor-and-openai-codex) (npm package `seekwide`). Cursor and Codex follow their own documentation and have not been tried yet; see [which clients were tried](docs/OTHER-CLIENTS.md#status).
 
 > **Status: 0.23.0.** Nine modules work today, `seo`, `links`, `security`, `media`, `smo` (social sharing), `aso` (the site's side of its apps), `ai` (AI access and readiness), `cro` (forms and contact paths) and `sxo` (search experience), plus fixes for metadata, internal links and image markup (including alt text) in a project in its own folder, imports of server access logs and of the AI reports of Search Console and Bing, checks of Organization markup and of button names for agents, and checks of hreflang and LocalBusiness markup, and of near-duplicate template pages and article authors and dates, a click-through rate view by position, imports of Search Console's Links report, Play Console reviews and YouTube Studio's search data, an opt-in table of search terms from other social platforms, imports of reach from TikTok, X and Instagram, a saved work plan with step-by-step fixes on a live site, a progress table across audits and playbooks by goal, checks of Product and Offer markup in JSON-LD, microdata and RDFa, information on what an AI crawler's own robots.txt group leaves out of the general rules, checks of WordPress core, plugin and theme versions against Wordfence's free vulnerability feed, text sitemaps, and setup for other MCP clients, from npm or as a Claude Desktop extension, with an audit panel in Claude Desktop and VS Code and the guided workflows as prompts in VS Code and Gemini CLI. The [roadmap](#roadmap) says what is built and what is planned and not built yet.
 
@@ -12,7 +14,7 @@ Site audits you can re-run and trust, in Claude Code, Claude Desktop and other M
 
 ## Install
 
-Seekwide is a Claude Code plugin with its own MCP server, so it runs in more than one place. Pick yours:
+Seekwide is an MCP server, shipped three ways: as a Claude Code plugin, as a Claude Desktop extension and as the npm package `seekwide` for other MCP clients. Pick yours:
 
 | Where you use it | How to install | What you get |
 |---|---|---|

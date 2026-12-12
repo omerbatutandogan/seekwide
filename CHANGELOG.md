@@ -6,7 +6,7 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ### Changed
 
-- **The README is for every client, not only Claude Code.** It now opens with "in Claude Code, Claude Desktop and other MCP clients", and Install starts with a table of the three ways (the Claude Code plugin, the Claude Desktop extension, the npm package for VS Code, Gemini CLI, Cursor and OpenAI Codex) and what each gets, then the steps for each: the extension from a release's `.mcpb` with its project folder, and a VS Code example with `npx -y seekwide@0.23.0`. Commands, Settings and Core Web Vitals say how each client does the same. `plugin/README.md`, the npm package's page, says the same in its opening. The release test now checks the version pinned in `README.md` too.
+- **The README is for every client, not only Claude Code.** It now opens with "in Claude Code, Claude Desktop, VS Code, Gemini CLI, Cursor, OpenAI Codex and other MCP clients", an npm badge and a "Works in" line that links each client to its setup and says Cursor and Codex have not been tried yet, and Install starts with a table of the three ways (the Claude Code plugin, the Claude Desktop extension, the npm package for VS Code, Gemini CLI, Cursor and OpenAI Codex) and what each gets, then the steps for each: the extension from a release's `.mcpb` with its project folder, and a VS Code example with `npx -y seekwide@0.23.0`. Commands, Settings and Core Web Vitals say how each client does the same. `plugin/README.md`, the npm package's page, says the same in its opening. The release test now checks the version pinned in `README.md` too.
 
 ### Fixed
 
