@@ -88,7 +88,7 @@ test('the lockfile names the same package, version and bin', () => {
 });
 
 test('the setup pages pin the version in plugin/package.json', () => {
-  for (const doc of ['docs/OTHER-CLIENTS.md', 'plugin/README.md']) {
+  for (const doc of ['README.md', 'docs/OTHER-CLIENTS.md', 'plugin/README.md']) {
     const pins = [...readFileSync(path.join(ROOT, doc), 'utf8').matchAll(/\bseekwide@(\d+\.\d+\.\d+)/g)].map((match) => match[1]);
     assert.ok(pins.length > 0, `${doc} pins a version`);
     for (const pin of pins) assert.equal(pin, pkg.version, `${doc} pins seekwide@${pin}; plugin/package.json is ${pkg.version}`);
