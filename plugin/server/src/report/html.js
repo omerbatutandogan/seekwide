@@ -617,6 +617,17 @@ ${rows}${notes(k.notes)}</section>`;
 }
 
 /** @param {Report} r */
+function trendsSection(r) {
+  const t = r.trends;
+  if (t === null) return '';
+  // A search comes from the file: shown as code, escaped, never a link.
+  const lists = t.lists.map((list) => html`<div class="panel pad"><h3>${list.heading}</h3><p class="meta-p">From the file <code>${list.file}</code>, imported on ${list.imported}. Period: ${list.period}. Region: ${list.geo}.</p>
+${tw(html`<table><thead><tr><th scope="col">Search</th><th scope="col" class="n">Interest (0–100)</th><th scope="col" class="n">Change</th></tr></thead><tbody>${list.rows.map((row) => html`<tr><td><code>${row.query}</code></td><td class="n">${row.interest}</td><td class="n">${row.change}</td></tr>`)}</tbody></table>`)}
+${notes(list.notes)}</div>`);
+  return html`<section id="related-searches"><h2>Related searches (Google Trends)</h2><p class="note">${t.supplied}</p>${lists}${notes(t.notes)}</section>`;
+}
+
+/** @param {Report} r */
 function suggestions(r) {
   if (r.recommendations.length === 0) return '';
   return html`<section id="suggestions"><h2>Suggestions (not scored)</h2><div class="panel pad"><p class="tag">${SUGGESTIONS_NOTE}</p>
@@ -735,6 +746,7 @@ export function renderHtml(run, options) {
     { id: 'core-web-vitals', label: 'Core Web Vitals', body: vitals(r) },
     { id: 'search-performance', label: 'Search performance', body: search(r) },
     { id: 'keyword-research', label: 'Keyword research', body: keywordsSection(r) },
+    { id: 'related-searches', label: 'Related searches', body: trendsSection(r) },
     { id: 'links-from-other-sites', label: 'Links from other sites', body: linksSection(r) },
     { id: 'play-reviews', label: 'Google Play reviews', body: reviewsSection(r) },
     { id: 'search-on-youtube', label: 'Search on YouTube', body: youtubeSection(r) },

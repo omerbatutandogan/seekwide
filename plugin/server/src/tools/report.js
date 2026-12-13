@@ -18,6 +18,8 @@ import { SOCIAL_SOURCES } from '../imports/social-data.js';
 import { REACH_SOURCES } from '../imports/reach-data.js';
 import { KEYWORD_SOURCES } from '../imports/keywords-data.js';
 import { KEYWORDS_GOOGLE_OTHER_SITE, KEYWORDS_GOOGLE_UNREADABLE, pagePlaces } from '../report/keywords.js';
+import { TRENDS_SOURCES } from '../imports/trends-data.js';
+import { TRENDS_UNREADABLE } from '../report/trends.js';
 import { matchPages } from '../imports/match.js';
 import { siteKey } from '../util/profile-site.js';
 import { loadLogo } from './logo.js';
@@ -109,9 +111,9 @@ export function reportTools(deps) {
           compare_to: runRefSchema('Run id, or "previous" for the newest run older than the one rendered, to include a "changes since" section.'),
           search_data: {
             type: 'array',
-            items: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES, ...SOCIAL_SOURCES, ...REACH_SOURCES, ...KEYWORD_SOURCES] },
-            maxItems: IMPORT_SOURCES.length + AI_SOURCES.length + LINK_SOURCES.length + REVIEW_SOURCES.length + YOUTUBE_SOURCES.length + SOCIAL_SOURCES.length + REACH_SOURCES.length + KEYWORD_SOURCES.length,
-            description: 'Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms, social reach exports and Bing keyword research to show (search_data_import). Defaults to every source imported into the project; [] leaves them out.',
+            items: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES, ...SOCIAL_SOURCES, ...REACH_SOURCES, ...KEYWORD_SOURCES, ...TRENDS_SOURCES] },
+            maxItems: IMPORT_SOURCES.length + AI_SOURCES.length + LINK_SOURCES.length + REVIEW_SOURCES.length + YOUTUBE_SOURCES.length + SOCIAL_SOURCES.length + REACH_SOURCES.length + KEYWORD_SOURCES.length + TRENDS_SOURCES.length,
+            description: 'Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms, social reach exports, Bing keyword research and Google Trends related searches to show (search_data_import). Defaults to every source imported into the project; [] leaves them out.',
           },
         },
         additionalProperties: false,
@@ -232,6 +234,25 @@ export function reportTools(deps) {
           }
           keywords = { data, google, googleNote, places: crawl === null ? null : pagePlaces(crawl) };
         }
+        /** @type {{data: import('../imports/trends-record.js').TrendsImport|null, note: string|null}|null} */
+        let trends = null;
+        for (const source of named === null ? TRENDS_SOURCES : TRENDS_SOURCES.filter((item) => named.has(item))) {
+          let data = null;
+          try {
+            data = await deps.loadTrendsImport(projectDir);
+          } catch (error) {
+            // A damaged import must not stop the report: the part says it was left out.
+            const code = /** @type {{code?: unknown}} */ (error)?.code;
+            if (code !== 'IMPORT_CORRUPT' && code !== 'STORE_FILE_TOO_LARGE') await withStoreErrors(() => Promise.reject(error));
+            trends = { data: null, note: TRENDS_UNREADABLE };
+            continue;
+          }
+          if (data === null) {
+            if (named === null) continue;
+            throw new ToolError(`No Google Trends related searches (${source}) were imported into this project. Import them with search_data_import, or leave them out of search_data.`);
+          }
+          trends = { data, note: null };
+        }
         const logs = await withStoreErrors(() => deps.loadLogImport(projectDir));
 
         const options = {
@@ -249,6 +270,7 @@ export function reportTools(deps) {
           ...(social !== null ? { social } : {}),
           ...(reach.length > 0 ? { reach } : {}),
           ...(keywords !== null ? { keywords } : {}),
+          ...(trends !== null ? { trends } : {}),
           ...(progress !== null ? { progress } : {}),
         };
 
@@ -273,7 +295,7 @@ export function reportTools(deps) {
           files[format] = file;
           bytes[format] = Buffer.byteLength(content, 'utf8');
         }
-        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source), ...(keywords === null ? [] : [keywords.data.source])], server_logs: logs !== null, ...(progress !== null ? { progress_runs: progress.runs.length } : {}) };
+        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source), ...(keywords === null ? [] : [keywords.data.source]), ...(trends?.data ? [trends.data.source] : [])], server_logs: logs !== null, ...(progress !== null ? { progress_runs: progress.runs.length } : {}) };
       },
     },
   ];

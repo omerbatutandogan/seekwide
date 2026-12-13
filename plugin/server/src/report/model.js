@@ -15,6 +15,7 @@ import { viewYoutube } from './youtube.js';
 import { viewSocial } from './social.js';
 import { viewReach } from './reach.js';
 import { viewKeywords } from './keywords.js';
+import { viewTrends } from './trends.js';
 import { viewProgress } from './progress.js';
 import { viewObservations } from './observations.js';
 import { aiAccessNotJudged } from '../util/ai-summary.js';
@@ -100,6 +101,13 @@ function readOptions(run, options) {
       throw new TypeError('keywords must be {data, google, places} with a keyword research import.');
     }
   }
+  const trends = o.trends ?? null;
+  if (trends !== null) {
+    const t = obj(trends);
+    if (!(t.data === null ? typeof t.note === 'string' : obj(t.data).source === 'google_trends_related' && Array.isArray(obj(t.data).lists) && t.note === null)) {
+      throw new TypeError('trends must be {data, note} with a Google Trends import, or data null and a note.');
+    }
+  }
   const reach = o.reach ?? [];
   if (!Array.isArray(reach) || !reach.every((entry) => ['tiktok_overview', 'x_post_analytics', 'instagram_content'].includes(String(obj(entry).source)))) throw new TypeError('reach must be an array of social reach imports.');
   const logs = o.logs ?? null;
@@ -133,6 +141,7 @@ function readOptions(run, options) {
     social: /** @type {import('../imports/social-record.js').SocialImport|null} */ (social),
     reach: /** @type {import('../imports/reach-record.js').ReachImport[]} */ (reach),
     keywords: /** @type {Parameters<typeof viewKeywords>[0]} */ (keywords),
+    trends: /** @type {Parameters<typeof viewTrends>[0]} */ (trends),
     progress: /** @type {{runs: import('./progress.js').ProgressRun[], total: number, unreadable: number}|null} */ (progress),
     reviews: /** @type {{data: import('../imports/reviews-record.js').ReviewImport, declared: string[]|null}|null} */ (reviews),
     recommendations: recommendations.map((item, index) => {
@@ -321,6 +330,7 @@ export function buildReport(run, options = {}) {
     observations: viewObservations(run),
     search: viewSearch(opts.search, findings),
     keywords: viewKeywords(opts.keywords),
+    trends: viewTrends(opts.trends),
     links: viewLinks(opts.links),
     reviews: opts.reviews === null ? null : viewReviews(opts.reviews.data, opts.reviews.declared),
     youtube: viewYoutube(opts.youtube),

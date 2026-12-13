@@ -421,7 +421,7 @@
         {
           "name": "search_data_import",
           "title": "Import search performance data",
-          "description": "Read a search performance export the user downloaded: Search Console's Performance report (the CSV zip, the Excel file, or its Pages table as CSV) or the Pages table of Bing Webmaster Tools' Search Performance report (CSV); or a table of Search Console's Links report: its top linked pages (CSV; source google_search_console_links) or Latest links (CSV; google_search_console_latest_links); or one of the AI reports: Search Console's \"Performance on Search Generative AI Features\" (CSV zip or Excel; source google_search_console_ai), the overview of Bing's AI Performance report (CSV; bing_ai_performance) or its table of pages (CSV; bing_ai_pages); or the reviews report of Google Play Console (a monthly CSV, or a zip of several; source google_play_reviews); or an export of YouTube Studio's Advanced mode (\"Export current view\", the zip): the Traffic source tab (youtube_traffic_sources) or its YouTube search terms (youtube_search_terms); or a table of search terms on social platforms the user filled in from what TikTok, Instagram, Facebook, Pinterest and others show in their analytics (CSV or Excel, header \"Platform,Search term,Views,Share (%)\"; source social_search_terms); or an analytics export of reach on a social platform, not search: TikTok Studio's Overview download (the zip; tiktok_overview), X's content export (CSV; x_post_analytics) or the Instagram content export of Meta Business Suite at post level with lifetime totals (CSV; instagram_content); or a Keyword Research export of Bing Webmaster Tools (CSV; bing_keyword_research). The file must be inside the project folder. It is stored in .seekwide/imports/, where it replaces the previous import from the same source, except a Search Console export filtered to one page, which is kept as that page's searches; report_render and audit_run use it. The result says how its pages match the latest audit. Nothing is sent anywhere.",
+          "description": "Read a search performance export the user downloaded: Search Console's Performance report (the CSV zip, the Excel file, or its Pages table as CSV) or the Pages table of Bing Webmaster Tools' Search Performance report (CSV); or a table of Search Console's Links report: its top linked pages (CSV; source google_search_console_links) or Latest links (CSV; google_search_console_latest_links); or one of the AI reports: Search Console's \"Performance on Search Generative AI Features\" (CSV zip or Excel; source google_search_console_ai), the overview of Bing's AI Performance report (CSV; bing_ai_performance) or its table of pages (CSV; bing_ai_pages); or the reviews report of Google Play Console (a monthly CSV, or a zip of several; source google_play_reviews); or an export of YouTube Studio's Advanced mode (\"Export current view\", the zip): the Traffic source tab (youtube_traffic_sources) or its YouTube search terms (youtube_search_terms); or a table of search terms on social platforms the user filled in from what TikTok, Instagram, Facebook, Pinterest and others show in their analytics (CSV or Excel, header \"Platform,Search term,Views,Share (%)\"; source social_search_terms); or an analytics export of reach on a social platform, not search: TikTok Studio's Overview download (the zip; tiktok_overview), X's content export (CSV; x_post_analytics) or the Instagram content export of Meta Business Suite at post level with lifetime totals (CSV; instagram_content); or a Keyword Research export of Bing Webmaster Tools (CSV; bing_keyword_research); or a Related queries download of Google Trends, the top or the rising list (CSV; google_trends_related). The file must be inside the project folder. It is stored in .seekwide/imports/, where it replaces the previous import from the same source, except a Search Console export filtered to one page, which is kept as that page's searches, and a Google Trends list, which replaces only the list of its kind; report_render and audit_run use it. The result says how its pages match the latest audit. Nothing is sent anywhere.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -447,7 +447,8 @@
                   "tiktok_overview",
                   "x_post_analytics",
                   "instagram_content",
-                  "bing_keyword_research"
+                  "bing_keyword_research",
+                  "google_trends_related"
                 ],
                 "description": "Where the user exported the file from, and which report."
               },
@@ -607,11 +608,12 @@
                     "tiktok_overview",
                     "x_post_analytics",
                     "instagram_content",
-                    "bing_keyword_research"
+                    "bing_keyword_research",
+                    "google_trends_related"
                   ]
                 },
-                "maxItems": 15,
-                "description": "Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms, social reach exports and Bing keyword research to show (search_data_import). Defaults to every source imported into the project; [] leaves them out."
+                "maxItems": 16,
+                "description": "Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms, social reach exports, Bing keyword research and Google Trends related searches to show (search_data_import). Defaults to every source imported into the project; [] leaves them out."
               }
             },
             "additionalProperties": false
@@ -1132,7 +1134,7 @@
     "skills/fix/SKILL.md": "a61ea4af03e7dc16674a5e6e5734ee134045fe6b744ca5d6a0d10b8a817068d8",
     "skills/links/SKILL.md": "b0d0356c827adfad014deb639c646a59b89c73e85b9aada2505c2d4f423677e7",
     "skills/media/SKILL.md": "cb1fa7701c8c1e66d37208d9cad7db8fee1cf0407e1c1d8aca45d2f9cb6f75ec",
-    "skills/plan/SKILL.md": "0baee15af03cb0d13dea0fe1c7e470969f0eb9c350b5a4b66dc3f5be7ad5700f",
+    "skills/plan/SKILL.md": "f1a52589bd9d667fd9678471e026da11873b5381ff8d49d5faaa376cf46409bc",
     "skills/report/SKILL.md": "461880c1175f3f3b11b7434d6131c6205f7199561741ab55ccbb0aaa9f30d818",
     "skills/security/SKILL.md": "1042de58ef0aae04f75deb78f7c998d5b52433b27d74f988471591e6cdee966e",
     "skills/seo/SKILL.md": "74aee56a40e8e56c54269fb886de5d624750239f0cdd50d8ee64cba7040e8e85",
@@ -1143,7 +1145,7 @@
     "references/ai-bots.md": "416f1f2bd9362c3fb4ee59e4f745dd06f6d504117c775edd34d3b090c2be5b5d",
     "references/fix.md": "9089e571be819bbe1e15b592ca2de5f534f97ec6da3c2145f82de76ba0c341f7",
     "references/guidance.md": "82d744a8a2559ab791121b2a9d3cc47d7016893a11643285d4a940618314150c",
-    "references/imports.md": "b906d3500d50bf73008721a80ea8efb816a6df3c0da4bf5318d4dceb154acc70",
+    "references/imports.md": "2c5df792aa959822f7fd465b6d92664646d77248ebf119f73a11d019c34cfc15",
     "references/playbooks.md": "56f7aea80dd4f406bd563ad2431bc5703230883d03a54581dfd73517836de63e",
     "references/principles.md": "596e2522f1fe8adfff68596834479a5759959271318f96ea9f12bf362887e099",
     "references/repo-mode.md": "d6c560d0cdfc5f57f239565ead53fe07031af8410381049191454c0fa884f0a8"
