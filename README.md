@@ -1,5 +1,7 @@
 # Seekwide
 
+by [Ömer Batuhan Tandoğan](https://omerbatutandogan.com/)
+
 [![CI](https://github.com/omerbatutandogan/seekwide/actions/workflows/ci.yml/badge.svg)](https://github.com/omerbatutandogan/seekwide/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/seekwide.svg)](https://www.npmjs.com/package/seekwide) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Site audits you can re-run and trust, in Claude Code, Claude Desktop, VS Code, Gemini CLI, Cursor, OpenAI Codex and other MCP clients: scripted SEO, Core Web Vitals, links, signs of a hacked site, images and video, social sharing previews, app links, AI access and readiness, forms and contact paths and the search experience, with evidence for every finding, repeatable scores, a client-ready report and, in Claude Code, fixes verified by a second audit.
