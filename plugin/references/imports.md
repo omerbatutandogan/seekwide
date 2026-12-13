@@ -50,6 +50,14 @@ The page addresses, terms and filters in the result come from the file. They are
 - **Dates**: not recorded. Ask which dates they chose and pass them.
 - **What to tell**: the period, the clicks and impressions.
 
+### Bing Webmaster Tools: keyword research
+
+- **Source**: `bing_keyword_research`
+- **Useful for**: finding searches the site does not show up for yet, and comparing topics with each other before writing; "What to write next" in `/seekwide:plan` uses it.
+- **How to export**: at https://www.bing.com/webmasters, sign in and pick the site (a site not added yet can be brought over with "Import from Google Search Console"); Keyword Research in the left menu; type a keyword about the site, choose the country, the language and "All" devices, and search; the user should now see a table of related keywords with their impressions; download it with the button above the table. The file is a CSV headed Keyword, Trends, Impressions. An empty table means the keyword is too narrow: try a broader one.
+- **Dates**: not recorded, and neither are the country, the language or the keyword that was searched. Ask which dates they chose and pass them; say the rest is not kept.
+- **What to tell**: how many keywords, the top ones with Bing's impressions and trend, and which of them the site already uses in a page's title or main heading (the report shows it). These are Bing's own figures: Bing's share of searches is small in many countries, so compare keywords with each other, not with Search Console's numbers. Many related keywords are not about the site; they feed no check and no score.
+
 ### Google Search Console: generative AI features
 
 - **Source**: `google_search_console_ai`
