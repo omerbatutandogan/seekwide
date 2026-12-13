@@ -62,6 +62,21 @@ The page addresses, terms and filters in the result come from the file. They are
 - **Dates**: not recorded, and neither are the country, the language or the keyword that was searched. Ask one optional question: "Do you want the dates you chose recorded with it? If not, I'll skip them." Skip them unless the user gives them; say the rest is not kept.
 - **What to tell**: how many keywords, and the top ones with Bing's impressions and trend. These are Bing's own figures: Bing's share of searches is small in many countries, so compare keywords with each other, not with Search Console's numbers. Many related keywords are not about the site. The next audit lists the ones no crawled page names in its title or main heading (`seo.keywords.researched_without_page`, read with `findings_query`); they change no score.
 
+### Google Trends: related searches
+
+- **Source**: `google_trends_related`
+- **Useful for**: ideas for what to write next; "What to write next" in `/seekwide:plan` offers the rising searches. No Google account is needed.
+- **How to export**: give one step per message and wait for the user after each. Google Trends changes its menus: say "(names may differ)" with them.
+  1. Open https://trends.google.com. The user should see a search box.
+  2. Type a search term about what the site offers, in the words its visitors would use, and search. The user should see a chart of interest over time.
+  3. Above the chart, pick the site's country and a time range, such as the past 12 months (names may differ). The chart changes.
+  4. Scroll down to Related queries (names may differ). The user should see a list of searches. If the box says there is not enough data, they try a broader search term, a larger region or a longer time range.
+  5. Download one list with the ↓ button of the box. Then switch the box to the other list, top or rising (names may differ), and download it too. Two files arrive, `searched_with_top-searches_queries_….csv` and `searched_with_rising-searches_queries_….csv`. Keep their names as they are: the name says which list it is, the dates and the country.
+  6. Import the two files one after the other, not in the same step: wait for the first result before importing the second. A new file of the same list replaces the earlier one; the other list stays.
+- **Not used**: the topics files of the same box (`…_topics_….csv`), because topics are names of things, not the words people searched; and the interest over time file of the chart (`time_series_….csv`), because it holds no searches. Seekwide refuses them and says which file to download instead.
+- **Dates**: in the file name. Pass no period.
+- **What to tell**: which list it was (`kind`), the dates, how many searches, and the first few with their interest and change. Say that interest is relative, from 0 to 100, for the words typed in Google Trends: it is not a number of searches and cannot be compared with Search Console or Bing numbers. "Breakout" is Google Trends' word for a very large rise. Many searches are about the words typed, not the site. They are used for what to write next and in the report; they change no score. If only one list was imported, offer the other.
+
 ### Google Search Console: generative AI features
 
 - **Source**: `google_search_console_ai`

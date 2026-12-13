@@ -219,6 +219,22 @@ function keywordsSection(r) {
 }
 
 /** @param {Report} r */
+function trendsSection(r) {
+  const t = r.trends;
+  if (t === null) return [];
+  const lines = ['## Related searches (Google Trends)', '', `*${mdText(t.supplied)}*`, ''];
+  for (const list of t.lists) {
+    lines.push(`### ${mdText(list.heading)}`, '');
+    lines.push(`- **File:** ${mdCode(list.file)}, imported on ${mdText(list.imported)}.`, `- **Period:** ${mdText(list.period)}`, `- **Region:** ${mdText(list.geo)}`, '');
+    // Code spans in table cells: a search comes from the file, so it never becomes a link or markup, and a pipe in it cannot end the cell.
+    lines.push(...table(['Search', 'Interest (0–100)', 'Change'], list.rows.map((row) => [mdCode(row.query, true), row.interest, row.change])), '');
+    if (list.notes.length > 0) lines.push(...list.notes.map((note) => `- ${mdText(note)}`), '');
+  }
+  lines.push(...t.notes.map((note) => `- ${mdText(note)}`), '');
+  return lines;
+}
+
+/** @param {Report} r */
 function linksSection(r) {
   const l = r.links;
   if (l === null) return [];
@@ -506,7 +522,7 @@ function method(r) {
 export function renderMarkdown(run, options) {
   const r = buildReport(run, options);
   const lines = [
-    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...keywordsSection(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
+    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...keywordsSection(r), ...trendsSection(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
     ...allFindings(r), ...suggestions(r), ...notRun(r), ...changes(r), ...progress(r), ...method(r),
   ];
   return `${lines.join('\n').trimEnd()}\n`;

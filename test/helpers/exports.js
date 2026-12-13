@@ -393,3 +393,32 @@ export function bingKeywordResearchDownload(rows = KEYWORD_ROWS) {
   const quoted = (/** @type {string[]} */ row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',');
   return '﻿' + [quoted(['Keyword', 'Trends', 'Impressions']), ...rows.map(quoted)].join('\n') + '\n';
 }
+
+/** The rows of `googleTrendsRelatedDownload`: made-up queries, with Turkish letters as the real file had; [query, interest, change]. */
+export const TRENDS_ROWS = [
+  ['örnek arama', 100, '-50%'],
+  ['başka arama', 12, 'Breakout'],
+  ['üçüncü arama', 3, '2,650%'],
+  ['ılık çay', 0, '0%'],
+  ['şâhâne öğle', 40, '130%'],
+];
+
+/** The file name Google Trends gives a Related queries download, with a made-up region and dates. @param {'top'|'rising'} kind */
+export const trendsFileName = (kind) => `searched_with_${kind}-searches_queries_TR_20261113-1200_20261213-1200.csv`;
+
+/**
+ * Google Trends' Related queries download, in the form a real one had on 2026-12-13: UTF-8 without a byte order mark,
+ * text quoted and numbers not, LF line ends and no final line end, headed "query","search interest","increase percent".
+ * The values are made up.
+ * @param {(string|number)[][]} [rows]
+ * @param {string[]} [header]
+ */
+export function googleTrendsRelatedDownload(rows = TRENDS_ROWS, header = ['query', 'search interest', 'increase percent']) {
+  const cell = (/** @type {string|number} */ value) => (typeof value === 'number' ? String(value) : `"${value.replace(/"/g, '""')}"`);
+  return [header.map(cell).join(','), ...rows.map((row) => row.map(cell).join(','))].join('\n');
+}
+
+/** Google Trends' interest over time download, headed "Time" and the searched term, with made-up values. */
+export function googleTrendsTimeSeriesDownload() {
+  return ['"Time","örnek"', '"2026-11-15",40', '"2026-11-22",100', '"2026-11-29",0'].join('\n');
+}

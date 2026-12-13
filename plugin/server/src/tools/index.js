@@ -107,6 +107,8 @@ import { searchDataTools } from './search-data.js';
  * @property {(projectDir: string, source: import('../imports/reach-data.js').ReachSource) => Promise<import('../imports/reach-record.js').ReachImport|null>} loadReachImport
  * @property {(projectDir: string, record: import('../imports/keywords-record.js').KeywordImport) => Promise<{file: string, relative: string}>} saveKeywordImport
  * @property {(projectDir: string, source: import('../imports/keywords-data.js').KeywordSource) => Promise<import('../imports/keywords-record.js').KeywordImport|null>} loadKeywordImport
+ * @property {(projectDir: string, record: import('../imports/trends-record.js').TrendsImport) => Promise<{file: string, relative: string}>} saveTrendsImport
+ * @property {(projectDir: string) => Promise<import('../imports/trends-record.js').TrendsImport|null>} loadTrendsImport
  *   The stored AI report import from one source; null when there is none.
  * @property {() => Date} now
  * @property {() => string | null} defaultProjectDir
