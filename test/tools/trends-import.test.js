@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, beforeEach, describe, it } from 'node:test';
 
 import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
+import { mdText } from '../../plugin/server/src/report/escape.js';
 import { renderHtml } from '../../plugin/server/src/report/html.js';
 import { renderMarkdown } from '../../plugin/server/src/report/markdown.js';
 import { TRENDS_UNREADABLE } from '../../plugin/server/src/report/trends.js';
@@ -169,7 +170,7 @@ describe('report_render with Google Trends related searches', () => {
     assert.deepEqual(damaged.search_data, []);
     const markdown = renderMarkdown(RUN, /** @type {any} */ (tools.fake.calls.renderMarkdown.at(-1))[1]);
     assert.match(markdown, /## Related searches \(Google Trends\)/);
-    assert.ok(markdown.includes(TRENDS_UNREADABLE.replace(/_/g, '\\_')));
+    assert.ok(markdown.includes(mdText(TRENDS_UNREADABLE)));
     assert.doesNotMatch(markdown, /yükselen/);
   });
 });
