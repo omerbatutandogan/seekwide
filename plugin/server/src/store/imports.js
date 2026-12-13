@@ -2,7 +2,7 @@
 // the next import from that source replaces. The file names are fixed, so
 // nothing from an export or an argument becomes part of a path.
 
-/** @import { ImportSource, SearchImport } from '../imports/parse.js' */
+/** @import { ImportSource, PageImport, PageImports, SearchImport } from '../imports/parse.js' */
 /** @import { LogImport } from '../logs/record.js' */
 /** @import { AiImport } from '../imports/ai-record.js' */
 /** @import { AiSource } from '../imports/ai-data.js' */
@@ -21,7 +21,7 @@ import path from 'node:path';
 import { IMPORT_SOURCES } from '../imports/parse.js';
 import { storeError } from './errors.js';
 import { assertRealDir, makeRealDirs, readStoreFile, writeFileAtomic } from './fs-util.js';
-import { importProblem } from './import-validate.js';
+import { importProblem, pageImportsProblem } from './import-validate.js';
 import { logImportProblem } from '../logs/record.js';
 import { aiImportProblem } from '../imports/ai-record.js';
 import { AI_SOURCES } from '../imports/ai-data.js';
@@ -117,6 +117,62 @@ export async function loadSearchImport(projectDir, source) {
   if (problem !== null) throw corrupt(relative, problem);
   // An import written before queries were kept (schema version 1) has none.
   return /** @type {SearchImport} */ (value.schema_version === 1 ? { ...value, queries: [] } : value);
+}
+
+/** @param {string} projectDir */
+function pageImportPaths(projectDir) {
+  const paths = projectPaths(projectDir);
+  const dir = path.join(paths.root, 'imports');
+  return { dir, file: path.join(dir, 'google_search_console_pages.json'), relative: '.seekwide/imports/google_search_console_pages.json', paths };
+}
+
+/**
+ * Store the page exports of Search Console (one entry per page), replacing the file, with the guarantees of
+ * `saveSearchImport`: the record is checked with the rules `loadPageImports` applies before anything is written.
+ * The site-wide import is a file of its own and is never touched.
+ * @param {string} projectDir
+ * @param {PageImports} record
+ * @returns {Promise<{file: string, relative: string}>}
+ */
+export async function savePageImports(projectDir, record) {
+  const { dir, file, relative, paths } = pageImportPaths(projectDir);
+  const problem = pageImportsProblem(record);
+  if (problem !== null) throw storeError('IMPORT_INVALID', `The page import could not be saved: ${problem}.`);
+  const text = `${JSON.stringify(record)}\n`;
+  if (Buffer.byteLength(text, 'utf8') > IMPORT_STORE_BYTES) {
+    throw storeError('IMPORT_TOO_LARGE', `The page imports would take more than ${IMPORT_STORE_BYTES / 1048576} MB, the most Seekwide stores.`);
+  }
+  await ensureProject(projectDir);
+  await makeRealDirs([paths.root, dir], paths.projectDir);
+  await writeFileAtomic(file, text);
+  return { file, relative };
+}
+
+/**
+ * The stored page exports of Search Console, sorted by address; an empty list when there are none. With the
+ * guarantees of `loadSearchImport`: a file of another form is refused with `IMPORT_CORRUPT`, naming the field.
+ * @param {string} projectDir
+ * @returns {Promise<PageImport[]>}
+ */
+export async function loadPageImports(projectDir) {
+  const { dir, file, relative, paths } = pageImportPaths(projectDir);
+  if (!(await assertRealDir(paths.root, paths.projectDir)) || !(await assertRealDir(dir, paths.projectDir))) return [];
+  let text;
+  try {
+    text = await readStoreFile(file, IMPORT_STORE_BYTES, paths.projectDir);
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return [];
+    throw error;
+  }
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw corrupt(relative, 'it is not JSON');
+  }
+  const problem = pageImportsProblem(value);
+  if (problem !== null) throw corrupt(relative, problem);
+  return /** @type {PageImports} */ (value).pages;
 }
 
 /** The largest log import the plugin writes or reads: 23 crawlers of 10 paths, far below it. */

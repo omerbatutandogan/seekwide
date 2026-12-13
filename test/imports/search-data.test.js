@@ -3,9 +3,9 @@ import { describe, it } from 'node:test';
 import { metricOf, tableShape } from '../../plugin/server/src/imports/columns.js';
 import { ImportError } from '../../plugin/server/src/imports/errors.js';
 import { importExport } from '../../plugin/server/src/imports/parse.js';
-import { QUERY_CHARS, queryText } from '../../plugin/server/src/imports/search-data.js';
+import { QUERY_CHARS, pageOfExport, queryText } from '../../plugin/server/src/imports/search-data.js';
 import { parseCount, parseDate, parsePosition } from '../../plugin/server/src/imports/values.js';
-import { SITE, bingPagesCsv, csv, googleXlsx, googleZipEnglish, googleZipTurkish, googleZipTurkishDownload, bingPageTrafficDownload } from '../helpers/exports.js';
+import { SHOP, SITE, bingPagesCsv, csv, googlePageZipEnglish, googlePageZipTurkish, googleXlsx, googleZipEnglish, googleZipTurkish, googleZipTurkishDownload, bingPageTrafficDownload } from '../helpers/exports.js';
 import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { makeZip } from '../helpers/zip.js';
 
@@ -318,5 +318,40 @@ describe('the table of queries', () => {
       { name: 'Sorgular.csv', data: csv(['Sorgular', 'Tıklamalar', 'Gösterimler'], [['b', 1, 2]]) },
     ]);
     await assert.rejects(read(two), importError('UNSUPPORTED', /more than one table of queries/));
+  });
+});
+
+describe('pageOfExport', () => {
+  it('knows a Search Console download filtered to one page, as a Turkish one was written on 2026-12-13, and reads its queries and days', async () => {
+    const data = await read(googlePageZipTurkish());
+    assert.equal(pageOfExport(data), `${SHOP}/about`);
+    assert.deepEqual(data.queries.map((row) => row.query), ['hakkımızda', 'shop about', 'mağaza']);
+    assert.deepEqual(data.dates[0], { date: '2026-09-22', clicks: 0, impressions: 0, position: null }, 'a day without impressions has an empty CTR and position');
+    assert.deepEqual(data.totals, { clicks: 4, impressions: 65, position: 4.74, from: 'dates' });
+    assert.deepEqual(data.filters.at(-1), { name: 'Sayfa', value: `+${SHOP}/about` });
+  });
+
+  it('knows the English filter name "Page" (assumed) and a page export filtered by query too', async () => {
+    assert.equal(pageOfExport(await read(googlePageZipEnglish())), `${SHOP}/pricing`);
+    assert.equal(pageOfExport(await read(googlePageZipEnglish({ filters: [['Query', 'shop']] }))), `${SHOP}/pricing`);
+  });
+
+  it('takes the page from the table of pages, normalized, not from the filter\'s value', async () => {
+    const data = await read(googlePageZipTurkish({ pages: [`${SHOP}/about?utm_source=x#top`] }));
+    assert.equal(pageOfExport(data), `${SHOP}/about`);
+  });
+
+  it('is null for an export of the whole site', async () => {
+    assert.equal(pageOfExport(await read(googleZipTurkishDownload())), null);
+    assert.equal(pageOfExport(await read(googleZipEnglish())), null);
+  });
+
+  it('refuses a page filter whose table of pages lists more than one page, naming no address', async () => {
+    const data = await read(googlePageZipTurkish({ pages: [`${SHOP}/about`, `${SHOP}/about-us`] }));
+    assert.throws(() => pageOfExport(data), (error) => {
+      assert.ok(importError('UNSUPPORTED', /filtered by page.*more than one page.*"Exact URL" \("Tam URL" in Turkish\)/)(error), String(error));
+      assert.doesNotMatch(/** @type {Error} */ (error).message, /shop\.test|about/);
+      return true;
+    });
   });
 });

@@ -82,6 +82,17 @@ The Excel option of the same report (English interface) was read with no change 
 
 Still not seen: an Excel download from a Turkish interface, and a Bing download from a Turkish interface.
 
+### A download filtered to one page (2026-12-13)
+
+Search Console's export has no pairs of query and page: the table of queries is the whole site's. The same Performance download filtered to one page gives that page's queries. One such CSV download from a Turkish interface (web search, the last 3 months, a page filter) was read on 2026-12-13. It is not kept in the repository; `googlePageZipTurkish` in `test/helpers/exports.js` copies its shape with a made-up site (`https://shop.test`) and values.
+
+- The usual seven files. `Arama görünümü.csv` has its header and no row. `Grafik.csv` writes a day without impressions as `2026-09-22,0,0,,`, with the CTR and position empty, which is read as no position. `Sayfa sayısı.csv` has one row, the filtered page; `Sorgular.csv` a few.
+- `Filtreler.csv` adds a row `Sayfa,+<the page's address>` after `Arama türü` and `Tarih`. The leading `+` does not say for sure whether the filter was "URLs containing" or "Exact URL", so Seekwide does not read the value.
+
+**The rule.** An export of `google_search_console` is a page export when its filters name a page filter (the name, compared without letter case or accents, is `Sayfa` or `Page`) and its table of pages has exactly one page once normalized, with no row skipped. That page is the one the queries belong to. `Page` is an assumption: no English download filtered by page has been seen. A page filter with a table of more than one page (a "URLs containing" filter that matched several) is refused, because the queries cannot be tied to one page; the message asks for the "Exact URL" ("Tam URL") filter and names no address. Without a page filter nothing changes. Other filters (query, country, device) are kept in `filters` as for any export, so a page export filtered by query too is accepted and its filters shown.
+
+**Where it is kept.** Page exports are not the site-wide import and never replace it: they go to `.seekwide/imports/google_search_console_pages.json`, `{schema_version: 1, pages: [...]}`, one entry per page `{url, imported_at, file, period, filters, totals, queries}`, with the site-wide record's shapes and checks, sorted by address. A new export of the same page replaces its entry. At most 200 pages are kept and the 201st is refused; to start over, delete the file. The file is checked on reading and writing as strictly as the site-wide import (exact keys, the queries as the site-wide record checks them, sorted, no address twice) and is under the same 20 MB limit.
+
 ### The AI reports (2026-11-23 and 2026-11-24)
 
 Neither AI report has a documented column layout. These downloads were read, from English interfaces; none is kept in the repository, and `googleAiZip`, `googleAiXlsx`, `bingAiOverviewCsv` and `bingAiPagesCsv` in `test/helpers/exports.js` copy their shapes with made-up values.

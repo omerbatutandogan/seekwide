@@ -5,7 +5,7 @@
 /** @import { ToolDef } from '../mcp/stdio.js' */
 /** @import { ToolDeps } from './index.js' */
 /** @import { CrawlResult, Run } from '../types.js' */
-/** @import { SearchImport } from '../imports/parse.js' */
+/** @import { PageImport, SearchImport } from '../imports/parse.js' */
 
 import { AI_SOURCES, aiTables } from '../imports/ai-data.js';
 import { AI_IMPORT_SCHEMA_VERSION } from '../imports/ai-record.js';
@@ -22,8 +22,8 @@ import { REACH_PLATFORM, REACH_SOURCES, instagramTables, tiktokTables, xTables }
 import { REACH_IMPORT_SCHEMA_VERSION } from '../imports/reach-record.js';
 import { ImportError } from '../imports/errors.js';
 import { matchPages, trafficOf } from '../imports/match.js';
-import { IMPORT_SOURCES, importExport, readTables } from '../imports/parse.js';
-import { clicksOverImpressions } from '../imports/search-data.js';
+import { IMPORT_SOURCES, MAX_PAGE_IMPORTS, PAGE_IMPORT_SCHEMA_VERSION, importExport, readTables } from '../imports/parse.js';
+import { clicksOverImpressions, pageOfExport } from '../imports/search-data.js';
 import { readImportFile } from '../imports/read-file.js';
 import { parseDate } from '../imports/values.js';
 import { clip, collapseWhitespace } from '../util/strings.js';
@@ -457,6 +457,62 @@ async function importAiReport(deps, projectDir, source, period, input) {
 }
 
 /**
+ * Keep a Search Console export filtered to one page as that page's queries, beside the site-wide import, which it
+ * leaves as it is. One entry per page: a new export of the same page replaces its entry.
+ * @param {ToolDeps} deps
+ * @param {string} projectDir
+ * @param {SearchImport} record
+ * @param {string} url  The page the export was filtered to (`pageOfExport`).
+ */
+async function importPageExport(deps, projectDir, record, url) {
+  /** @type {string[]} */
+  const notes = [];
+  /** @type {PageImport[]} */
+  let kept = [];
+  try {
+    kept = await deps.loadPageImports(projectDir);
+  } catch (error) {
+    const code = /** @type {{code?: unknown}} */ (error)?.code;
+    if (code !== 'IMPORT_CORRUPT' && code !== 'STORE_FILE_TOO_LARGE') await withStoreErrors(() => Promise.reject(error));
+    notes.push('The earlier page imports could not be read, so they were replaced: only this page is kept now. Import the other pages again.');
+  }
+  const previous = kept.find((entry) => entry.url === url) ?? null;
+  if (previous === null && kept.length >= MAX_PAGE_IMPORTS) {
+    throw new ToolError(
+      `Seekwide keeps the queries of at most ${MAX_PAGE_IMPORTS} pages and already keeps ${MAX_PAGE_IMPORTS}, so this page was not imported. ` +
+        'A page already kept can be imported again, which replaces it. To start over, the user can delete .seekwide/imports/google_search_console_pages.json and import the pages again.',
+    );
+  }
+  /** @type {PageImport} */
+  const entry = { url, imported_at: record.imported_at, file: record.file, period: record.period, filters: record.filters, totals: record.totals, queries: record.queries };
+  const pages = [...kept.filter((other) => other.url !== url), entry].sort((a, b) => (a.url < b.url ? -1 : 1));
+  const saved = await withStoreErrors(() => deps.savePageImports(projectDir, { schema_version: PAGE_IMPORT_SCHEMA_VERSION, pages }));
+  notes.push('The export is filtered to one page, so its queries belong to that page (`page`): the searches for which Search Console showed it, as the export lists them; Search Console leaves out rare ones. They are kept in .seekwide/imports/ on this computer only.');
+  notes.push('The site-wide import from Search Console, if there is one, is unchanged: a page export is kept apart from it, one per page.');
+  if (record.queries.length === 0) notes.push('The file lists no query for the page, so none were kept.');
+  if (record.queries.length >= 1000) notes.push('The table of queries has 1,000 rows, the most Search Console exports; queries beyond them are not in the file.');
+  if (record.period === null) notes.push('The file does not say which dates it covers. Call again with period_start and period_end, the dates chosen in the report, to record them.');
+  if (record.totals.from === 'pages') notes.push('The file has no table of dates, so the totals are the page\'s row in the table of pages.');
+  const { totals } = record;
+  return {
+    kind: 'page',
+    source: record.source,
+    page: url,
+    saved_to: saved.relative,
+    replaced: previous === null ? null : { imported_at: previous.imported_at, period: previous.period },
+    file: { path: record.file.path, format: record.file.format, bytes: record.file.bytes },
+    period: record.period,
+    filters: record.filters,
+    totals: { ...totals, ctr: totals.impressions > 0 ? Math.round((totals.clicks / totals.impressions) * 10000) / 10000 : null },
+    queries: record.queries.length,
+    top_queries: record.queries.slice(0, LISTED),
+    pages_kept: pages.length,
+    notes,
+    _note: IMPORT_NOTE,
+  };
+}
+
+/**
  * The crawl behind a run, when the cache still holds it and it is of the run's site.
  * @param {ToolDeps} deps
  * @param {Run} run
@@ -563,9 +619,12 @@ export function searchDataTools(deps) {
         if (AI_SOURCES.includes(/** @type {AiSource} */ (args.source))) return importAiReport(deps, projectDir, /** @type {AiSource} */ (args.source), period, args.path);
         const source = /** @type {SearchImport['source']} */ (args.source);
         let record;
+        /** @type {string|null} */
+        let page = null;
         try {
           const file = await readImportFile(projectDir, args.path);
           record = await importExport({ bytes: file.bytes, path: file.relative, source, importedAt: deps.now().toISOString(), period });
+          if (source === 'google_search_console') page = pageOfExport(record);
         } catch (error) {
           if (!(error instanceof ImportError)) throw error;
           throw new ToolError(error.message);
@@ -573,6 +632,7 @@ export function searchDataTools(deps) {
         if (period && record.period?.from === 'file' && (period.start !== record.period.start || period.end !== record.period.end)) {
           throw new ToolError(`The file's table of dates covers ${record.period.start} to ${record.period.end}. Leave period_start and period_end out; the file says which dates it covers.`);
         }
+        if (page !== null) return importPageExport(deps, projectDir, record, page);
 
         /** @type {string[]} */
         const notes = [];
@@ -620,6 +680,7 @@ export function searchDataTools(deps) {
         }
         const { totals } = record;
         return {
+          kind: 'site',
           source,
           saved_to: saved.relative,
           replaced: previous === null ? null : { imported_at: previous.imported_at, period: previous.period },

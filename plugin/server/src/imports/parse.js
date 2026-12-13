@@ -31,6 +31,20 @@ const MAX_CSV_FILES = 20;
  *   of dates (`file`), or from the dates the user said the export covers (`user`), or is null.
  */
 
+/** The form of `.seekwide/imports/google_search_console_pages.json`. */
+export const PAGE_IMPORT_SCHEMA_VERSION = 1;
+/** Pages whose queries are kept at most. */
+export const MAX_PAGE_IMPORTS = 200;
+
+/**
+ * @typedef {Pick<SearchImport, 'imported_at'|'file'|'period'|'filters'|'totals'|'queries'> & {url: string}} PageImport
+ *   One Search Console export filtered to one page (`pageOfExport`): the page, normalized, and its queries.
+ */
+/**
+ * @typedef {{schema_version: number, pages: PageImport[]}} PageImports
+ *   The page exports kept, one per page, sorted by `url`, as stored at `.seekwide/imports/google_search_console_pages.json`.
+ */
+
 /**
  * The tables of a file, and its format.
  * @param {Buffer} bytes

@@ -370,6 +370,7 @@ Questions that several checks ask about a page (is it noindex, which canonicals 
   runs/<run_id>/findings.json   Run, in its stored form (store/run-file.js)
   runs/<run_id>/report.md  report.html
   imports/<source>.json  the latest import of each source: google_search_console.json, bing_webmaster_tools.json (4.17)
+  imports/google_search_console_pages.json  Search Console exports filtered to one page, one entry per page (docs/IMPORTS.md)
 ```
 
 ```js

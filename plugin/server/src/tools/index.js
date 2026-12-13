@@ -84,6 +84,10 @@ import { searchDataTools } from './search-data.js';
  *   Store an imported export under .seekwide/imports/, replacing the one from the same source.
  * @property {(projectDir: string, source: ImportSource) => Promise<SearchImport|null>} loadSearchImport
  *   The stored import from one source, checked like a run; null when there is none.
+ * @property {(projectDir: string, record: import('../imports/parse.js').PageImports) => Promise<{file: string, relative: string}>} savePageImports
+ *   Store Search Console's page exports (one entry per page) under .seekwide/imports/, apart from the site-wide import.
+ * @property {(projectDir: string) => Promise<import('../imports/parse.js').PageImport[]>} loadPageImports
+ *   The stored page exports, checked like a run; empty when there are none.
  * @property {(projectDir: string, record: import('../logs/record.js').LogImport) => Promise<{file: string, relative: string}>} saveLogImport
  *   Store a log import under .seekwide/imports/, replacing the earlier one.
  * @property {(projectDir: string) => Promise<import('../logs/record.js').LogImport|null>} loadLogImport
