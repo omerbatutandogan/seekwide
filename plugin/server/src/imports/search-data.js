@@ -1,6 +1,7 @@
 // From the tables of an export to the record Seekwide keeps: the pages with
-// their clicks, impressions and average position, the daily figures when the
-// export has them, the export's own record of its filters, and totals.
+// their clicks, impressions and average position, the queries the same way
+// when the export has a table of them, the daily figures when it has them, the
+// export's own record of its filters, and totals.
 
 /** @import { Cell } from './xlsx.js' */
 /** @import { Metric, TableShape } from './columns.js' */
@@ -13,10 +14,13 @@ import { parseCount, parseDate, parsePosition } from './values.js';
 
 /** @typedef {{url: string, clicks: number, impressions: number, position: number|null}} PageRow */
 /** @typedef {{date: string, clicks: number, impressions: number, position: number|null}} DateRow */
+/** @typedef {{query: string, clicks: number, impressions: number, position: number|null}} QueryRow */
 /** @typedef {{name: string, value: string}} FilterRow */
 
 const MAX_FILTERS = 20;
 const FILTER_CHARS = 200;
+/** Longest query kept, in characters; a longer one is clipped with an ellipsis. */
+export const QUERY_CHARS = 200;
 
 /** @param {Cell[]} row */
 const isBlank = (row) => row.every((cell) => cell === '' || cell === undefined);
@@ -25,6 +29,8 @@ const isBlank = (row) => row.every((cell) => cell === '' || cell === undefined);
  * @typedef {Object} SearchTables
  * @property {PageRow[]} pages      One row per address, most clicks first, then most impressions, then by address.
  * @property {DateRow[]} dates      Oldest first; empty when the export has no table of dates.
+ * @property {QueryRow[]} queries  Most clicks first, then most impressions, then by query; empty when the export has
+ *   no table of queries (Bing's Pages table, or a Pages table saved alone).
  * @property {FilterRow[]} filters  As the export states them, clipped.
  * @property {{clicks: number, impressions: number, position: number|null, from: 'dates'|'pages'}} totals
  * @property {{tables: number, other_tables: number, skipped_pages: number, merged_pages: number}} counts
@@ -71,6 +77,23 @@ export const clicksOverImpressions = (data) => data.pages.filter((page) => page.
 export function comparePages(a, b) {
   return b.clicks - a.clicks || b.impressions - a.impressions || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0);
 }
+
+/**
+ * The order of queries in an import: most clicks, then most impressions, then by query.
+ * @param {QueryRow} a
+ * @param {QueryRow} b
+ * @returns {number}
+ */
+export function compareQueries(a, b) {
+  return b.clicks - a.clicks || b.impressions - a.impressions || (a.query < b.query ? -1 : a.query > b.query ? 1 : 0);
+}
+
+/**
+ * The text of a query as Seekwide keeps it: whitespace collapsed, hidden characters removed, at most `QUERY_CHARS`.
+ * @param {Cell|undefined} cell
+ * @returns {string}
+ */
+export const queryText = (cell) => clip(collapseWhitespace(String(cell ?? '')), QUERY_CHARS);
 
 /**
  * Impression-weighted average of positions; null when no row with impressions has one.
@@ -132,6 +155,43 @@ function readPages(rows, shape) {
 }
 
 /**
+ * The rows of a table of queries, one per query: a query written twice (which a file edited by hand can have) is
+ * merged as pages are, and a row with no query text is left out.
+ * @param {Cell[][]} rows
+ * @param {TableShape} shape
+ * @returns {QueryRow[]}
+ */
+function readQueries(rows, shape) {
+  /** @type {Map<string, QueryRow & {sum: number, weight: number, rows: number}>} */
+  const byQuery = new Map();
+  rows.slice(1).forEach((row, index) => {
+    if (isBlank(row)) return;
+    const numbers = rowNumbers(row, shape, `row ${index + 2} of the table of queries`);
+    const query = queryText(row[shape.key]);
+    if (query === '') return;
+    const weighted = numbers.position !== null && numbers.impressions > 0;
+    const sum = weighted ? /** @type {number} */ (numbers.position) * numbers.impressions : 0;
+    const weight = weighted ? numbers.impressions : 0;
+    const known = byQuery.get(query);
+    if (known) {
+      known.clicks += numbers.clicks;
+      known.impressions += numbers.impressions;
+      known.rows += 1;
+      known.sum += sum;
+      known.weight += weight;
+      if (!Number.isSafeInteger(known.clicks) || !Number.isSafeInteger(known.impressions)) throw malformed('the rows of one query add up to more than a number Seekwide can count exactly');
+    } else {
+      byQuery.set(query, { query, ...numbers, rows: 1, sum, weight });
+    }
+  });
+  return [...byQuery.values()]
+    .map(({ query, clicks, impressions, position, rows: count, sum, weight }) => ({
+      query, clicks, impressions, position: count === 1 ? position : weight === 0 ? null : Math.round((sum / weight) * 100) / 100,
+    }))
+    .sort(compareQueries);
+}
+
+/**
  * @param {Cell[][]} rows
  * @param {TableShape} shape
  * @returns {DateRow[]}
@@ -164,7 +224,7 @@ function readFilters(rows) {
  * Turn the tables of an export into the data Seekwide keeps.
  *
  * Guarantees: exactly one table of pages (see `tableShape`) and at most one of
- * dates, else an `ImportError` that says what is missing or ambiguous; every
+ * dates and one of queries, else an `ImportError` that says what is missing or ambiguous; every
  * count is a whole number of 0 or more and every position 1 or more or null,
  * else an `ImportError` naming the table, row and column, never the value; the
  * totals are the sums of the table of dates when there is one (Search Console
@@ -179,6 +239,7 @@ export function searchTables(tables) {
   if (duplicated) throw malformed(`a table names the same metric in two columns (column ${duplicated.shape.duplicated[0]})`);
   const pageTables = shaped.filter((table) => table.shape.kind === 'pages');
   const dateTables = shaped.filter((table) => table.shape.kind === 'dates');
+  const queryTables = shaped.filter((table) => table.shape.kind === 'queries');
   if (pageTables.length === 0) {
     throw new ImportError(
       'UNSUPPORTED',
@@ -189,9 +250,11 @@ export function searchTables(tables) {
   }
   if (pageTables.length > 1) throw new ImportError('UNSUPPORTED', 'The file has more than one table of pages, so Seekwide cannot tell which to use. Export one report at a time.');
   if (dateTables.length > 1) throw new ImportError('UNSUPPORTED', 'The file has more than one table of dates, so Seekwide cannot tell which to use. Export one report at a time.');
+  if (queryTables.length > 1) throw new ImportError('UNSUPPORTED', 'The file has more than one table of queries, so Seekwide cannot tell which to use. Export one report at a time.');
   const { pages, skipped, merged } = readPages(pageTables[0].rows, pageTables[0].shape);
   if (pages.length === 0) throw new ImportError('EMPTY', 'The table of pages has no page Seekwide can use. Check the date range and filters of the report, and export it again.');
   const dates = dateTables.length === 1 ? readDates(dateTables[0].rows, dateTables[0].shape) : [];
+  const queries = queryTables.length === 1 ? readQueries(queryTables[0].rows, queryTables[0].shape) : [];
   const totalsFrom = dates.length > 0 ? dates : pages;
   const sum = (/** @type {'clicks'|'impressions'} */ key) => {
     const total = totalsFrom.reduce((running, row) => running + row[key], 0);
@@ -201,6 +264,7 @@ export function searchTables(tables) {
   return {
     pages,
     dates,
+    queries,
     filters: shaped.filter((table) => table.shape.kind === 'filters').flatMap((table) => readFilters(table.rows)).slice(0, MAX_FILTERS),
     totals: { clicks: sum('clicks'), impressions: sum('impressions'), position: weightedPosition(totalsFrom), from: dates.length > 0 ? 'dates' : 'pages' },
     counts: { tables: shaped.length, other_tables: shaped.filter((table) => table.shape.kind === 'other').length, skipped_pages: skipped, merged_pages: merged },

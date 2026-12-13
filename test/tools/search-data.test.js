@@ -56,6 +56,9 @@ describe('search_data_import', () => {
     assert.deepEqual(result.period, { start: '2026-10-01', end: '2026-10-03', from: 'file' });
     assert.deepEqual(result.totals, { clicks: 175, impressions: 7750, position: 5.52, from: 'dates', ctr: 0.0226 });
     assert.equal(result.pages, 5);
+    assert.equal(result.queries, 1);
+    assert.deepEqual(result.top_queries, [{ query: 'pricing', clicks: 30, impressions: 900, position: 3.2 }]);
+    assert.match(result.notes.join(' '), /The queries are what people searched for.*on this computer only/);
     assert.deepEqual(result.match, { run_id: 'r1', against: 'crawl', imported: 5, matched: 3, crawled_without_data: 1, not_crawled: [`${SITE}/blog/launch`, `${SITE}/old-page`] });
     assert.deepEqual(result.priority_pages, [
       { url: `${SITE}/pricing`, impressions: 2500, clicks: 40, findings: 2, worst_severity: 'medium' },
@@ -73,6 +76,8 @@ describe('search_data_import', () => {
     assert.equal(first.match, null);
     assert.equal(first.period, null);
     assert.match(first.notes.join(' '), /no saved audit yet.*does not say which dates it covers.*no table of dates, so the totals are the sums of its pages/);
+    assert.equal(first.queries, 0);
+    assert.doesNotMatch(first.notes.join(' '), /no table of queries/, 'Bing\'s Pages table never has queries, so it is not asked for');
     const pruned = setup({ runs: [run()], results: [] });
     const second = /** @type {any} */ (await pruned.importTool.handler({ path: 'bing.csv', source: 'bing_webmaster_tools', project_dir: project, period_start: '2026-08-01', period_end: '2026-10-31' }));
     assert.deepEqual(second.period, { start: '2026-08-01', end: '2026-10-31', from: 'user' });

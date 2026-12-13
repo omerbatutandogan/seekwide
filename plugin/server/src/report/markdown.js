@@ -5,7 +5,7 @@ import { mdCode, mdText, mdUrl } from './escape.js';
 import { plural } from './facts.js';
 import { affectedText, confidenceText } from './findings.js';
 import { buildReport } from './model.js';
-import { CTR_NONE, CTR_TOO_FEW, trafficText } from './search.js';
+import { CTR_NONE, CTR_TOO_FEW, QUERY_CTR_NONE, QUERY_CTR_TOO_FEW, trafficText } from './search.js';
 import { OBSERVED_NOTE } from './observations.js';
 
 /** @typedef {ReturnType<typeof buildReport>} Report */
@@ -145,6 +145,42 @@ function clickThrough(c) {
   return [...lines, `*${mdText(c.note)}*`, ''];
 }
 
+/** @param {NonNullable<NonNullable<Report['search']>['sources'][number]['queries']>} q */
+function queries(q) {
+  // Code spans: a query is what someone typed, so it never becomes a link or markup.
+  /** @param {{query: string, brand: boolean}} row */
+  const name = (row) => `${mdCode(row.query)}${row.brand ? ' (brand)' : ''}`;
+  const lines = ['#### Searches', '', mdText(`${q.count} queries in the export, most clicks first.`), ''];
+  lines.push(...table(['Query', 'Clicks', 'Impressions', 'CTR', 'Position'], q.top.map((row) => [name(row), row.clicks, row.impressions, row.ctr, row.position])), '');
+  lines.push('#### Within reach: position 8 to 20', '');
+  if (q.near.listed === 0) lines.push(mdText('No query with 50 or more impressions has an average position from 8 to 20.'), '');
+  else {
+    lines.push(...table(['Query', 'Impressions', 'Clicks', 'Position'], q.near.rows.map((row) => [name(row), row.impressions, row.clicks, row.position])), '');
+    if (q.near.listed > q.near.rows.length) lines.push(mdText(`${q.near.listed} queries in all; the ${q.near.rows.length} with the most impressions are shown.`), '');
+  }
+  lines.push(`*${mdText(q.near.note)}*`, '', '#### Click-through rate of queries by position', '');
+  const c = q.clickThrough;
+  if (!c.compared) lines.push(mdText(QUERY_CTR_TOO_FEW), '');
+  else {
+    lines.push(...table(['Position', 'Queries compared', 'Median CTR'], c.bands.map((band) => [mdText(band.label), String(band.rows), band.median])), '');
+    if (c.listed === 0) lines.push(mdText(QUERY_CTR_NONE), '');
+    else {
+      lines.push(...table(['Query', 'Position', 'Impressions', 'CTR', 'Median at that position'], c.rows.map((row) => [name(row), row.position, row.impressions, row.ctr, row.median])), '');
+      if (c.listed > c.rows.length) lines.push(mdText(`${c.listed} queries in all; the ${c.rows.length} with the most impressions are shown.`), '');
+    }
+    lines.push(`*${mdText(c.note)}*`, '');
+  }
+  lines.push('#### Brand and other searches', '');
+  if (q.brand === null) lines.push(mdText(/** @type {string} */ (q.brandMissing)), '');
+  else lines.push(...table(['', 'Queries', 'Clicks', 'Impressions', 'CTR'], q.brand.map((row) => [mdText(row.label), row.queries, row.clicks, row.impressions, row.ctr])), '');
+  if (q.targets.length > 0) {
+    lines.push('#### Target queries from the profile', '');
+    lines.push(...table(['Query', 'Clicks', 'Impressions', 'CTR', 'Position'], q.targets.map((row) => [mdCode(row.query), row.found ? row.clicks : 'Not in the export', row.impressions, row.ctr, row.position])), '');
+  }
+  if (q.notes.length > 0) lines.push(...q.notes.map((note) => `- ${mdText(note)}`), '');
+  return lines;
+}
+
 /** @param {Report} r */
 function search(r) {
   const s = r.search;
@@ -161,6 +197,7 @@ function search(r) {
     const rows = source.topPages.map((page) => [mdUrl(page.url, true), page.clicks, page.impressions, page.ctr, page.position, page.findings]);
     lines.push(...table(['Page', 'Clicks', 'Impressions', 'CTR', 'Position', 'Findings in this audit'], rows), '');
     lines.push(...clickThrough(source.clickThrough));
+    if (source.queries !== null) lines.push(...queries(source.queries));
     if (source.notes.length > 0) lines.push(...source.notes.map((note) => `- ${mdText(note)}`), '');
   }
   return [...lines, `*${mdText(s.orderNote)}*`, ''];

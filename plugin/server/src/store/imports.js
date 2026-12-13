@@ -115,7 +115,8 @@ export async function loadSearchImport(projectDir, source) {
   }
   const problem = importProblem(value, source);
   if (problem !== null) throw corrupt(relative, problem);
-  return /** @type {SearchImport} */ (value);
+  // An import written before queries were kept (schema version 1) has none.
+  return /** @type {SearchImport} */ (value.schema_version === 1 ? { ...value, queries: [] } : value);
 }
 
 /** The largest log import the plugin writes or reads: 23 crawlers of 10 paths, far below it. */

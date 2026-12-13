@@ -27,6 +27,11 @@ const METRIC_NAMES = /** @type {Record<Metric, string[]>} */ ({
   position: ['position', 'konum', 'pozisyon'],
 });
 const QUALIFIERS = ['total ', 'average ', 'avg. ', 'avg ', 'toplam ', 'ortalama '];
+/**
+ * Headers of a table of queries after `fold`. The real Search Console downloads of 2026-11-23 head it "Top queries"
+ * (English, CSV and Excel) and "En çok yapılan sorgular" (Turkish); the shorter names are the help page's.
+ */
+const QUERY_HEADERS = ['top queries', 'queries', 'query', 'en cok yapilan sorgular', 'sorgular', 'sorgu'];
 
 /** The metric names Seekwide reads, as the help pages write them, for messages. */
 export const KNOWN_HEADERS =
@@ -68,11 +73,12 @@ export function metricOf(header) {
 
 /**
  * @typedef {Object} TableShape
- * @property {'pages'|'dates'|'filters'|'other'} kind
+ * @property {'pages'|'dates'|'queries'|'filters'|'other'} kind
  *   `pages`: one column of page addresses with clicks and impressions; `dates`: one column of dates with clicks and
- *   impressions; `filters`: two columns and no metric (the export's record of its filters); `other`: anything else
- *   (queries, countries, devices, search appearance, or a table Seekwide does not know).
- * @property {number} key  The column of the addresses or dates; -1 for other kinds.
+ *   impressions; `queries`: one column headed as a table of queries (`QUERY_HEADERS`) whose values are neither
+ *   addresses nor dates, with clicks and impressions; `filters`: two columns and no metric (the export's record of its
+ *   filters); `other`: anything else (countries, devices, search appearance, or a table Seekwide does not know).
+ * @property {number} key  The column of the addresses, dates or queries; -1 for other kinds.
  * @property {Partial<Record<Metric, number>>} metrics  The column of each metric found.
  * @property {number[]} duplicated  Metrics found in two columns, by the second column's 1-based number.
  * @property {number} width  The number of columns the header names.
@@ -84,7 +90,8 @@ export function metricOf(header) {
  * Guarantees: `pages` and `dates` need exactly one column that is not a
  * metric, clicks and impressions each in exactly one column, and every value
  * of the other column to be a page address (text that starts with http:// or
- * https://) or a date written YYYY-MM-DD; a table with a metric in two columns
+ * https://) or a date written YYYY-MM-DD; `queries` the same columns, a header
+ * of `QUERY_HEADERS` and no page address; a table with a metric in two columns
  * is `other` and lists them in `duplicated`.
  * @param {Cell[][]} rows  The header row first.
  * @returns {TableShape}
@@ -112,5 +119,8 @@ export function tableShape(rows) {
   if (values.length === 0) return none;
   if (values.every(looksLikePageUrl)) return { ...none, kind: 'pages', key };
   if (values.every((cell) => parseDate(cell) !== null)) return { ...none, kind: 'dates', key };
+  // A table of queries is known by its header: countries, devices and search appearance are text too.
+  const name = header[key];
+  if (typeof name === 'string' && QUERY_HEADERS.includes(fold(name)) && !values.some(looksLikePageUrl)) return { ...none, kind: 'queries', key };
   return none;
 }

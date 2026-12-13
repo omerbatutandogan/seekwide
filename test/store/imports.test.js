@@ -52,6 +52,14 @@ describe('saveSearchImport and loadSearchImport', () => {
     assert.equal(loaded?.file.path, 'exports/z\u200bip name.zip');
   });
 
+  it('read an import of schema version 1, written before queries were kept, with no queries', async () => {
+    await saveSearchImport(project, record);
+    const { queries, ...older } = record;
+    assert.equal(queries.length, 1);
+    await writeFile(FILE(), JSON.stringify({ ...older, schema_version: 1 }));
+    assert.deepEqual(await loadSearchImport(project, 'google_search_console'), { ...older, schema_version: 1, queries: [] });
+  });
+
   it('refuse to save a record that could not be read back', async () => {
     await assert.rejects(saveSearchImport(project, { ...record, pages: [{ ...record.pages[0], clicks: -1 }] }), coded('IMPORT_INVALID', /pages has a row without valid numbers/));
     await assert.rejects(saveSearchImport(project, { ...record, pages: [] }), coded('IMPORT_INVALID', /pages is empty/));
@@ -80,6 +88,15 @@ describe('saveSearchImport and loadSearchImport', () => {
       [{ ...record, note: planted }, /has fields the plugin does not write/],
       [{ ...record, pages: [{ ...record.pages[0], note: planted }] }, /pages has a row without valid numbers/],
       [{ ...record, filters: [{ name: 'a', value: 'b', note: planted }] }, /filters is not a list of short texts/],
+      [{ ...record, queries: [{ ...record.queries[0], query: `${planted}\u202e` }] }, /queries has a row whose query is not a short line of text/],
+      [{ ...record, queries: [{ ...record.queries[0], query: `a  ${planted}` }] }, /queries has a row whose query is not a short line of text/],
+      [{ ...record, queries: [{ ...record.queries[0], query: '' }] }, /queries has a row whose query/],
+      [{ ...record, queries: [{ ...record.queries[0], clicks: -1 }] }, /queries has a row without valid numbers/],
+      [{ ...record, queries: [{ ...record.queries[0], note: planted }] }, /queries has a row without valid numbers/],
+      [{ ...record, queries: [record.queries[0], record.queries[0]] }, /queries are not in order or name a query twice/],
+      [{ ...record, queries: planted }, /queries is not a list of rows/],
+      [(({ queries, ...rest }) => rest)(record), /has fields the plugin does not write, or lacks some/],
+      [{ ...record, schema_version: 1 }, /has fields the plugin does not write, or lacks some/],
     ];
     for (const [value, message] of cases) {
       await writeFile(FILE(), JSON.stringify(value));
