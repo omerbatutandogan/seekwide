@@ -1,4 +1,4 @@
-/** @import { WordPressData, AiPolicy, AppFiles, AppsProfile, CheckContext, LlmsTxtResult, CheckDef, CheckResult, CheckStat, CrawlResult, Finding, AuditResult, ImageFileResult, InlinkRef, OutboundResult, PageRecord, VitalsData } from '../types.js' */
+/** @import { KeywordRow, PageQueries, PageTarget, SearchQueryRow, WordPressData, AiPolicy, AppFiles, AppsProfile, CheckContext, LlmsTxtResult, CheckDef, CheckResult, CheckStat, CrawlResult, Finding, AuditResult, ImageFileResult, InlinkRef, OutboundResult, PageRecord, VitalsData } from '../types.js' */
 
 import { LIMITS, SEVERITIES } from '../config.js';
 import { shortId } from '../util/hash.js';
@@ -43,6 +43,10 @@ const SKIP_REASONS = {
   agent_pages: 'Needs the buttons and the WebMCP attributes of the pages\' forms. This crawl was made before rule set 0.2.2 and did not record them. Crawl the site again.',
   entity_pages: 'Needs the name, address and logo of the organisations in the pages\' JSON-LD. This crawl was made before rule set 0.2.2 and did not record them. Crawl the site again.',
   wordpress_feed: 'Needs Wordfence Intelligence\'s vulnerability feed. It was not loaded.',
+  page_targets: 'Needs the search a page is meant for: set page_targets in the profile with /seekwide:setup, or import a Search Console export filtered to the page with search_data_import.',
+  page_queries: 'Needs the searches of two or more pages of this site: import a Search Console export filtered to each page with search_data_import.',
+  search_queries: 'Needs the searches people made: import a Search Console export with search_data_import, or set target_queries in the profile.',
+  keyword_research: 'Needs a keyword research export: import the Keyword Research export of Bing Webmaster Tools with search_data_import.',
   ai_pages: 'Needs the page signals the AI checks read (Bing\'s directives, data-nosnippet, scripts). This crawl was made before rule set 0.2.0 and did not record them. Crawl the site again.',
 };
 
@@ -67,11 +71,18 @@ function unreadSitemapReason(crawl) {
  *          imageFilesReason?: string, socialImages?: Map<string, ImageFileResult>|null, socialImagesReason?: string,
  *          appFiles?: AppFiles|null, appFilesReason?: string, apps?: AppsProfile|null,
  *          llmsTxt?: LlmsTxtResult|null, llmsTxtReason?: string, aiPolicy?: AiPolicy|null,
- *          wordpress?: WordPressData|null, wordpressReason?: string}} [extras]
+ *          wordpress?: WordPressData|null, wordpressReason?: string,
+ *          pageTargets?: PageTarget[], searchQueries?: SearchQueryRow[], targetQueries?: string[], brands?: string[],
+ *          pageQueries?: PageQueries[], pageTargetsReason?: string, searchQueriesReason?: string, pageQueriesReason?: string,
+ *          keywordResearch?: KeywordRow[], keywordResearchReason?: string}} [extras]
  *   What was collected besides the crawl: external link results, Core Web Vitals, image files, sharing images and the app
  *   association files; a `…Reason` says why one was not collected, when the collector knows. `apps` is what the site
  *   profile declares about the site's apps, `aiPolicy` the AI policy it states, `llmsTxt` what the site answered at /llms.txt,
- *   `wordpress` the WordPress versions and the vulnerability feed (security module).
+ *   `wordpress` the WordPress versions and the vulnerability feed (security module). `pageTargets`, `targetQueries` and
+ *   `brands` come from the site profile and `searchQueries` from the stored Search Console import (seo.keywords.*);
+ *   `pageQueries` from its page exports, which add page targets too; `pageTargetsReason`, `searchQueriesReason` and
+ *   `pageQueriesReason` say why they are missing, when the collector knows. `keywordResearch` holds the keywords of the
+ *   stored Bing Keyword Research import, `keywordResearchReason` why there are none, when it was damaged.
  * @returns {CheckContext}
  */
 export function buildContext(crawl, extras = {}) {
@@ -139,6 +150,20 @@ export function buildContext(crawl, extras = {}) {
   const wordpress = extras.wordpress ?? null;
   if (wordpress !== null) capabilities.add('wordpress_feed');
   else if (extras.wordpressReason) skipReasons.wordpress_feed = extras.wordpressReason;
+  // The seo.keywords checks: the searches the profile names and the searches of the imported export.
+  const pageTargets = extras.pageTargets ?? [];
+  const searchQueries = extras.searchQueries ?? [];
+  const targetQueries = extras.targetQueries ?? [];
+  if (pageTargets.length > 0) capabilities.add('page_targets');
+  else if (extras.pageTargetsReason) skipReasons.page_targets = extras.pageTargetsReason;
+  if (searchQueries.length > 0 || targetQueries.length > 0) capabilities.add('search_queries');
+  else if (extras.searchQueriesReason) skipReasons.search_queries = extras.searchQueriesReason;
+  const pageQueries = extras.pageQueries ?? [];
+  if (pageQueries.length >= 2) capabilities.add('page_queries');
+  else if (extras.pageQueriesReason) skipReasons.page_queries = extras.pageQueriesReason;
+  const keywordResearch = extras.keywordResearch ?? [];
+  if (keywordResearch.length > 0) capabilities.add('keyword_research');
+  else if (extras.keywordResearchReason) skipReasons.keyword_research = extras.keywordResearchReason;
   if (vitals !== null) {
     if (vitals.lab.available) capabilities.add('lab_data');
     else if (vitals.lab.reason) skipReasons.lab_data = vitals.lab.reason;
@@ -191,6 +216,12 @@ export function buildContext(crawl, extras = {}) {
     aiPolicy: extras.aiPolicy ?? null,
     llmsTxt,
     wordpress,
+    pageTargets,
+    pageQueries,
+    searchQueries,
+    targetQueries,
+    brands: extras.brands ?? [],
+    keywordResearch,
     resolve,
   };
 }

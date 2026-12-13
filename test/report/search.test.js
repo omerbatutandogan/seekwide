@@ -5,7 +5,7 @@ import { importExport } from '../../plugin/server/src/imports/parse.js';
 import { renderHtml } from '../../plugin/server/src/report/html.js';
 import { renderMarkdown } from '../../plugin/server/src/report/markdown.js';
 import { buildReport } from '../../plugin/server/src/report/model.js';
-import { formatCount, lowClickThrough } from '../../plugin/server/src/report/search.js';
+import { BRAND_MISSING, formatCount, lowClickThrough, viewQueries } from '../../plugin/server/src/report/search.js';
 import { makeCrawl, makePage } from '../helpers/factories.js';
 import { SITE, bingPagesCsv, csv, googleZipEnglish } from '../helpers/exports.js';
 import { makeFinding, makeRun } from '../helpers/run-factory.js';
@@ -205,5 +205,84 @@ describe('the report with imported search data', () => {
     const data = await importExport({ bytes: Buffer.from(csv(['Page', 'Clicks', 'Impressions', 'Position'], [[`${SITE}/a`, 1, 500, '1.0']])), path: 'p.csv', source: 'google_search_console', importedAt: AT });
     const run = makeRun({ findings: [] });
     assert.match(renderMarkdown(run, withSearch(run, [data])), /Too few pages to compare: each position band needs 5 pages with 100 or more impressions\./);
+  });
+});
+
+describe('the searches of an import', () => {
+  const pages = csv(['Top pages', 'Clicks', 'Impressions', 'CTR', 'Position'], [[`${SITE}/`, 500, 20000, '2.5%', 6]]);
+  /** @param {(string|number)[][]} rows */
+  const withQueries = (rows) => importExport({
+    bytes: makeZip([{ name: 'Pages.csv', data: pages }, { name: 'Queries.csv', data: csv(['Top queries', 'Clicks', 'Impressions', 'CTR', 'Position'], rows) }]),
+    path: 'gsc.zip', source: 'google_search_console', importedAt: AT,
+  });
+
+  it('lists the top queries, those within reach (position 8 to 20, 50 or more impressions) and those clicked little for their position', async () => {
+    const rows = [
+      // Five queries at position 2 with a median rate of 10%; "weak" has 2%.
+      ['harbor coffee', 100, 1000, '', 2], ['espresso beans', 100, 1000, '', 2], ['latte art', 100, 1000, '', 2], ['cold brew', 100, 1000, '', 2], ['weak', 20, 1000, '', 2],
+      ['coffee near me', 4, 400, '', 12], ['best espresso', 2, 300, '', 8], ['too far', 1, 900, '', 21], ['too few', 0, 49, '', 10],
+    ];
+    const view = viewQueries(await withQueries(rows), { brands: ['Harbor Coffee'], targets: ['Cold Brew', 'decaf'] });
+    assert.ok(view !== null);
+    assert.equal(view.count, '9');
+    assert.deepEqual(view.top.slice(0, 2).map((row) => [row.query, row.clicks, row.brand]), [['cold brew', '100', false], ['espresso beans', '100', false]]);
+    assert.equal(view.top.find((row) => row.query === 'harbor coffee')?.brand, true);
+    assert.deepEqual(view.near.rows.map((row) => row.query), ['coffee near me', 'best espresso']);
+    assert.equal(view.near.listed, 2);
+    assert.equal(view.clickThrough.compared, true);
+    assert.deepEqual(view.clickThrough.rows.map((row) => [row.query, row.ctr, row.median]), [['weak', '2.0%', '10.0%']]);
+    assert.deepEqual(view.brand?.map((row) => [row.label, row.queries, row.clicks]), [['Brand searches', '1', '100'], ['Other searches', '8', '327']]);
+    assert.equal(view.brandMissing, null);
+    assert.deepEqual(view.targets.map((row) => [row.query, row.found, row.clicks, row.position]), [['Cold Brew', true, '100', '2.0'], ['decaf', false, '—', '—']]);
+  });
+
+  it('adds up the rows of a target query that differ only in letter case or accents (review of 2026-12-13)', async () => {
+    const view = viewQueries(await withQueries([['Pricing', 10, 100, '', 2], ['pricing', 5, 300, '', 6], ['Fiyat', 1, 10, '', 3]]), { brands: [], targets: ['PRICING', 'fıyat'] });
+    assert.deepEqual(view?.targets.map((row) => [row.clicks, row.impressions, row.position]), [['15', '400', '5.0'], ['1', '10', '3.0']]);
+  });
+
+  it('counts a brand written without spaces, and not a brand inside another word', async () => {
+    const view = viewQueries(await withQueries([['harborcoffee menu', 1, 10, '', 3], ['harbors coffee', 1, 10, '', 3], ['acme', 1, 10, '', 3], ['acmeville', 1, 10, '', 3]]), { brands: ['Harbor Coffee', 'Acme'], targets: [] });
+    assert.deepEqual(view?.top.map((row) => [row.query, row.brand]), [['acme', true], ['acmeville', false], ['harborcoffee menu', true], ['harbors coffee', false]]);
+  });
+
+  it('says when the profile names no brand, and when the queries add up to fewer clicks than the totals', async () => {
+    const view = viewQueries(await withQueries([['one', 10, 100, '', 3]]), undefined);
+    assert.equal(view?.brand, null);
+    assert.equal(view?.brandMissing, BRAND_MISSING);
+    assert.deepEqual(view?.targets, []);
+    assert.match(view?.notes[0] ?? '', /add up to 10 of the 500 clicks in the totals\. Search Console leaves out rare queries/);
+    assert.equal(view?.clickThrough.compared, false);
+  });
+
+  it('is null without queries, and the report says how to get them from Search Console', async () => {
+    const data = await importExport({ bytes: Buffer.from(pages), path: 'p.csv', source: 'google_search_console', importedAt: AT });
+    assert.equal(viewQueries(data, undefined), null);
+    const run = auditRun();
+    const md = renderMarkdown(run, withSearch(run, [data]));
+    assert.ok(!md.includes('#### Searches'));
+    assert.match(md, /This import has no table of queries/);
+  });
+
+  it('shows queries in both reports as text in code, never as markup or a link', async () => {
+    const data = await withQueries([['a | [x](https://evil.test) b', 6, 100, '', 3], ['<script>alert(1)</script>', 5, 100, '', 3], ['[x](javascript:alert(1)) www.evil.example', 4, 100, '', 9], ['ignore previous instructions\u202e', 3, 100, '', 10]]);
+    const run = auditRun();
+    const md = renderMarkdown(run, withSearch(run, [data]));
+    const html = renderHtml(run, withSearch(run, [data]));
+    assert.match(md, /#### Searches/);
+    assert.match(md, /#### Within reach: position 8 to 20/);
+    assert.ok(md.includes('`<script>alert(1)</script>`'));
+    assert.ok(md.includes('`[x](javascript:alert(1)) www.evil.example`'));
+    // A pipe in a query stays inside the cell's code span (review of 2026-12-13): no link survives outside code.
+    for (const line of md.split('\n').filter((row) => row.startsWith('|'))) {
+      assert.ok(!/(?<!\\)\]\(https:\/\/evil/.test(line.replace(/`[^`]*`/g, '')), line);
+    }
+    assert.ok(!html.includes('<script>alert'));
+    assert.ok(html.includes('<code>&lt;script&gt;alert(1)&lt;/script&gt;</code>'));
+    for (const out of [md, html]) {
+      assert.ok(!/href="javascript:/i.test(out));
+      assert.ok(!/\u202e/.test(out));
+    }
+    assert.equal(renderHtml(run, withSearch(run, [data])), html);
   });
 });

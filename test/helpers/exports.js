@@ -89,6 +89,48 @@ export function googleZipTurkishDownload() {
   ]);
 }
 
+/** The made-up site of the page exports. */
+export const SHOP = 'https://shop.test';
+
+/**
+ * Search Console's CSV download filtered to one page, from a Turkish interface, as a real one was written on
+ * 2026-12-13: the usual seven files, an empty "Arama görünümü.csv", days without impressions written with an empty
+ * CTR and position, the filtered page as the one row of "Sayfa sayısı.csv", and the filter "Sayfa" whose value starts
+ * with "+". The site and the values are made up.
+ * @param {{pages?: string[], filters?: string[][]}} [options]  The rows of the table of pages (the filtered page by
+ *   default), and filters added after the page filter.
+ */
+export function googlePageZipTurkish({ pages = [`${SHOP}/about`], filters = [] } = {}) {
+  const header = (/** @type {string} */ first) => [first, 'Tıklamalar', 'Gösterimler', 'TO', 'Pozisyon'];
+  return makeZip([
+    { name: 'Arama görünümü.csv', data: csv(header('Arama Görünümü'), []) },
+    { name: 'Cihazlar.csv', data: csv(header('Cihaz'), [['Mobil', 3, 45, '6.67%', 4.5], ['Masaüstü', 1, 20, '5%', 5.2]]) },
+    { name: 'Filtreler.csv', data: csv(['Filtre uygula', 'Değer'], [['Arama türü', 'Web (metin tabanlı)'], ['Tarih', 'Son 3 ay'], ['Sayfa', `+${pages[0]}`], ...filters]) },
+    { name: 'Grafik.csv', data: csv(header('Tarih'), [['2026-09-22', 0, 0, '', ''], ['2026-09-23', 3, 40, '7.5%', 4.2], ['2026-09-24', 1, 25, '4%', 5.6]]) },
+    { name: 'Sayfa sayısı.csv', data: csv(header('En alakalı sayfalar'), pages.map((url) => [url, 4, 65, '6.15%', 4.74])) },
+    { name: 'Sorgular.csv', data: csv(header('En çok yapılan sorgular'), [['hakkımızda', 2, 30, '6.67%', 3.1], ['shop about', 1, 20, '5%', 5.4], ['mağaza', 1, 15, '6.67%', 6.2]]) },
+    { name: 'Ülkeler.csv', data: csv(header('Ülke'), [['Türkiye', 4, 65, '6.15%', 4.74]]) },
+  ]);
+}
+
+/**
+ * The same download from an English interface. Its filter name "Page" is assumed, not seen: no English download
+ * filtered by page has been read. The other names are those of the English download read on 2026-11-23.
+ * @param {{pages?: string[], filters?: string[][]}} [options]
+ */
+export function googlePageZipEnglish({ pages = [`${SHOP}/pricing`], filters = [] } = {}) {
+  const header = (/** @type {string} */ first) => [first, 'Clicks', 'Impressions', 'CTR', 'Position'];
+  return makeZip([
+    { name: 'Chart.csv', data: csv(header('Date'), [['2026-09-22', 0, 0, '', ''], ['2026-09-23', 5, 80, '6.25%', 3.5]]) },
+    { name: 'Countries.csv', data: csv(header('Country'), [['Turkey', 5, 80, '6.25%', 3.5]]) },
+    { name: 'Devices.csv', data: csv(header('Device'), [['Mobile', 5, 80, '6.25%', 3.5]]) },
+    { name: 'Filters.csv', data: csv(['Filter', 'Value'], [['Search type', 'Web (text-based)'], ['Date', 'Last 3 months'], ['Page', `+${pages[0]}`], ...filters]) },
+    { name: 'Pages.csv', data: csv(header('Top pages'), pages.map((url) => [url, 5, 80, '6.25%', 3.5])) },
+    { name: 'Queries.csv', data: csv(header('Top queries'), [['shop prices', 4, 60, '6.67%', 3.1], ['pricing', 1, 20, '5%', 4.7]]) },
+    { name: 'Search appearance.csv', data: csv(header('Search Appearance'), []) },
+  ]);
+}
+
 /** Search Console's Excel file: one sheet per table, numbers stored as numbers, dates as date-formatted serials. */
 export function googleXlsx() {
   const header = (/** @type {string} */ first) => [first, 'Clicks', 'Impressions', 'CTR', 'Position'];
@@ -330,4 +372,24 @@ export function xContentCsv(posts = [
     p.id, p.date, p.text ?? '', p.link ?? `https://x.com/examplewidgets/status/${p.id}`, p.views, p.likes ?? 0, p.engagements ?? 0, 0, 0, p.follows ?? 0, 0, 0,
     p.visits ?? 0, 0, p.clicks ?? 0, 0, 0, '', '',
   ]));
+}
+
+/** The rows of `bingKeywordResearchDownload`: made-up keywords, impressions and trends. */
+export const KEYWORD_ROWS = [
+  ['garden hose reel', '[40,42,45,50,52,58,61,70,74,80,88,96]', '5120'],
+  ['hose reel', '[90,88,85,80,79,75,70,66,60,58,55,50]', '3400'],
+  ['wall hose reel', '[10,12,11,13,12,11,12,13,12,11,12,12]', '2950'],
+  ['brass hose fitting', '[5,6,7,8,9,10,11,12,13,14,15]', '2410'],
+  ['manguera jardín', '[30,31,29,30,32,31,30,29,31,30,30,31]', '2275'],
+];
+
+/**
+ * Bing Webmaster Tools' Keyword Research export, in the form a real one had on 2026-12-13: UTF-8 with a byte order
+ * mark, every cell quoted, comma separated, LF line ends, headed Keyword, Trends, Impressions; a trend of 12 values
+ * in most rows and 11 in some; one keyword with a non-ASCII letter. The values are made up.
+ * @param {string[][]} [rows]
+ */
+export function bingKeywordResearchDownload(rows = KEYWORD_ROWS) {
+  const quoted = (/** @type {string[]} */ row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',');
+  return '﻿' + [quoted(['Keyword', 'Trends', 'Impressions']), ...rows.map(quoted)].join('\n') + '\n';
 }

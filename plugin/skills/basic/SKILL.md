@@ -65,7 +65,7 @@ How to read the result:
 - Field data is what real visitors got, so it is the number that matters. Lab data is one simulated load: use it to explain a problem and to compare before and after a fix, and say that it changes from run to run.
 - Good means LCP of 2.5 s or less, INP of 200 ms or less and CLS of 0.1 or less. In the lab, TBT of 200 ms or less stands in for INP, which cannot be measured without a real user.
 - When `lab.available` or `field.available` is false, `reason` says why in plain words; pass it on as it is. The usual reason is that no Google API key is set. Field data always needs one, and Google currently refuses lab tests without one. The audit is complete without it: those checks are skipped and the coverage figure shows it.
-- The key is optional. The user sets it in Claude Code: `/plugin`, the Installed tab, Seekwide, "Configure options", then "Google API key". The PageSpeed Insights API and the Chrome UX Report API must be enabled for the key's Google Cloud project. Never ask the user to paste a key into the chat.
+- The key is optional. The user sets it outside the chat, where `${CLAUDE_PLUGIN_ROOT}/references/guidance.md` says for their app (in Claude Code: `/plugin`, the Installed tab, Seekwide, "Configure options", then "Google API key"; in Claude Desktop: Settings, Extensions, Seekwide). The PageSpeed Insights API and the Chrome UX Report API must be enabled for the key's Google Cloud project. Never ask the user to paste a key into the chat.
 - The plugin's server gets the key when it starts. If the result still says no key is set after the user saved one, their session was opened before the key was saved; a new session will have it.
 - Field data that is missing although a key is set means the site or page has too few visits from Chrome users. That says nothing about its speed.
 
@@ -85,7 +85,7 @@ Then:
 
 - **Scores** per module, each with its coverage. Explain coverage when it is below 100%: some checks could not run, and the reason is in the result. A module without a score has `score: null` and a `note` that says why; give that reason instead of a number.
 - **Core Web Vitals**: the measured pages and their values, field data first, each marked good, needs improvement or poor. When a source gave nothing, give its `reason` in a sentence.
-- **What to fix first**: up to five items from the top of the result. For each: the problem, how many pages it affects with one example URL, why it matters in a clause, and the fix. Findings with `confidence: likely` are worth checking by hand; say so.
+- **What to fix first**: three items from the top of the result, as guidance.md says; offer the next three rather than listing more. For each: the problem, how many pages it affects with one example URL, why it matters in a clause, and the fix. Findings with `confidence: likely` are worth checking by hand; say so.
 - **Suggestions** of your own, if you have any, under their own heading.
 - **Report files**: the paths `report_render` returned. The run is saved in `.seekwide/` in the current folder, which comes with its own `.gitignore`, so the user does not need to add anything to keep it out of git.
 - **Source files** (repo mode only): say that the local dev server was audited, name the file of each fix (`source.file`, with `source.line` when there is one), and pass on what `notes` says about the mapping.

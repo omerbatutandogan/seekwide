@@ -13,7 +13,8 @@ import { searchTables } from './search-data.js';
 import { readWorkbook } from './xlsx.js';
 import { looksLikeZip, openZip } from './zip.js';
 
-export const IMPORT_SCHEMA_VERSION = 1;
+/** 2 keeps the export's queries; a stored import of version 1, written before, is read with no queries. */
+export const IMPORT_SCHEMA_VERSION = 2;
 export const IMPORT_SOURCES = /** @type {const} */ (['google_search_console', 'bing_webmaster_tools']);
 /** @typedef {typeof IMPORT_SOURCES[number]} ImportSource */
 
@@ -28,6 +29,20 @@ const MAX_CSV_FILES = 20;
  * }} SearchImport
  *   One imported export, as stored at `.seekwide/imports/<source>.json`. `period` comes from the export's table
  *   of dates (`file`), or from the dates the user said the export covers (`user`), or is null.
+ */
+
+/** The form of `.seekwide/imports/google_search_console_pages.json`. */
+export const PAGE_IMPORT_SCHEMA_VERSION = 1;
+/** Pages whose queries are kept at most. */
+export const MAX_PAGE_IMPORTS = 200;
+
+/**
+ * @typedef {Pick<SearchImport, 'imported_at'|'file'|'period'|'filters'|'totals'|'queries'> & {url: string}} PageImport
+ *   One Search Console export filtered to one page (`pageOfExport`): the page, normalized, and its queries.
+ */
+/**
+ * @typedef {{schema_version: number, pages: PageImport[]}} PageImports
+ *   The page exports kept, one per page, sorted by `url`, as stored at `.seekwide/imports/google_search_console_pages.json`.
  */
 
 /**

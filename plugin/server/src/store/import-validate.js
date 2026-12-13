@@ -7,9 +7,9 @@
 /** @import { ImportSource, SearchImport } from '../imports/parse.js' */
 
 import { TABLE_LIMITS } from '../imports/csv.js';
-import { IMPORT_SCHEMA_VERSION } from '../imports/parse.js';
+import { IMPORT_SCHEMA_VERSION, MAX_PAGE_IMPORTS, PAGE_IMPORT_SCHEMA_VERSION } from '../imports/parse.js';
 import { IMPORT_MAX_BYTES } from '../imports/read-file.js';
-import { comparePages, weightedPosition } from '../imports/search-data.js';
+import { compareQueries, comparePages, QUERY_CHARS, queryText, weightedPosition } from '../imports/search-data.js';
 import { parseDate } from '../imports/values.js';
 import { stripHidden } from '../util/strings.js';
 import { MAX_URL_LENGTH, normalizeUrl } from '../util/url.js';
@@ -18,7 +18,8 @@ const SHA256 = /^[0-9a-f]{64}$/;
 /** Line breaks and tabs, which the import turns into spaces. */
 const BREAKS = /[\t\n\r\u2028\u2029]/;
 const MAX_POSITION = 1_000_000;
-const TOP_KEYS = ['schema_version', 'source', 'imported_at', 'file', 'period', 'pages', 'dates', 'filters', 'totals', 'counts'];
+const TOP_KEYS_V1 = ['schema_version', 'source', 'imported_at', 'file', 'period', 'pages', 'dates', 'filters', 'totals', 'counts'];
+const TOP_KEYS = [...TOP_KEYS_V1, 'queries'];
 
 /** @param {unknown} value */
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -45,6 +46,21 @@ const isDate = (value) => typeof value === 'string' && parseDate(value) === valu
 
 /**
  * @param {unknown} rows
+ * @returns {string|null}
+ */
+function queriesProblem(rows) {
+  if (!Array.isArray(rows) || rows.length > TABLE_LIMITS.maxRows) return 'is not a list of rows';
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (!hasKeys(row, ['query', 'clicks', 'impressions', 'position']) || !isCount(row.clicks) || !isCount(row.impressions) || !isPosition(row.position)) return 'has a row without valid numbers';
+    if (!isText(row.query, QUERY_CHARS) || row.query === '' || queryText(row.query) !== row.query) return 'has a row whose query is not a short line of text';
+    if (i > 0 && compareQueries(rows[i - 1], row) >= 0) return 'are not in order or name a query twice';
+  }
+  return null;
+}
+
+/**
+ * @param {unknown} rows
  * @param {'url'|'date'} key
  * @returns {string|null}
  */
@@ -64,18 +80,12 @@ function rowsProblem(rows, key) {
 }
 
 /**
- * The first problem of a stored import, as "<field> <what is wrong>", or null
- * when it has the form the plugin writes.
- * @param {unknown} value
- * @param {ImportSource} source  The source the file name says it holds.
+ * The first problem of the fields a site-wide import and a page export share (`imported_at`, `file`, `period`,
+ * `filters`, `totals`), as "<field> <what is wrong>", or null.
+ * @param {Record<string, any>} data
  * @returns {string|null}
  */
-export function importProblem(value, source) {
-  if (!isObject(value)) return 'the file is not a JSON object';
-  if (!hasKeys(value, TOP_KEYS)) return 'the file has fields the plugin does not write, or lacks some';
-  const data = /** @type {Record<string, any>} */ (value);
-  if (data.schema_version !== IMPORT_SCHEMA_VERSION) return 'schema_version is not one this version reads';
-  if (data.source !== source) return 'source does not match the file name';
+function sharedProblem(data) {
   if (!isTime(data.imported_at)) return 'imported_at is not a date';
   const file = data.file;
   if (!hasKeys(file, ['path', 'format', 'bytes', 'sha256']) || !isText(file.path, 300) || !['csv', 'zip', 'xlsx'].includes(file.format) || !isCount(file.bytes) || file.bytes > IMPORT_MAX_BYTES || !SHA256.test(String(file.sha256))) {
@@ -94,10 +104,34 @@ export function importProblem(value, source) {
   if (!hasKeys(totals, ['clicks', 'impressions', 'position', 'from']) || !isCount(totals.clicks) || !isCount(totals.impressions) || !isPosition(totals.position) || !['dates', 'pages'].includes(totals.from)) {
     return 'totals does not hold valid numbers';
   }
+  return null;
+}
+
+/**
+ * The first problem of a stored import, as "<field> <what is wrong>", or null
+ * when it has the form the plugin writes.
+ * @param {unknown} value
+ * @param {ImportSource} source  The source the file name says it holds.
+ * @returns {string|null}
+ */
+export function importProblem(value, source) {
+  if (!isObject(value)) return 'the file is not a JSON object';
+  const data = /** @type {Record<string, any>} */ (value);
+  // Version 1 was written before queries were kept; it is read with none.
+  const older = data.schema_version === 1;
+  if (!hasKeys(value, older ? TOP_KEYS_V1 : TOP_KEYS)) return 'the file has fields the plugin does not write, or lacks some';
+  if (!older && data.schema_version !== IMPORT_SCHEMA_VERSION) return 'schema_version is not one this version reads';
+  if (data.source !== source) return 'source does not match the file name';
+  const shared = sharedProblem(data);
+  if (shared !== null) return shared;
   const pages = rowsProblem(data.pages, 'url');
   if (pages !== null || data.pages.length === 0) return `pages ${pages ?? 'is empty'}`;
   const dates = rowsProblem(data.dates, 'date');
   if (dates !== null) return `dates ${dates}`;
+  if (!older) {
+    const queries = queriesProblem(data.queries);
+    if (queries !== null) return `queries ${queries}`;
+  }
   const counts = data.counts;
   const countKeys = ['tables', 'other_tables', 'skipped_pages', 'merged_pages'];
   if (!hasKeys(counts, countKeys) || !countKeys.every((key) => isCount(counts[key]))) return 'counts does not hold valid numbers';
@@ -126,6 +160,36 @@ function consistencyProblem(data) {
   const fromFile = data.dates.length > 0;
   if (fromFile !== (period?.from === 'file') || (fromFile && (period.start !== data.dates[0].date || period.end !== data.dates.at(-1).date))) {
     return 'period does not match the dates';
+  }
+  return null;
+}
+
+const PAGE_KEYS = ['url', 'imported_at', 'file', 'period', 'filters', 'totals', 'queries'];
+
+/**
+ * The first problem of the stored page exports (`.seekwide/imports/google_search_console_pages.json`), as
+ * "<field> <what is wrong>", or null when it has the form the plugin writes: each entry checked as strictly as a
+ * site-wide import's fields, at most `MAX_PAGE_IMPORTS` entries, sorted by address with none twice.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+export function pageImportsProblem(value) {
+  if (!hasKeys(value, ['schema_version', 'pages'])) return 'the file has fields the plugin does not write, or lacks some';
+  const data = /** @type {Record<string, any>} */ (value);
+  if (data.schema_version !== PAGE_IMPORT_SCHEMA_VERSION) return 'schema_version is not one this version reads';
+  if (!Array.isArray(data.pages) || data.pages.length > MAX_PAGE_IMPORTS) return `pages is not a list of at most ${MAX_PAGE_IMPORTS} entries`;
+  for (let i = 0; i < data.pages.length; i += 1) {
+    const entry = data.pages[i];
+    const where = `pages[${i}]`;
+    if (!hasKeys(entry, PAGE_KEYS)) return `${where} has fields the plugin does not write, or lacks some`;
+    if (typeof entry.url !== 'string' || entry.url.length > MAX_URL_LENGTH || normalizeUrl(entry.url) !== entry.url) return `${where}.url is not a normalized http(s) URL`;
+    const shared = sharedProblem(entry);
+    if (shared !== null) return `${where}.${shared}`;
+    // The totals come from the table of dates exactly when the period does (`importExport`).
+    if ((entry.totals.from === 'dates') !== (entry.period?.from === 'file')) return `${where}.period does not match the totals`;
+    const queries = queriesProblem(entry.queries);
+    if (queries !== null) return `${where}.queries ${queries}`;
+    if (i > 0 && data.pages[i - 1].url >= entry.url) return 'pages are not in order of address or name an address twice';
   }
   return null;
 }

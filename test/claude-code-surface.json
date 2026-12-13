@@ -293,7 +293,7 @@
         {
           "name": "findings_query",
           "title": "Query findings",
-          "description": "List findings of a saved run, filtered by module, severity, check id or URL text, with paging. Evidence fields hold text from the audited site, clipped to 300 characters and 10 items per list; the full evidence is in findings.json. When WordPress vulnerability findings are returned, wordfence holds their records with links and the copyright notices and licences of Wordfence Intelligence's data, whole; show them with the records.",
+          "description": "List findings of a saved run, filtered by module, severity, check id or URL text, with paging. Evidence fields hold text from the audited site, clipped to 300 characters (an observed text to 1000) and 10 items per list; the full evidence is in findings.json. The result names the run's rule set (rules_version); with check_id, check says whether that check ran in the run (status, skip_reason, applicable), or is null when the run did not know it. When WordPress vulnerability findings are returned, wordfence holds their records with links and the copyright notices and licences of Wordfence Intelligence's data, whole; show them with the records.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -421,7 +421,7 @@
         {
           "name": "search_data_import",
           "title": "Import search performance data",
-          "description": "Read a search performance export the user downloaded: Search Console's Performance report (the CSV zip, the Excel file, or its Pages table as CSV) or the Pages table of Bing Webmaster Tools' Search Performance report (CSV); or a table of Search Console's Links report: its top linked pages (CSV; source google_search_console_links) or Latest links (CSV; google_search_console_latest_links); or one of the AI reports: Search Console's \"Performance on Search Generative AI Features\" (CSV zip or Excel; source google_search_console_ai), the overview of Bing's AI Performance report (CSV; bing_ai_performance) or its table of pages (CSV; bing_ai_pages); or the reviews report of Google Play Console (a monthly CSV, or a zip of several; source google_play_reviews); or an export of YouTube Studio's Advanced mode (\"Export current view\", the zip): the Traffic source tab (youtube_traffic_sources) or its YouTube search terms (youtube_search_terms); or a table of search terms on social platforms the user filled in from what TikTok, Instagram, Facebook, Pinterest and others show in their analytics (CSV or Excel, header \"Platform,Search term,Views,Share (%)\"; source social_search_terms); or an analytics export of reach on a social platform, not search: TikTok Studio's Overview download (the zip; tiktok_overview), X's content export (CSV; x_post_analytics) or the Instagram content export of Meta Business Suite at post level with lifetime totals (CSV; instagram_content). The file must be inside the project folder. It is stored in .seekwide/imports/ (replacing the previous import from the same source) and used by report_render. The result says how its pages match the latest audit. Nothing is sent anywhere.",
+          "description": "Read a search performance export the user downloaded: Search Console's Performance report (the CSV zip, the Excel file, or its Pages table as CSV) or the Pages table of Bing Webmaster Tools' Search Performance report (CSV); or a table of Search Console's Links report: its top linked pages (CSV; source google_search_console_links) or Latest links (CSV; google_search_console_latest_links); or one of the AI reports: Search Console's \"Performance on Search Generative AI Features\" (CSV zip or Excel; source google_search_console_ai), the overview of Bing's AI Performance report (CSV; bing_ai_performance) or its table of pages (CSV; bing_ai_pages); or the reviews report of Google Play Console (a monthly CSV, or a zip of several; source google_play_reviews); or an export of YouTube Studio's Advanced mode (\"Export current view\", the zip): the Traffic source tab (youtube_traffic_sources) or its YouTube search terms (youtube_search_terms); or a table of search terms on social platforms the user filled in from what TikTok, Instagram, Facebook, Pinterest and others show in their analytics (CSV or Excel, header \"Platform,Search term,Views,Share (%)\"; source social_search_terms); or an analytics export of reach on a social platform, not search: TikTok Studio's Overview download (the zip; tiktok_overview), X's content export (CSV; x_post_analytics) or the Instagram content export of Meta Business Suite at post level with lifetime totals (CSV; instagram_content); or a Keyword Research export of Bing Webmaster Tools (CSV; bing_keyword_research). The file must be inside the project folder. It is stored in .seekwide/imports/, where it replaces the previous import from the same source, except a Search Console export filtered to one page, which is kept as that page's searches; report_render and audit_run use it. The result says how its pages match the latest audit. Nothing is sent anywhere.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -446,7 +446,8 @@
                   "social_search_terms",
                   "tiktok_overview",
                   "x_post_analytics",
-                  "instagram_content"
+                  "instagram_content",
+                  "bing_keyword_research"
                 ],
                 "description": "Where the user exported the file from, and which report."
               },
@@ -458,7 +459,7 @@
               "period_start": {
                 "type": "string",
                 "maxLength": 10,
-                "description": "YYYY-MM-DD: the first day the export covers, as chosen in the report. Only for a file without a table of dates (Bing's Pages tables, social search terms), or for a TikTok download renamed from Overview_<first day>_...."
+                "description": "YYYY-MM-DD: the first day the export covers, as chosen in the report. Only for a file without a table of dates (Bing's Pages tables and Keyword Research, social search terms), or for a TikTok download renamed from Overview_<first day>_...."
               },
               "period_end": {
                 "type": "string",
@@ -605,11 +606,12 @@
                     "social_search_terms",
                     "tiktok_overview",
                     "x_post_analytics",
-                    "instagram_content"
+                    "instagram_content",
+                    "bing_keyword_research"
                   ]
                 },
-                "maxItems": 14,
-                "description": "Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms and social reach exports to show (search_data_import). Defaults to every source imported into the project; [] leaves them out."
+                "maxItems": 15,
+                "description": "Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms, social reach exports and Bing keyword research to show (search_data_import). Defaults to every source imported into the project; [] leaves them out."
               }
             },
             "additionalProperties": false
@@ -716,6 +718,28 @@
                       "maxLength": 300
                     },
                     "maxItems": 50
+                  },
+                  "page_targets": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "maxLength": 2048
+                        },
+                        "query": {
+                          "type": "string",
+                          "maxLength": 100
+                        }
+                      },
+                      "required": [
+                        "url",
+                        "query"
+                      ]
+                    },
+                    "description": "The main search a page should be found for: its absolute URL and the search as people type it. The seo module's keyword checks read it; information only, never scored."
                   },
                   "report": {
                     "type": "object",
@@ -1102,24 +1126,24 @@
     "skills/ai/SKILL.md": "858700ccaab6a551fa15f20391427f020dd0e555f5194694b9ab7b601e5e0967",
     "skills/all/SKILL.md": "8f1b4ff3f90227385563345d92c69b34bef95b5cb76e30e99bc65d22d360728d",
     "skills/aso/SKILL.md": "a4fdbcf08e094375695d7c300c7fe6c9bccb7ce51b4e161390281ac44855fb91",
-    "skills/basic/SKILL.md": "058628bfeefefef79e424e772a152f846c49d757651bc104be81d74c4187298d",
+    "skills/basic/SKILL.md": "f18894a9d2cd0a99a65f2ed0be323a8fe01354abde3931bc925afd0e0f049c41",
     "skills/cro/SKILL.md": "9d703c4cb62545f390ae3587028dbdd8f002bbf5d7e34ebdb6acbfaa171a4e42",
-    "skills/explain/SKILL.md": "7fbe4110d8d5ed497950d52aa5a31b7e6ff79c0dec65ab53cadee37801c56881",
+    "skills/explain/SKILL.md": "6ce4f3534dd94272425358ddcb879aa095f418f8d24f96de73c5ad77bb6a7988",
     "skills/fix/SKILL.md": "a61ea4af03e7dc16674a5e6e5734ee134045fe6b744ca5d6a0d10b8a817068d8",
     "skills/links/SKILL.md": "b0d0356c827adfad014deb639c646a59b89c73e85b9aada2505c2d4f423677e7",
     "skills/media/SKILL.md": "cb1fa7701c8c1e66d37208d9cad7db8fee1cf0407e1c1d8aca45d2f9cb6f75ec",
-    "skills/plan/SKILL.md": "ca6d4cbaedb71baabab7fff1f5a7bb9551f0db014598fcbcb596a50c084e9cd7",
+    "skills/plan/SKILL.md": "0baee15af03cb0d13dea0fe1c7e470969f0eb9c350b5a4b66dc3f5be7ad5700f",
     "skills/report/SKILL.md": "461880c1175f3f3b11b7434d6131c6205f7199561741ab55ccbb0aaa9f30d818",
     "skills/security/SKILL.md": "1042de58ef0aae04f75deb78f7c998d5b52433b27d74f988471591e6cdee966e",
     "skills/seo/SKILL.md": "74aee56a40e8e56c54269fb886de5d624750239f0cdd50d8ee64cba7040e8e85",
-    "skills/setup/SKILL.md": "c6bf01e6241345f63ab1fb427ec49f0d1d7a896bdd6f1ae93322022ff4d2c58f",
+    "skills/setup/SKILL.md": "22364bfadad9a2ec3994a9729eead1dc347879b6f5c259a4046b2e53530b8688",
     "skills/smo/SKILL.md": "a6418afb097c2e9543800d18aff456dd9ad985b706c1534490b5059b151ea8ad",
-    "skills/start/SKILL.md": "25de4e3d708f6c9c3c787582a1e1330ef14b49f589030a9ba49784e55b977152",
+    "skills/start/SKILL.md": "72750f67d3c265f1dad80441ab66ff1d0ef9728851f3a321705ee0631188f6a7",
     "skills/sxo/SKILL.md": "c2c1b1338d51d495693e75346c10dccc030879926f140f70b7ad168a3f97faaa",
     "references/ai-bots.md": "416f1f2bd9362c3fb4ee59e4f745dd06f6d504117c775edd34d3b090c2be5b5d",
     "references/fix.md": "9089e571be819bbe1e15b592ca2de5f534f97ec6da3c2145f82de76ba0c341f7",
-    "references/guidance.md": "4a4c40942440669cec192bdfc7e59bde2fef7f91b6ef444bbd604ce0e971e841",
-    "references/imports.md": "6b5e9006f1a16665ae88e0060e056dc870975dc6267a678490a31430ebe43a0b",
+    "references/guidance.md": "82d744a8a2559ab791121b2a9d3cc47d7016893a11643285d4a940618314150c",
+    "references/imports.md": "b906d3500d50bf73008721a80ea8efb816a6df3c0da4bf5318d4dceb154acc70",
     "references/playbooks.md": "56f7aea80dd4f406bd563ad2431bc5703230883d03a54581dfd73517836de63e",
     "references/principles.md": "596e2522f1fe8adfff68596834479a5759959271318f96ea9f12bf362887e099",
     "references/repo-mode.md": "d6c560d0cdfc5f57f239565ead53fe07031af8410381049191454c0fa884f0a8"

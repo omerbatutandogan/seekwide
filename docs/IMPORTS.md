@@ -35,7 +35,7 @@ Seekwide reads only files the user saved in the project folder. There is no OAut
 Because the headers are not documented, nothing depends on the header of the column that names the pages or dates, on a file name, or on a sheet name.
 
 - **A metric column** is known by the name the tool's help page gives the metric, in English or Turkish (the table above), compared without letter case or accents, with one leading "total", "average", "avg." ("toplam", "ortalama") allowed and a closing part in brackets ignored. A real Turkish download writes other names than its help page, "Tıklamalar", "Gösterimler", "TO" and "Pozisyon" (below), so those are read as well. A name that neither a help page nor a real download uses, such as "Tıklama", is not read.
-- **The table of pages** is the one table with clicks and impressions columns and exactly one other column, every value of which is an address starting with `http://` or `https://`. **The table of dates** is the same with dates written `YYYY-MM-DD` (in an Excel file, also a number formatted as a date). **The filters** are a table of two columns and no metric, read as name and value after its first row. Every other table (queries, countries, devices, search appearance) is counted and not used.
+- **The table of pages** is the one table with clicks and impressions columns and exactly one other column, every value of which is an address starting with `http://` or `https://`. **The table of dates** is the same with dates written `YYYY-MM-DD` (in an Excel file, also a number formatted as a date). **The table of queries** has the same columns, a key column headed `Top queries` or `En çok yapılan sorgular` as the real downloads head it (or `Queries`, `Query`, `Sorgular`, `Sorgu`); countries, devices and search appearance hold text too, so the header is what tells it apart, and it is read before the values, so a query that is itself an address or a date stays a query. A query is kept with its whitespace collapsed, hidden characters removed and at most 200 characters; one written twice is merged, and a row with no query is left out. **The filters** are a table of two columns and no metric, read as name and value after its first row. Every other table (countries, devices, search appearance) is counted and not used.
 - **Counts** (clicks, impressions) are digits, optionally in groups of three with one separator (`1,234`, `1.234`, `1 234`): a count is a whole number, so a separator in it cannot be a decimal mark. **Position** is digits with at most one decimal mark, a dot or a comma, and never a group separator; 0 and an empty cell mean no position. **CTR is not read**: it is clicks divided by impressions, as both help pages define it, and Seekwide computes it.
 - A row with more cells than its header names is refused, even when the extra cell is empty: a decimal comma written without quotes in a comma-separated file splits a number in two and would shift every later column. In an Excel file, empty cells at the end of a row (cells that only carry a style) do not count.
 - In an Excel file a number must be written as SpreadsheetML writes one (`1.5E-2`, `-3`); `0x1F` or a padded ` 7 ` is refused, not read as a number. A date cell that is empty is refused.
@@ -49,6 +49,7 @@ Because the headers are not documented, nothing depends on the header of the col
 | Search Console Performance, Excel (`.xlsx`) | Yes | Every sheet is a table; shared strings, inline strings and numbers are read, and a number formatted as a date becomes a date. Formulas are never evaluated: a cell is its stored value |
 | Search Console Performance, one table saved as CSV (from Google Sheets or Excel) | Yes, when it is the Pages table | Comma, semicolon or tab separated; UTF-8 or UTF-16 with a byte order mark |
 | Bing Search Performance, Pages table (CSV) | Yes | The period is not in the file; the user can state it (`period_start`, `period_end`) |
+| Bing Keyword Research, the table of keywords (CSV) | Yes | Read as related keywords, not search performance; the file records no dates, so the user can state them (`period_start`, `period_end`) |
 | Search Console generative AI report | No | Its columns are not documented, and its pages table would differ from a Performance one only by a missing clicks column, which the import refuses |
 | Bing AI Performance | No | Its columns are not documented |
 | Google Sheets (online) | No | Download it as Excel or CSV first |
@@ -81,6 +82,17 @@ A Search Console CSV download from an English interface (Performance, web search
 The Excel option of the same report (English interface) was read with no change too: seven sheets named `Chart`, `Queries`, `Pages`, `Countries`, `Devices`, `Search appearance` and `Filters`, with the same headers as the CSV files; counts and positions are stored as numbers, the CTR as a fraction (`0.0446`), and the dates as text written `YYYY-MM-DD` (shared strings), not as date-formatted serials.
 
 Still not seen: an Excel download from a Turkish interface, and a Bing download from a Turkish interface.
+
+### A download filtered to one page (2026-12-13)
+
+Search Console's export has no pairs of query and page: the table of queries is the whole site's. The same Performance download filtered to one page gives that page's queries. One such CSV download from a Turkish interface (web search, the last 3 months, a page filter) was read on 2026-12-13. It is not kept in the repository; `googlePageZipTurkish` in `test/helpers/exports.js` copies its shape with a made-up site (`https://shop.test`) and values.
+
+- The usual seven files. `Arama görünümü.csv` has its header and no row. `Grafik.csv` writes a day without impressions as `2026-09-22,0,0,,`, with the CTR and position empty, which is read as no position. `Sayfa sayısı.csv` has one row, the filtered page; `Sorgular.csv` a few.
+- `Filtreler.csv` adds a row `Sayfa,+<the page's address>` after `Arama türü` and `Tarih`. The leading `+` does not say for sure whether the filter was "URLs containing" or "Exact URL", so Seekwide does not read the value.
+
+**The rule.** An export of `google_search_console` is a page export when its filters name a page filter (the name, compared without letter case or accents, is `Sayfa` or `Page`) and its table of pages has exactly one page once normalized, with no row skipped. That page is the one the queries belong to. `Page` is an assumption: no English download filtered by page has been seen. A page filter with a table of more than one page (a "URLs containing" filter that matched several) is refused, because the queries cannot be tied to one page; the message asks for the "Exact URL" ("Tam URL") filter and names no address. Without a page filter nothing changes. Other filters (query, country, device) are kept in `filters` as for any export, so a page export filtered by query too is accepted and its filters shown.
+
+**Where it is kept.** Page exports are not the site-wide import and never replace it: they go to `.seekwide/imports/google_search_console_pages.json`, `{schema_version: 1, pages: [...]}`, one entry per page `{url, imported_at, file, period, filters, totals, queries}`, with the site-wide record's shapes and checks, sorted by address. A new export of the same page replaces its entry. At most 200 pages are kept and the 201st is refused; to start over, delete the file. The file is checked on reading and writing as strictly as the site-wide import (exact keys, the queries as the site-wide record checks them, sorted, no address twice) and is under the same 20 MB limit.
 
 ### The AI reports (2026-11-23 and 2026-11-24)
 
@@ -141,6 +153,23 @@ One real download of each was read; none is kept in the repository, and `tiktokO
 - **Instagram (Meta Business Suite), summary of content formats**: the first download seen (2026-12-03), `Başlıca içerik formatları.csv`, UTF-16 with a `sep=,` line, held only the number of stories and of posts. It is not read: `instagram_content` refuses it as another Meta Business Suite export and says how to export the posts. The export that lists the posts is read since 2026-12-10, below.
 
 Not seen: X's export from an interface in English, and TikTok's from another language.
+
+### Bing Keyword Research (2026-12-13)
+
+One real download of Bing Webmaster Tools' Keyword Research export was read on 2026-12-13. It is not kept in the repository; `bingKeywordResearchDownload` in `test/helpers/exports.js` copies its shape with made-up keywords and values (`bing_keyword_research`).
+
+- **File**: `KeywordStats_<MM>_<DD>_<YYYY>.csv`, UTF-8 with a byte order mark, comma separated, every cell quoted, lines ended with LF (CRLF is read too).
+- **Header**: exactly `"Keyword","Trends","Impressions"`. A table with these three columns, in any order, compared without letter case or accents, and no other column, is the export; anything else is refused for this source.
+- **Rows**: 141 in the real file, no keyword twice, one with a non-ASCII letter. Keyword is text; Trends a bracketed list of whole numbers (`[69,84,83,…]`), 12 values in 139 rows and 11 in 2, presumably monthly and oldest first, but Bing does not say: Seekwide calls them the values the file gives, oldest first; Impressions plain digits without separators (from about 2 thousand to about 2.7 million in the real file).
+- **Not in the file**: the country, the language, the dates and the keyword that was searched. The impressions are Bing's own estimate for Bing search, whose share of searches is small in many countries, so they compare keywords with each other and are not Google's volume.
+
+**What is read.** A keyword is cleaned as a query is (`queryText`: hidden characters removed, whitespace collapsed, at most 200 characters); a row without one is skipped and counted. Impressions is a count; Trends a bracketed list of at most 24 whole numbers (`[]` included). A row with another form refuses the file, naming the row and the column, never the value. A keyword written twice (compared folded) keeps its first row, which is counted; Bing's figures for one keyword are one estimate, so they are not added up. The keywords are sorted by impressions, then by keyword, and at most 5,000 are kept.
+
+**Stored** as `.seekwide/imports/bing_keyword_research.json`, `{schema_version: 1, source, imported_at, file, period, keywords: [{keyword, impressions, trend}], counts: {skipped_rows, merged_rows, beyond_limit}}`, checked on reading and writing as strictly as the other imports: exact keys, each keyword in the form `queryText` writes, none twice once folded, in order, at most 5,000, each trend at most 24 whole numbers. A newer import replaces it. `period` is null or the dates the user stated.
+
+**Shown.** The tool result lists the top 20 keywords with a trend: `rising` or `falling` when the mean of the last three values moved by 20% or more from the mean of the first three, `flat` otherwise, null with fewer than six values. The report's "Keyword research (Bing's estimate)" part lists the same 20 with whether the site-wide Search Console import has the same search (folded) and whether an indexable crawled page's first title or first main heading holds every significant word of the keyword (`util/search-words.js`). The keywords are related searches, often not about the site: only the information check `seo.keywords.researched_without_page` reads them (the keywords no indexable crawled page names in its first title or first main heading, up to 10 in one finding), and they change no score.
+
+Not seen: an export from an interface in another language, the Excel form, and Bing's other keyword tables.
 
 ### Instagram content, from Meta Business Suite (2026-12-10)
 

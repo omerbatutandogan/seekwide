@@ -35,6 +35,9 @@ const NEEDS_TEXT = {
   form_pages: 'the reading of forms (a crawl made with rule set 0.2.1 or later)',
   lab_audits: 'Lighthouse\'s accessibility and best-practices audits from PageSpeed Insights',
   wordpress_feed: 'on a WordPress site, Wordfence Intelligence\'s vulnerability feed (needs a free Wordfence API key)',
+  page_targets: 'the search a page is meant for (page_targets in the profile, set with /seekwide:setup, or a Search Console export filtered to the page)',
+  page_queries: 'the searches of two or more pages (Search Console exports filtered to each page)',
+  search_queries: 'the searches people made (a Search Console export with queries, or target_queries in the profile)',
 };
 
 /**

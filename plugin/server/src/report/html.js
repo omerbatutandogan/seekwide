@@ -9,7 +9,7 @@ import { moduleLabel, plural } from './facts.js';
 import { affectedText, confidenceText } from './findings.js';
 import { CSS } from './html-css.js';
 import { buildReport } from './model.js';
-import { CTR_NONE, CTR_TOO_FEW, trafficText } from './search.js';
+import { CTR_NONE, CTR_TOO_FEW, QUERY_CTR_NONE, QUERY_CTR_TOO_FEW, trafficText } from './search.js';
 import { OBSERVED_NOTE } from './observations.js';
 
 /** @typedef {ReturnType<typeof buildReport>} Report */
@@ -496,6 +496,32 @@ function clickThrough(c) {
   return html`<h4>Click-through rate by position</h4>${bands}${pages}<p class="meta-p">${c.note}</p>`;
 }
 
+/** @param {NonNullable<NonNullable<Report['search']>['sources'][number]['queries']>} q */
+function queriesPart(q) {
+  // A query is what someone typed: shown as code, escaped, never a link.
+  /** @param {{query: string, brand: boolean}} row */
+  const name = (row) => html`<code>${row.query}</code>${row.brand ? ' (brand)' : ''}`;
+  const top = tw(html`<table><thead><tr><th scope="col">Query</th><th scope="col" class="n">Clicks</th><th scope="col" class="n">Impressions</th><th scope="col" class="n">CTR</th><th scope="col" class="n">Position</th></tr></thead><tbody>${q.top.map((row) => html`<tr><td>${name(row)}</td><td class="n">${row.clicks}</td><td class="n">${row.impressions}</td><td class="n">${row.ctr}</td><td class="n">${row.position}</td></tr>`)}</tbody></table>`);
+  const near = q.near.listed === 0
+    ? html`<p>No query with 50 or more impressions has an average position from 8 to 20.</p>`
+    : html`${tw(html`<table><thead><tr><th scope="col">Query</th><th scope="col" class="n">Impressions</th><th scope="col" class="n">Clicks</th><th scope="col" class="n">Position</th></tr></thead><tbody>${q.near.rows.map((row) => html`<tr><td>${name(row)}</td><td class="n">${row.impressions}</td><td class="n">${row.clicks}</td><td class="n">${row.position}</td></tr>`)}</tbody></table>`)}${q.near.listed > q.near.rows.length ? html`<p class="meta-p">${`${q.near.listed} queries in all; the ${q.near.rows.length} with the most impressions are shown.`}</p>` : ''}`;
+  const c = q.clickThrough;
+  let ctr = html`<p>${QUERY_CTR_TOO_FEW}</p>`;
+  if (c.compared) {
+    const bands = tw(html`<table><thead><tr><th scope="col">Position</th><th scope="col" class="n">Queries compared</th><th scope="col" class="n">Median CTR</th></tr></thead><tbody>${c.bands.map((band) => html`<tr><td>${band.label}</td><td class="n">${String(band.rows)}</td><td class="n">${band.median}</td></tr>`)}</tbody></table>`);
+    const rows = c.listed === 0 ? html`<p>${QUERY_CTR_NONE}</p>` : html`${tw(html`<table><thead><tr><th scope="col">Query</th><th scope="col" class="n">Position</th><th scope="col" class="n">Impressions</th><th scope="col" class="n">CTR</th><th scope="col" class="n">Median at that position</th></tr></thead><tbody>${c.rows.map((row) => html`<tr><td>${name(row)}</td><td class="n">${row.position}</td><td class="n">${row.impressions}</td><td class="n">${row.ctr}</td><td class="n">${row.median}</td></tr>`)}</tbody></table>`)}${c.listed > c.rows.length ? html`<p class="meta-p">${`${c.listed} queries in all; the ${c.rows.length} with the most impressions are shown.`}</p>` : ''}`;
+    ctr = html`${bands}${rows}<p class="meta-p">${c.note}</p>`;
+  }
+  const brand = q.brand === null
+    ? html`<p>${/** @type {string} */ (q.brandMissing)}</p>`
+    : tw(html`<table><thead><tr><th scope="col"></th><th scope="col" class="n">Queries</th><th scope="col" class="n">Clicks</th><th scope="col" class="n">Impressions</th><th scope="col" class="n">CTR</th></tr></thead><tbody>${q.brand.map((row) => html`<tr><td>${row.label}</td><td class="n">${row.queries}</td><td class="n">${row.clicks}</td><td class="n">${row.impressions}</td><td class="n">${row.ctr}</td></tr>`)}</tbody></table>`);
+  const targets = q.targets.length === 0 ? '' : html`<h4>Target queries from the profile</h4>${tw(html`<table><thead><tr><th scope="col">Query</th><th scope="col" class="n">Clicks</th><th scope="col" class="n">Impressions</th><th scope="col" class="n">CTR</th><th scope="col" class="n">Position</th></tr></thead><tbody>${q.targets.map((row) => html`<tr><td><code>${row.query}</code></td><td class="n">${row.found ? row.clicks : 'Not in the export'}</td><td class="n">${row.impressions}</td><td class="n">${row.ctr}</td><td class="n">${row.position}</td></tr>`)}</tbody></table>`)}`;
+  return html`<h4>Searches</h4><p>${`${q.count} queries in the export, most clicks first.`}</p>${top}
+<h4>Within reach: position 8 to 20</h4>${near}<p class="meta-p">${q.near.note}</p>
+<h4>Click-through rate of queries by position</h4>${ctr}
+<h4>Brand and other searches</h4>${brand}${targets}${notes(q.notes)}`;
+}
+
 /** @param {Report} r */
 function linksSection(r) {
   const l = r.links;
@@ -575,8 +601,19 @@ ${figs(source.figures)}
 <p class="meta-p">${source.totalsNote}</p>
 ${tw(html`<table><thead><tr><th scope="col">Page</th><th scope="col" class="n">Clicks</th><th scope="col" class="n">Impressions</th><th scope="col" class="n">CTR</th><th scope="col" class="n">Position</th><th scope="col" class="n">Findings in this audit</th></tr></thead><tbody>${source.topPages.map((page) => html`<tr><td>${urlHtml(page.url)}</td><td class="n">${page.clicks}</td><td class="n">${page.impressions}</td><td class="n">${page.ctr}</td><td class="n">${page.position}</td><td class="n">${page.findings}</td></tr>`)}</tbody></table>`)}
 ${clickThrough(source.clickThrough)}
+${source.queries === null ? '' : queriesPart(source.queries)}
 ${notes(source.notes)}</div>`);
   return html`<section id="search-performance"><h2>Search performance (imported)</h2><p class="note">${s.supplied}</p>${sources}<p class="meta-p">${s.orderNote}</p></section>`;
+}
+
+/** @param {Report} r */
+function keywordsSection(r) {
+  const k = r.keywords;
+  if (k === null) return '';
+  // A keyword comes from the file: shown as code, escaped, never a link.
+  const rows = tw(html`<table><thead><tr><th scope="col">Keyword</th><th scope="col" class="n">Impressions (Bing)</th><th scope="col">Trend</th><th scope="col">In Search Console</th><th scope="col">A crawled page's title or main heading uses it</th></tr></thead><tbody>${k.rows.map((row) => html`<tr><td><code>${row.keyword}</code></td><td class="n">${row.impressions}</td><td>${row.trend}</td><td>${row.searchConsole}</td><td>${row.onPage}</td></tr>`)}</tbody></table>`);
+  return html`<section id="keyword-research"><h2>Keyword research (Bing's estimate)</h2><p class="note">${k.supplied}</p><p class="meta-p">From the file <code>${k.file}</code>, imported on ${k.imported}. Period: ${k.period}.</p>${figs(k.figures)}
+${rows}${notes(k.notes)}</section>`;
 }
 
 /** @param {Report} r */
@@ -697,6 +734,7 @@ export function renderHtml(run, options) {
     { id: 'layers', label: 'Status by layer', body: layers(r) },
     { id: 'core-web-vitals', label: 'Core Web Vitals', body: vitals(r) },
     { id: 'search-performance', label: 'Search performance', body: search(r) },
+    { id: 'keyword-research', label: 'Keyword research', body: keywordsSection(r) },
     { id: 'links-from-other-sites', label: 'Links from other sites', body: linksSection(r) },
     { id: 'play-reviews', label: 'Google Play reviews', body: reviewsSection(r) },
     { id: 'search-on-youtube', label: 'Search on YouTube', body: youtubeSection(r) },

@@ -110,6 +110,7 @@ export {};
  * @property {{country: string, languages: string[]}[]} [markets]
  * @property {string[]} [competitors]
  * @property {string[]} [target_queries]
+ * @property {{url: string, query: string}[]} [page_targets]  The search a page is meant for, at most 50 (seo.keywords.*).
  * @property {{brand_name?: string, logo_path?: string}} [report]
  * @property {AppsProfile} [apps]        The site's apps, for the aso module.
  * @property {AiPolicy} [ai_policy]      What the site wants AI crawlers to do, for the ai module; absent when not stated.

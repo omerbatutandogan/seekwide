@@ -41,7 +41,52 @@ export {};
  * @property {LlmsTxtResult|null} llmsTxt What the site answered at /llms.txt (ai module), when it was asked.
  * @property {import('./security.js').WordPressData|null} [wordpress]  The WordPress versions read and Wordfence Intelligence's
  *   feed (security module), when they were collected.
+ * @property {PageTarget[]} pageTargets  The searches pages are meant for: the site profile's (`profile.page_targets`, when the
+ *   profile speaks for the audited site), then the top query of each page export of Search Console on the audited site;
+ *   their addresses as the audit uses them; empty without either.
+ * @property {PageQueries[]} pageQueries  The queries of each page export of Search Console on the audited site, by the
+ *   page's address as the audit uses it; empty without them.
+ * @property {SearchQueryRow[]} searchQueries  The searches of the stored Search Console import, most clicks first; empty without one.
+ * @property {string[]} targetQueries  The profile's target queries (`profile.target_queries`); empty without them.
+ * @property {string[]} brands         The brand's names from the profile, to tell brand searches apart; empty without them.
+ * @property {KeywordRow[]} keywordResearch  The keywords of the stored Bing Keyword Research import, most impressions
+ *   first; empty without one.
  * @property {(url: string) => PageRecord|undefined} resolve  Record at the end of a URL's redirect chain, if crawled.
+ */
+
+/**
+ * The search a page is meant for, with the page's address as the audit uses it: from the site profile
+ * (`profile.page_targets`) or the top query of a Search Console export filtered to the page.
+ * @typedef {Object} PageTarget
+ * @property {string} url
+ * @property {string} query
+ * @property {'profile'|'search_console'} [source]  Where it came from; the profile's when absent.
+ * @property {number} [impressions]               The query's impressions on the page (search_console).
+ * @property {number|null} [position]             The query's average position on the page (search_console).
+ */
+
+/**
+ * The queries of a Search Console export filtered to one page.
+ * @typedef {Object} PageQueries
+ * @property {string} url  The page's address as the audit uses it.
+ * @property {SearchQueryRow[]} queries
+ */
+
+/**
+ * A keyword of a Bing Keyword Research import: Bing's estimate of its impressions and its trend values.
+ * @typedef {Object} KeywordRow
+ * @property {string} keyword
+ * @property {number} impressions
+ * @property {number[]} trend
+ */
+
+/**
+ * A row of the queries of a Search Console import.
+ * @typedef {Object} SearchQueryRow
+ * @property {string} query
+ * @property {number} clicks
+ * @property {number} impressions
+ * @property {number|null} position
  */
 
 /**
