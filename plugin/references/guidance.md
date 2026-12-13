@@ -24,14 +24,21 @@ The user says what these are; never save a guess. A skill that has `profile_set`
 ## Asking
 
 - Ask only what you cannot work out from the arguments, the profile or the audit result.
-- At most four questions in one round. Give each one a few short options, mark the one you would pick, and accept "skip" or "don't know" for anything optional.
-- When the `AskUserQuestion` tool is available, use it for questions with options. Otherwise write the options as a numbered list in one message.
-- Never ask for an API key or a password in the chat. The Google API key is set in Claude Code: `/plugin`, the Installed tab, Seekwide, "Configure options".
+- For a guided user, one question per message, unless every question in it is a quick choice; then at most four in one round, never more than one round in a row. Each question says whether it is optional, what happens by default, and gives an example answer ("optional; by default I check 25 pages; for example: 100").
+- Give each question a few short options, mark the one you would pick, and accept "skip" or "don't know" for anything optional.
+- When the `AskUserQuestion` tool is available, use it for questions with options. It takes at most four options per question: give the three most likely and "Other / don't know". Otherwise write the options as a numbered list in one message.
+- Never ask for an API key or a password in the chat. The Google API key is set outside the chat: in Claude Code, `/plugin`, the Installed tab, Seekwide, "Configure options", "Google API key"; in Claude Desktop, Settings, Extensions, Seekwide, "Google API key"; in other apps, the `SEEKWIDE_GOOGLE_API_KEY` environment variable, set in the shell the app starts from and passed on by its MCP server settings (Seekwide's README, under Settings, shows how). A session that was open before the key was saved does not get it; a new one does.
 - A module skill called with a URL does not interview the user: it asks only what its own steps say it needs (the ai skill's AI policy, the aso skill's apps). The interview belongs to `/seekwide:start` and `/seekwide:setup`.
 - With `guidance: brief`, ask only what the skill cannot run without, and give next steps in one line.
 
 ## Writing messages
 
+The user should always know what is happening, what you are asking and what to do next, one step at a time.
+
+- **Explain a term the first time** you use it, with the label the user sees in their export: impressions (how often Google showed the site; Gösterimler), clicks (Tıklamalar), CTR (the share of impressions that got a click; TO), position (the average place in Google's results, 1 is the top, 11 to 20 is page two; Pozisyon). Say "main heading" for h1. Gloss canonical ("the address a page names as its main version") and indexable ("Google is allowed to show it") in one line.
+- **Menu paths in English**, with the Turkish label in parentheses only where it is known (as in imports.md); never invent one. End each step with what the user should now see, and "if you see something else, tell me what is on the screen".
+- **Before anything leaves the machine** (a crawl, a Core Web Vitals test, a link check), say in one sentence what goes out, to whom, how many and about how long, then wait for a yes.
+- **After every result**: what was found, in one line; what it means for the site; one next step.
 - One point per message. Before a question, keep the text to what the user needs to answer it: a few sentences, not a report.
 - Lead with the answer or the state, then the detail. Use a table only for scores and counts; findings read better as short items.
 - Show three findings at a time and offer the next three, rather than listing everything. The report holds the full list.

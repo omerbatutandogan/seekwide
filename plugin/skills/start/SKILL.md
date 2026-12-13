@@ -28,13 +28,12 @@ Answer in the user's language. Keep each message short: the user should always k
    - With earlier runs of the same site: say when the last one was, and offer to compare with it at the end.
    - With a work plan: say where it stands in one or two sentences (items to do, and what the newest audit measured), and offer to go on with it by handing over to `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md`: audit again to see which items closed, or walk through the open ones step by step. Going on with the plan skips steps 2 to 4 when the profile and the last plan still hold.
    - If the user wants a web project in this folder audited rather than a live site, hand over to `/seekwide:basic` or `/seekwide:all`, which ask before starting its dev server.
-2. **Ask what they want.** One round, only what the profile does not answer yet:
-   - whose site it is (their own or a client's);
-   - their goals, one or more (more visitors from search, more sales or enquiries, customers nearby, readiness for AI search and assistants, find what is broken, a redesign or a move to a new address);
-   - the platform the site is built with (WordPress, Shopify, Wix, Squarespace, Webflow, Next.js, plain HTML, other, don't know: the audit can then suggest one for them to confirm);
-   - their biggest worry right now, in their own words (optional).
-   Save the answers with `profile_set`, keeping every field the profile already has. A new profile also needs the brand name: ask for it in this round. When `guidance` is `brief`, skip this round and use what the profile has.
-3. **Take stock of their data.** Ask which of these they have; each is optional:
+2. **Ask what they want.** Only what the profile does not answer yet, as guidance.md says. One round per message, never more than 3 or 4 short questions in it, and wait for the answers before the next round:
+   - **About the site** (a new profile only): the brand name, the site's address if the arguments gave none, and whose site it is (their own or a client's).
+   - **What they want**: their goals, one or more (more visitors from search, more sales or enquiries, customers nearby, readiness for AI search and assistants, find what is broken, a redesign or a move to a new address); the platform the site is built with; and their biggest worry right now, in their own words (optional).
+   `AskUserQuestion` takes at most four options per question: offer the three likeliest and "Other / don't know", and let the user type another (for goals, the likeliest from what they said, otherwise more visitors, more sales or enquiries, find what is broken; for the platform, WordPress, Shopify, Wix). When they do not know the platform, say the audit can suggest one for them to confirm.
+   Save the answers with `profile_set`, keeping every field the profile already has. When `guidance` is `brief`, skip these rounds and use what the profile has.
+3. **Take stock of their data.** One quick-choice question: which of these they have, if any; each is optional and "none" is a fine answer. With `AskUserQuestion`, offer the three that serve their goals best and "Other / none":
    - Google Search Console or Bing Webmaster Tools access (search and AI figures, links);
    - a YouTube channel, or an Android app in Google Play;
    - search terms from social platforms besides YouTube (TikTok, Instagram, Facebook, Pinterest and others). This is off by default: mention it once as an option, and turn it on only when they say yes, by saving the platforms they use in `social_platforms`. With TikTok, X or Instagram, their analytics exports can also add reach (views, reach, visits, clicks), which is not search;
@@ -45,7 +44,7 @@ Answer in the user's language. Keep each message short: the user should always k
    - **Quick look** (`seo` and `links`, 25 pages, about half a minute of crawling): when they want a first impression.
    - **Focused** (the modules guidance.md lists for their goals, 100 pages, under two minutes): the usual choice.
    - **Full** (every module, 200 pages, a little over three minutes): for a client report or a full health check.
-   Say what will be requested: the pages, up to 50 external links and up to 50 image files, `/llms.txt` once when the ai module runs, and, unless they decline, the URLs of a few pages sent to Google to measure Core Web Vitals. Start nothing until the user agrees; they may change the plan.
+   Then ask for consent in plain words, with the plan's numbers, for example: "I'll read up to 100 pages of your site, about one a second (under two minutes), check up to 50 links to other sites and 50 images, and send 5 page addresses to Google to measure loading speed. Start? (yes / change the plan)". The pages are 25, 100 or 200 as above; Google gets 3 page addresses for the quick look and 5 otherwise, none for a site on this machine or when they decline; add "and read /llms.txt once" when the ai module runs. Start nothing until the user says yes; they may change the plan.
 5. **Run the audit.** Read the skill that matches the plan and follow its steps, its rules on blocked crawls and its wording rules: `${CLAUDE_PLUGIN_ROOT}/skills/basic/SKILL.md` for the quick look, `${CLAUDE_PLUGIN_ROOT}/skills/all/SKILL.md` for the full audit, and the same file for the focused plan with `audit_run`'s `modules` set to the chosen modules. For the modules' own wording rules (security signs, the ai count, the security headers count), read `${CLAUDE_PLUGIN_ROOT}/skills/<module>/SKILL.md` of each module that found something.
 6. **Walk through the results.** Do not paste everything at once:
    - Lead with the state of the site in two sentences, then the scores and counts as the audit skill says.

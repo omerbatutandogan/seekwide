@@ -17,7 +17,9 @@
 // read-only field); no HTML is ever parsed. Links are opened through the host,
 // and only when they are http or https. A message proposed to the user
 // (`ui/message`) is built from the run id and check id, checked against their
-// patterns, and a number; never from a page's text.
+// patterns, a number and the finding's title when it is plain words (a check's
+// own title passes `PLAIN_TITLE`; markup and line breaks do not); never from a
+// page's text.
 
 /**
  * @param {any} win  The frame's window.
@@ -30,6 +32,12 @@ export function auditPanelApp(win, config) {
   const RUN_ID = /^[0-9A-Za-z._-]{1,128}$/;
   const CHECK_ID = /^[a-z]+(\.[a-z0-9_]+){2,3}$/;
   const CSS_NAME = /^--[a-z0-9-]{1,64}$/;
+  // A check's title: letters, digits, spaces and plain punctuation; no markup, backticks or line breaks.
+  const PLAIN_TITLE = /^[\p{L}\p{N}][\p{L}\p{N} ,.()'’"×%&+:/=-]{0,119}$/u;
+  // How runs_compare's error starts when the run is the oldest one saved (loadBaseRun in tools/common.js).
+  const NO_OLDER_RUN = /^No saved run is older than /;
+  /** @type {Record<string, string>} */
+  const CONFIDENCE_LABELS = { confirmed: 'confirmed (measured)', likely: 'likely (not certain: worth checking by hand)' };
 
   /** @type {Map<number, {resolve: (value: any) => void, reject: (error: Error) => void}>} */
   const waiting = new Map();
@@ -328,7 +336,10 @@ export function auditPanelApp(win, config) {
       const data = await callTool('runs_compare', runArgs());
       if (shownRun() === runId) state.compare = { data };
     } catch (error) {
-      if (shownRun() === runId) state.compare = { error: error instanceof Error ? error.message : String(error) };
+      const message = error instanceof Error ? error.message : String(error);
+      if (shownRun() === runId) {
+        state.compare = { error: NO_OLDER_RUN.test(message) ? 'This is the first audit saved here. After the next one, this tab shows what changed.' : message };
+      }
     }
     state.busy = false;
     render();
@@ -392,8 +403,9 @@ export function auditPanelApp(win, config) {
       render();
       return;
     }
+    const title = typeof finding.title === 'string' && PLAIN_TITLE.test(finding.title) ? `: “${finding.title}”` : '';
     await proposeMessage(
-      `Explain finding ${index} of check ${checkId} in Seekwide run ${runId}. ` +
+      `Explain this finding in plain words${title}. It is finding ${index} of check ${checkId} in Seekwide run ${runId}. ` +
         `Read it with findings_query (run_id "${runId}"${folderArg()}, check_id "${checkId}", offset ${index}, limit 1).`,
     );
   }
@@ -597,9 +609,9 @@ export function auditPanelApp(win, config) {
     /** @type {[string, string][]} */
     const facts = [
       ['Check', String(finding.check_id)],
-      ['Confidence', plain(finding.confidence)],
+      ['Confidence', Object.prototype.hasOwnProperty.call(CONFIDENCE_LABELS, finding.confidence) ? CONFIDENCE_LABELS[finding.confidence] : plain(finding.confidence)],
       ['URL', plain(finding.url)],
-      ...(finding.selector ? [/** @type {[string, string]} */ (['Element', plain(finding.selector)])] : []),
+      ...(finding.selector ? [/** @type {[string, string]} */ (['Where in the page', plain(finding.selector)])] : []),
       ...(Number.isInteger(finding.line) ? [/** @type {[string, string]} */ (['Line', String(finding.line)])] : []),
       ...(/** @type {[string, string][]} */ (observed)),
       ['Expected', plain(evidence.expected)],
