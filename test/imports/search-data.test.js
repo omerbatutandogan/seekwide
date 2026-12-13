@@ -354,4 +354,14 @@ describe('pageOfExport', () => {
       return true;
     });
   });
+
+  it('refuses a page filter whose table of pages lists no page, without saying "more than one"', async () => {
+    // A file without a page in its table is refused earlier, when the tables are read; the rule still says it plainly.
+    const data = { ...(await read(googlePageZipTurkish())), pages: [] };
+    assert.throws(() => pageOfExport(data), (error) => {
+      assert.ok(importError('UNSUPPORTED', /filtered by page, but its table of pages lists no page.*"Exact URL"/)(error), String(error));
+      assert.doesNotMatch(/** @type {Error} */ (error).message, /more than one/);
+      return true;
+    });
+  });
 });

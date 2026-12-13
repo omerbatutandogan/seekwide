@@ -248,8 +248,8 @@ async function importSocialTerms(deps, projectDir, source, period, input) {
 }
 
 /**
- * Import a Keyword Research export of Bing Webmaster Tools: read, store, and say what it holds. The keywords feed no
- * check and change no finding or score.
+ * Import a Keyword Research export of Bing Webmaster Tools: read, store, and say what it holds. Only the information
+ * check seo.keywords.researched_without_page reads the keywords; they change no score.
  * @param {ToolDeps} deps
  * @param {string} projectDir
  * @param {KeywordSource} source
@@ -288,7 +288,7 @@ async function importKeywordResearch(deps, projectDir, source, period, input) {
   const { counts } = record;
   notes.push('The file records no country, no language, no dates and not the keyword that was searched; Seekwide knows only what the file says.');
   notes.push('The impressions are Bing\'s own estimate for searches on Bing. Bing\'s share of searches is small in many countries, so use them to compare these keywords with each other, not as Google\'s search volume.');
-  notes.push('These are keywords Bing relates to the search, often not about the site. They feed no check and change no finding or score.');
+  notes.push('These are keywords Bing relates to the search, often not about the site. Only the information check seo.keywords.researched_without_page reads them, at the next audit_run; they change no score.');
   notes.push('trend compares the mean of the last three values of the Trends column with the mean of the first three: rising or falling when it moved by 20% or more, flat otherwise, null with fewer than six values. The values are as the file gives them, oldest first; Bing does not say what period each covers.');
   if (record.period === null) notes.push('No period was given. Call again with period_start and period_end, the dates chosen in Keyword Research, to record them.');
   if (counts.merged_rows > 0) notes.push(`${counts.merged_rows} row${counts.merged_rows === 1 ? '' : 's'} repeated a keyword (compared without letter case or accents); the first row of each keyword was kept and the repeat${counts.merged_rows === 1 ? '' : 's'} left out.`);
@@ -653,7 +653,8 @@ export function searchDataTools(deps) {
         'source social_search_terms); or an analytics export of reach on a social platform, not search: TikTok Studio\'s Overview download ' +
         '(the zip; tiktok_overview), X\'s content export (CSV; x_post_analytics) or the Instagram content export of Meta Business Suite at post level ' +
         'with lifetime totals (CSV; instagram_content); or a Keyword Research export of Bing Webmaster Tools (CSV; bing_keyword_research). The file must be inside the project folder. It is stored in ' +
-        '.seekwide/imports/ (replacing the previous import from the same source) and used by report_render. The result says how its pages match the latest audit. ' +
+        '.seekwide/imports/, where it replaces the previous import from the same source, except a Search Console export filtered to one page, which is kept as that page\'s searches; ' +
+        'report_render and audit_run use it. The result says how its pages match the latest audit. ' +
         'Nothing is sent anywhere.',
       inputSchema: {
         type: 'object',

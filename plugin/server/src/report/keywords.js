@@ -21,8 +21,11 @@ export const KEYWORDS_SUPPLIED =
 
 export const KEYWORDS_NOTE =
   'Bing\'s share of searches is small in many countries, so compare these keywords with each other, not with Google\'s search volume. ' +
-  'Trend compares the mean of the last three values Bing gives with the mean of the first three: rising or falling when it moved by 20% or more, flat otherwise, — with fewer than six values. ' +
-  'These are keywords Bing relates to the search, often not about the site; they feed no check and change no finding or score.';
+  'Trend compares the mean of the last three values Bing gives with the mean of the first three: Rising or Falling when it moved by 20% or more, Flat when it moved less, and — when Bing gives fewer than six values. ' +
+  'These are keywords Bing relates to the search, often not about the site; only the information check seo.keywords.researched_without_page reads them, and they change no score.';
+
+export const KEYWORDS_GOOGLE_UNREADABLE = 'The site-wide Search Console import could not be read: import the export again.';
+export const KEYWORDS_GOOGLE_OTHER_SITE = 'The site-wide Search Console import lists no page of this site, so it was not compared.';
 
 const DIRECTIONS = { rising: 'Rising', falling: 'Falling', flat: 'Flat' };
 
@@ -51,15 +54,17 @@ export function pagePlaces(crawl) {
 
 /**
  * The part on keyword research, or null without an import. Pure.
- * @param {{data: KeywordImport, google: SearchImport|null, places: string[]|null}|null} entry
- *   `google`: the site-wide Search Console import, when there is one; `places`: `pagePlaces` of the crawl behind the
- *   run, null when it is no longer stored.
+ * @param {{data: KeywordImport, google: SearchImport|null, googleNote?: string|null, places: string[]|null}|null} entry
+ *   `google`: the site-wide Search Console import of the audited site, when there is one; `googleNote`: why it is
+ *   left out, when it could not be read or is another site's; `places`: `pagePlaces` of the crawl behind the run,
+ *   null when it is no longer stored.
  * @returns {KeywordsView|null}
  */
 export function viewKeywords(entry) {
   if (entry === null) return null;
   const { data, google, places } = entry;
-  const searched = google === null ? null : new Set(google.queries.map((row) => fold(row.query)));
+  // An import without queries (written before they were kept, or of an export without a table of queries) cannot say.
+  const searched = google === null || google.queries.length === 0 ? null : new Set(google.queries.map((row) => fold(row.query)));
   const pages = places === null ? null : places.map((text) => new Set(words(text)));
   const rows = data.keywords.slice(0, KEYWORDS_LISTED).map((row) => {
     const wanted = significantWords(row.keyword);
@@ -77,8 +82,10 @@ export function viewKeywords(entry) {
   const notes = [];
   if (data.keywords.length > rows.length) notes.push(`The ${rows.length} keywords with the most impressions of ${formatCount(data.keywords.length)} are listed.`);
   notes.push(google === null
-    ? 'No site-wide Search Console export is imported, so whether Google showed the site for these keywords is not known (—).'
-    : 'In Search Console: the site-wide Search Console export lists the same search, compared without letter case or accents. Search Console leaves out rare searches.');
+    ? `${entry.googleNote ?? 'No site-wide Search Console export is imported.'} So whether Google showed the site for these keywords is not known (—).`
+    : searched === null
+      ? 'The site-wide Search Console import has no searches (it was imported before searches were kept, or the export had no table of queries), so whether Google showed the site for these keywords is not known (—). Import the export again to compare them.'
+      : 'In Search Console: the site-wide Search Console export lists the same search, compared without letter case or accents. Search Console leaves out rare searches.');
   notes.push(places === null
     ? 'The crawl behind this audit is no longer stored, so the pages were not compared (—). Audit the site again to compare them.'
     : 'A crawled page uses it when an indexable page of this audit holds every significant word of the keyword in its first title or first main heading, as the keyword checks compare words; — for a keyword of only short or common words.');

@@ -49,6 +49,8 @@ export {};
  * @property {SearchQueryRow[]} searchQueries  The searches of the stored Search Console import, most clicks first; empty without one.
  * @property {string[]} targetQueries  The profile's target queries (`profile.target_queries`); empty without them.
  * @property {string[]} brands         The brand's names from the profile, to tell brand searches apart; empty without them.
+ * @property {KeywordRow[]} keywordResearch  The keywords of the stored Bing Keyword Research import, most impressions
+ *   first; empty without one.
  * @property {(url: string) => PageRecord|undefined} resolve  Record at the end of a URL's redirect chain, if crawled.
  */
 
@@ -68,6 +70,14 @@ export {};
  * @typedef {Object} PageQueries
  * @property {string} url  The page's address as the audit uses it.
  * @property {SearchQueryRow[]} queries
+ */
+
+/**
+ * A keyword of a Bing Keyword Research import: Bing's estimate of its impressions and its trend values.
+ * @typedef {Object} KeywordRow
+ * @property {string} keyword
+ * @property {number} impressions
+ * @property {number[]} trend
  */
 
 /**

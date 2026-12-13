@@ -51,6 +51,9 @@ export const LIMITS = Object.freeze({
   outboundConcurrency: 4,
   textExcerptChars: 2000,
   maxStringLength: 300,
+  // A check that lists several searches or pages writes them as one observed text; it is clipped later, so the
+  // first five of a list of long searches still fit.
+  maxObservedLength: 1000,
   maxRelatedUrls: 20,
   // Core Web Vitals. A PageSpeed Insights test loads the page in a real browser
   // at Google and takes many seconds, so only a few pages are tested.
@@ -135,7 +138,7 @@ export const SEVERITIES = Object.freeze(['critical', 'high', 'medium', 'low', 'i
  * of the site gives one, `search_queries` when the stored Search Console import has queries or the profile has target
  * queries, and `page_queries` when two or more pages of the site have such a page export (seo.keywords.*).
  */
-export const CAPABILITIES = Object.freeze(['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'product_pages', 'lab_audits', 'wordpress_feed', 'page_targets', 'search_queries', 'page_queries']);
+export const CAPABILITIES = Object.freeze(['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'product_pages', 'lab_audits', 'wordpress_feed', 'page_targets', 'search_queries', 'page_queries', 'keyword_research']);
 
 /** An API key is sent in a request header, so it must be printable ASCII without spaces. */
 const API_KEY_PATTERN = /^[\x21-\x7E]{1,256}$/;

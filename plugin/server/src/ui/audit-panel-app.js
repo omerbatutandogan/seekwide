@@ -17,9 +17,8 @@
 // read-only field); no HTML is ever parsed. Links are opened through the host,
 // and only when they are http or https. A message proposed to the user
 // (`ui/message`) is built from the run id and check id, checked against their
-// patterns, a number and the finding's title when it is plain words (a check's
-// own title passes `PLAIN_TITLE`; markup and line breaks do not); never from a
-// page's text.
+// patterns, a number and the finding's address when it is a plain http(s)
+// address (`PLAIN_URL`); never from a finding's title or a page's text.
 
 /**
  * @param {any} win  The frame's window.
@@ -32,8 +31,9 @@ export function auditPanelApp(win, config) {
   const RUN_ID = /^[0-9A-Za-z._-]{1,128}$/;
   const CHECK_ID = /^[a-z]+(\.[a-z0-9_]+){2,3}$/;
   const CSS_NAME = /^--[a-z0-9-]{1,64}$/;
-  // A check's title: letters, digits, spaces and plain punctuation; no markup, backticks or line breaks.
-  const PLAIN_TITLE = /^[\p{L}\p{N}][\p{L}\p{N} ,.()'’"×%&+:/=-]{0,119}$/u;
+  // A page address for a message: http or https, at most 200 characters of those an address is written with; no
+  // space, quote, backtick or angle bracket, so it cannot carry a sentence.
+  const PLAIN_URL = /^https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&()*+,;=%]{1,192}$/;
   // How runs_compare's error starts when the run is the oldest one saved (loadBaseRun in tools/common.js).
   const NO_OLDER_RUN = /^No saved run is older than /;
   /** @type {Record<string, string>} */
@@ -403,9 +403,10 @@ export function auditPanelApp(win, config) {
       render();
       return;
     }
-    const title = typeof finding.title === 'string' && PLAIN_TITLE.test(finding.title) ? `: “${finding.title}”` : '';
+    // The run file's title is not used: a planted file could write anything there (review of 2026-12-13).
+    const url = typeof finding.url === 'string' && PLAIN_URL.test(finding.url) ? ` on \`${finding.url}\`` : '';
     await proposeMessage(
-      `Explain this finding in plain words${title}. It is finding ${index} of check ${checkId} in Seekwide run ${runId}. ` +
+      `Explain this finding in plain words: \`${checkId}\`${url}. It is finding ${index} of check ${checkId} in Seekwide run ${runId}. ` +
         `Read it with findings_query (run_id "${runId}"${folderArg()}, check_id "${checkId}", offset ${index}, limit 1).`,
     );
   }

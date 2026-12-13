@@ -10,7 +10,8 @@
 // some, oldest first as the file gives them; Bing does not say what one value
 // covers. The file records no country, language, dates or the keyword that was
 // searched. These keywords are related searches, often not about the site:
-// they feed no check and change no score.
+// only the information check seo.keywords.researched_without_page reads them,
+// and they change no score.
 
 /** @import { Cell } from './xlsx.js' */
 

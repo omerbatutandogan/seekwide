@@ -11,9 +11,12 @@ import { after, before, describe, it } from 'node:test';
 import { allChecks } from '../../plugin/server/src/checks/registry.js';
 import { importExport } from '../../plugin/server/src/imports/parse.js';
 import { saveSearchImport } from '../../plugin/server/src/store/imports.js';
-import { KEYWORDS_OTHER_SITE, KEYWORDS_PROFILE_UNREADABLE, PAGE_IMPORTS_UNREADABLE, SEARCH_IMPORT_UNREADABLE, keywordsFor, pageQueriesFor, withImportedTargets } from '../../plugin/server/src/tools/audit-keywords.js';
+import {
+  KEYWORDS_OTHER_SITE, KEYWORDS_PROFILE_UNREADABLE, KEYWORD_IMPORT_UNREADABLE, PAGE_IMPORTS_UNREADABLE, SEARCH_IMPORT_NO_QUERIES, SEARCH_IMPORT_OTHER_SITE, SEARCH_IMPORT_UNREADABLE,
+  auditUrl, keywordsFor, pageQueriesFor, targetsDroppedNote, targetsNotCrawledNote, withImportedTargets,
+} from '../../plugin/server/src/tools/audit-keywords.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
-import { googleZipEnglish } from '../helpers/exports.js';
+import { KEYWORD_ROWS, bingKeywordResearchDownload, googleZipEnglish } from '../helpers/exports.js';
 import { makeCrawl, makePage } from '../helpers/factories.js';
 import { jobFor, makeDeps, toolNamed } from './fakes.js';
 
@@ -82,8 +85,8 @@ describe('audit_run with the keyword checks', () => {
     }
     assert.deepEqual(saved.findings.filter((f) => f.check_id === 'seo.keywords.target_not_in_title').map((f) => f.url), [`${SITE}/pricing`]);
     assert.deepEqual(saved.findings.filter((f) => f.check_id === 'seo.keywords.unlinked_mention').map((f) => f.url), [`${SITE}/`]);
-    const searches = /** @type {any} */ (saved.findings.find((f) => f.check_id === 'seo.keywords.search_without_page')?.evidence.observed).searches;
-    assert.deepEqual(searches.map((/** @type {any} */ s) => [s.query, s.source]), [['decaf beans', 'search_console'], ['espresso machine', 'profile']], 'the brand search is left out');
+    const searches = saved.findings.find((f) => f.check_id === 'seo.keywords.search_without_page')?.evidence.observed;
+    assert.equal(searches, '“espresso machine” (a target search in the profile); “decaf beans” (300 impressions, average position 11.0)', 'the profile\'s first; the brand search is left out');
     assert.equal(saved.modules.seo.score, result.modules.seo.score);
     assert.ok(saved.findings.filter((f) => f.check_id.startsWith('seo.keywords.')).every((f) => f.weight === 0 && f.severity === 'info'));
     assert.ok(!result.notes.some((/** @type {string} */ note) => note.includes('seo.keywords')), 'no note when all was read');
@@ -115,6 +118,11 @@ describe('audit_run with the keyword checks', () => {
     const result = await run(dir);
     assert.equal(stat(fake.runs[0].checks, 'seo.keywords.search_without_page')?.status, 'skipped');
     assert.ok(!result.notes.some((/** @type {string} */ note) => note.startsWith(SEARCH_IMPORT_UNREADABLE)), 'an old import is not damaged');
+    assert.ok(result.notes.includes(SEARCH_IMPORT_NO_QUERIES), 'the note says the import has no searches and how to get them');
+    assert.equal(stat(result.skipped_checks, 'seo.keywords.search_without_page')?.reason, SEARCH_IMPORT_NO_QUERIES);
+    const query = /** @type {any} */ (await toolNamed(createTools(fake.deps), 'findings_query').handler({ project_dir: dir, check_id: 'seo.keywords.search_without_page' }));
+    assert.deepEqual(query.check, { status: 'skipped', skip_reason: SEARCH_IMPORT_NO_QUERIES, applicable: 0 }, 'findings_query says why the list is empty');
+    assert.equal(typeof query.rules_version, 'string');
   });
 
   it('a damaged import or an unreadable profile is a note, never a failed audit', async () => {
@@ -167,8 +175,8 @@ describe('audit_run with Search Console exports filtered to single pages', () =>
     await run(await project('shared', null));
     const findings = fake.runs[0].findings.filter((f) => f.check_id === 'seo.keywords.shared_query');
     assert.deepEqual(findings.map((f) => f.url).sort(), [`${SITE}/`, `${SITE}/pricing`]);
-    const home = /** @type {any} */ (findings.find((f) => f.url === `${SITE}/`)?.evidence.observed);
-    assert.deepEqual(home.other_pages, [{ url: `${SITE}/pricing`, impressions: 400, position: 2 }]);
+    const home = findings.find((f) => f.url === `${SITE}/`)?.evidence.observed;
+    assert.equal(home, `“pricing plans”: this page 30 impressions (position 8.0); also ${SITE}/pricing 400 impressions (position 2.0)`);
     // The profile's target and the export's top query are one search: the profile's is kept, once.
     const mention = fake.runs[0].findings.find((f) => f.check_id === 'seo.keywords.unlinked_mention');
     assert.equal(/** @type {any} */ (mention?.evidence.observed).source, 'profile');
@@ -190,20 +198,83 @@ describe('audit_run with Search Console exports filtered to single pages', () =>
 describe('pageQueriesFor and withImportedTargets', () => {
   it('keep the exports of the audited site, read on the local server for a local crawl', () => {
     const entries = [exported('https://other.test/a', [['x', 1, 1]]), exported(`${SITE}/pricing`, [['pricing plans', 10, 1]]), exported('https://www.example.test/b', [['b', 1, 1]])];
-    assert.deepEqual(pageQueriesFor(entries, makeCrawl()).map((entry) => entry.url), [`${SITE}/pricing`, 'https://www.example.test/b']);
+    assert.deepEqual(pageQueriesFor(entries, makeCrawl()).map((entry) => entry.url), [`${SITE}/pricing`, `${SITE}/b`], 'the www. address is read on the crawled origin');
     const local = makeCrawl({ site_origin: 'http://localhost:3000', site_host: 'localhost:3000', start_url: 'http://localhost:3000/', options: { max_pages: 25, rate_per_sec: 1, include_subdomains: false, local: true, deployed_origin: SITE } });
-    assert.deepEqual(pageQueriesFor(entries, local).map((entry) => entry.url), ['http://localhost:3000/pricing', 'https://www.example.test/b']);
+    assert.deepEqual(pageQueriesFor(entries, local).map((entry) => entry.url), ['http://localhost:3000/pricing', 'http://localhost:3000/b']);
   });
 
   it('put the profile\'s targets first and add an export\'s top query only when it is another search and the page has fewer than two', () => {
     const profile = [{ url: `${SITE}/a`, query: 'Cold brew', source: /** @type {const} */ ('profile') }];
     const same = withImportedTargets(profile, [exported(`${SITE}/a`, [['cold  BREW', 50, 3]])], []);
-    assert.deepEqual(same, profile, 'the same search, folded, is the profile\'s');
+    assert.deepEqual(same, { targets: profile, dropped: 0 }, 'the same search, folded, is the profile\'s');
     const other = withImportedTargets(profile, [exported(`${SITE}/a`, [['iced coffee', 50, 3], ['acme', 90, 1]])], ['Acme']);
-    assert.deepEqual(other, [...profile, { url: `${SITE}/a`, query: 'iced coffee', source: 'search_console', impressions: 50, position: 3 }]);
+    assert.deepEqual(other.targets, [...profile, { url: `${SITE}/a`, query: 'iced coffee', source: 'search_console', impressions: 50, position: 3 }]);
     const full = [...profile, { url: `${SITE}/a`, query: 'espresso', source: /** @type {const} */ ('profile') }];
-    assert.deepEqual(withImportedTargets(full, [exported(`${SITE}/a`, [['iced coffee', 50, 3]])], []), full, 'two targets a page at most');
-    assert.deepEqual(withImportedTargets([], [exported(`${SITE}/b`, [['acme', 90, 1], ['of to', 20, 2]])], ['Acme']), [], 'nothing left to choose');
+    assert.deepEqual(withImportedTargets(full, [exported(`${SITE}/a`, [['iced coffee', 50, 3]])], []), { targets: full, dropped: 0 }, 'two targets a page at most');
+    assert.deepEqual(withImportedTargets([], [exported(`${SITE}/b`, [['acme', 90, 1], ['of to', 20, 2]])], ['Acme']).targets, [], 'nothing left to choose');
+  });
+
+  it('keep at most two of the profile\'s own targets a page, the first ones, and count the pages cut', () => {
+    const own = (/** @type {string} */ path, /** @type {string} */ query) => ({ url: `${SITE}${path}`, query, source: /** @type {const} */ ('profile') });
+    const many = [own('/a', 'one'), own('/a', 'two'), own('/a', 'three'), own('/b', 'four'), own('/a', 'five')];
+    const { targets, dropped } = withImportedTargets(many, [], []);
+    assert.deepEqual(targets.map((target) => target.query), ['one', 'two', 'four']);
+    assert.equal(dropped, 1);
+    assert.match(targetsDroppedNote(1), /more than 2 searches for 1 page in page_targets; .* used the first 2 of each/);
+  });
+});
+
+describe('audit_run notes about the profile\'s page targets and the imports', () => {
+  it('reads a page target on the www. or http address of the audited site on the crawled page, and notes one that matches no crawled page', async () => {
+    const profile = { ...PROFILE, page_targets: [{ url: 'http://www.example.test/pricing', query: 'pricing plans' }, { url: `${SITE}/gone`, query: 'old plans' }, { url: `${SITE}/pricing`, query: 'team plans' }, { url: `${SITE}/pricing`, query: 'prices' }] };
+    const { fake, run } = setup({ profile });
+    const result = await run(await project('www-target', null));
+    const title = fake.runs[0].findings.filter((f) => f.check_id === 'seo.keywords.target_not_in_title');
+    assert.deepEqual(title.map((f) => /** @type {any} */ (f.evidence.observed).query), ['pricing plans', 'team plans'], 'the www. and http target is the crawled page\'s; a third search for it is dropped');
+    assert.ok(result.notes.includes(targetsNotCrawledNote(1)), 'the target of a page not crawled is a note');
+    assert.ok(result.notes.includes(targetsDroppedNote(1)));
+    assert.ok(!result.notes.join(' ').includes('/gone'), 'the note names no address');
+    assert.equal(auditUrl('https://WWW.example.test/a?b=1', makeCrawl()), `${SITE}/a?b=1`);
+    assert.equal(auditUrl('https://example.test:8443/a', makeCrawl()), 'https://example.test:8443/a', 'another port is another site');
+  });
+
+  it('uses the site-wide Search Console import only when its pages are on the audited site', async () => {
+    const dir = await project('other-site-import', [{ query: 'decaf beans', clicks: 3, impressions: 300, position: 11 }]);
+    const elsewhere = makeCrawl({ id: 'c-1', site_origin: 'https://other.test', site_host: 'other.test', start_url: 'https://other.test/', pages: [makePage({ url: 'https://other.test/', titles: ['Other'] })] });
+    const fake = makeDeps({ jobs: [jobFor(elsewhere)], results: [elsewhere], profile: null });
+    fake.deps.checks = allChecks();
+    const result = /** @type {any} */ (await toolNamed(createTools(fake.deps), 'audit_run').handler({ job_id: 'c-1', project_dir: dir, modules: ['seo'], check_core_web_vitals: false }));
+    assert.ok(result.notes.includes(SEARCH_IMPORT_OTHER_SITE));
+    assert.equal(stat(fake.runs[0].checks, 'seo.keywords.search_without_page')?.status, 'skipped', 'the checks behave as without the import');
+  });
+
+  it('a store the file system refuses is a note naming the file in the project, never an absolute path', async () => {
+    const { fake, run } = setup({ profile: null });
+    fake.deps.loadSearchImport = async () => { throw Object.assign(new Error(`EACCES: permission denied, open '${root}/secret/.seekwide/imports/google_search_console.json'`), { code: 'EACCES', errno: -13, syscall: 'open' }); };
+    const result = await run(await project('eacces', null));
+    const note = result.notes.find((/** @type {string} */ text) => text.startsWith(SEARCH_IMPORT_UNREADABLE));
+    assert.equal(note, `${SEARCH_IMPORT_UNREADABLE} .seekwide/imports/google_search_console.json could not be read (EACCES).`);
+    assert.ok(!result.notes.join(' ').includes(root));
+  });
+});
+
+describe('audit_run with a Bing Keyword Research import', () => {
+  it('passes the keywords to researched_without_page, and a damaged import is a note', async () => {
+    const dir = await project('research', null);
+    await writeFile(path.join(dir, 'KeywordStats.csv'), bingKeywordResearchDownload([...KEYWORD_ROWS, ['Pricing plans', '[1,2,3,4,5,6]', '100'], ['acme hose', '[1]', '9000']]));
+    const { fake, run } = setup();
+    await toolNamed(createTools(fake.deps), 'search_data_import').handler({ path: 'KeywordStats.csv', source: 'bing_keyword_research', project_dir: dir });
+    await run(dir);
+    const finding = fake.runs[0].findings.find((f) => f.check_id === 'seo.keywords.researched_without_page');
+    assert.equal(finding?.evidence.observed, '“garden hose reel” (Bing: 5,120 impressions, rising); “hose reel” (Bing: 3,400 impressions, falling); “wall hose reel” (Bing: 2,950 impressions, flat); “brass hose fitting” (Bing: 2,410 impressions, rising); “manguera jardín” (Bing: 2,275 impressions, flat)',
+      'the brand search and the keyword a page uses are left out');
+
+    await writeFile(path.join(dir, '.seekwide', 'imports', 'bing_keyword_research.json'), '{not json');
+    const again = setup();
+    const result = await again.run(dir);
+    const note = result.notes.find((/** @type {string} */ text) => text.startsWith(KEYWORD_IMPORT_UNREADABLE));
+    assert.match(note ?? '', /bing_keyword_research\.json is damaged or was not written by Seekwide/);
+    assert.equal(stat(result.skipped_checks, 'seo.keywords.researched_without_page')?.reason, note);
   });
 });
 

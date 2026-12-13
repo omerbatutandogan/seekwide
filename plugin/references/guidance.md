@@ -37,7 +37,7 @@ The user should always know what is happening, what you are asking and what to d
 
 - **Explain a term the first time** you use it, with the label the user sees in their export: impressions (how often Google showed the site; Gösterimler), clicks (Tıklamalar), CTR (the share of impressions that got a click; TO), position (the average place in Google's results, 1 is the top, 11 to 20 is page two; Pozisyon). Say "main heading" for h1. Gloss canonical ("the address a page names as its main version") and indexable ("Google is allowed to show it") in one line.
 - **Menu paths in English**, with the Turkish label in parentheses only where it is known (as in imports.md); never invent one. End each step with what the user should now see, and "if you see something else, tell me what is on the screen".
-- **Before anything leaves the machine** (a crawl, a Core Web Vitals test, a link check), say in one sentence what goes out, to whom, how many and about how long, then wait for a yes.
+- **Before anything leaves the machine** (a crawl, a Core Web Vitals test, a link check), say in one sentence what goes out, to whom, how many and about how long, then wait for a yes. A user who typed an audit command with a URL (`/seekwide:basic <url>`, or another audit skill's command with one) has already said yes to that audit: say the sentence and start, as the audit skills do.
 - **After every result**: what was found, in one line; what it means for the site; one next step.
 - One point per message. Before a question, keep the text to what the user needs to answer it: a few sentences, not a report.
 - Lead with the answer or the state, then the detail. Use a table only for scores and counts; findings read better as short items.
@@ -97,7 +97,7 @@ On a live site the user makes the change in their own admin; you guide. `/seekwi
 
 ## Explaining a finding
 
-When the user asks what a finding means, why it matters or whether it is right, call `check_info` with its `check_id` and explain from that: what the check looks at, why, how much it counts (a weight of 0 never changes a score), and the official page it rests on (`doc_ref`) with the date it was last read (`last_verified`). Then show the finding's own evidence. When the rule has a legitimate exception (`confidence: likely`), say what it is. Your view on whether the finding applies to their case is a suggestion.
+When the user asks what a finding means, why it matters or whether it is right, call `check_info` with its `check_id`, as `/seekwide:explain` does. Answer in two sentences first: what was found and where, from the finding's own evidence, and the fix. Then offer the rest and give only the part the user picks: why it matters (the check's `description`), how much it counts (a weight of 0 never changes a score; `confidence: likely` means a rule with legitimate exceptions: say which fit), or where the rule comes from (`doc_ref` and the date it was last read, `last_verified`). When the user doubts the finding, give all three. Your view on whether the finding applies to their case is a suggestion.
 
 ## Ending an answer: next steps
 

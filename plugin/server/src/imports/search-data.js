@@ -301,11 +301,14 @@ const PAGE_FILTERS = ['sayfa', 'page'];
  */
 export function pageOfExport(data) {
   if (!data.filters.some((row) => PAGE_FILTERS.includes(fold(row.name)))) return null;
+  const again = 'In Search Console, filter by Page with "Exact URL" ("Tam URL" in Turkish), then export again.';
+  if (data.pages.length === 0 && data.counts.skipped_pages === 0) {
+    throw new ImportError('UNSUPPORTED', `The export is filtered by page, but its table of pages lists no page, so its queries cannot be tied to a page. ${again}`);
+  }
   if (data.pages.length !== 1 || data.counts.skipped_pages > 0) {
     throw new ImportError(
       'UNSUPPORTED',
-      'The export is filtered by page, but its table of pages lists more than one page, so its queries cannot be tied to one page. ' +
-        'In Search Console, filter by Page with "Exact URL" ("Tam URL" in Turkish), then export again.',
+      `The export is filtered by page, but its table of pages lists more than one page, or a page that could not be read, so its queries cannot be tied to one page. ${again}`,
     );
   }
   return data.pages[0].url;

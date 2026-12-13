@@ -17,8 +17,9 @@ import { YOUTUBE_SOURCES } from '../imports/youtube-data.js';
 import { SOCIAL_SOURCES } from '../imports/social-data.js';
 import { REACH_SOURCES } from '../imports/reach-data.js';
 import { KEYWORD_SOURCES } from '../imports/keywords-data.js';
-import { pagePlaces } from '../report/keywords.js';
+import { KEYWORDS_GOOGLE_OTHER_SITE, KEYWORDS_GOOGLE_UNREADABLE, pagePlaces } from '../report/keywords.js';
 import { matchPages } from '../imports/match.js';
+import { siteKey } from '../util/profile-site.js';
 import { loadLogo } from './logo.js';
 import { crawlOfRun } from './search-data.js';
 import { MAX_PROGRESS_RUNS, progressRun, siteOf } from '../report/progress.js';
@@ -210,11 +211,26 @@ export function reportTools(deps) {
             if (named === null) continue;
             throw new ToolError(`No Keyword Research export (${source}) was imported into this project. Import it with search_data_import, or leave it out of search_data.`);
           }
-          // Compared with the site-wide Search Console import and the crawl, whichever sources the report shows.
-          const google = search.find((entry) => entry.data.source === 'google_search_console')?.data
-            ?? await withStoreErrors(() => deps.loadSearchImport(projectDir, 'google_search_console'));
+          // Compared with the site-wide Search Console import of this site and the crawl, whichever sources the report shows.
           const crawl = await crawlOfRun(deps, run);
-          keywords = { data, google, places: crawl === null ? null : pagePlaces(crawl) };
+          let google = search.find((entry) => entry.data.source === 'google_search_console')?.data ?? null;
+          let googleNote = null;
+          if (google === null) {
+            try {
+              google = await deps.loadSearchImport(projectDir, 'google_search_console');
+            } catch {
+              // A damaged import must not stop the report: the part says the comparison was not made.
+              googleNote = KEYWORDS_GOOGLE_UNREADABLE;
+            }
+          }
+          // Another site's export is not compared, as the keyword checks do not use it: none of its pages is on the
+          // audited site or its deployed address, by `siteKey` as `profileSite` reads the profile's site.
+          const own = new Set([run.site_origin, run.start_url, run.repo?.deployed_origin, crawl?.options.deployed_origin].filter((value) => typeof value === 'string').map((value) => siteKey(/** @type {string} */ (value))));
+          if (google !== null && google.queries.length > 0 && !google.pages.some((page) => own.has(siteKey(page.url)))) {
+            google = null;
+            googleNote = KEYWORDS_GOOGLE_OTHER_SITE;
+          }
+          keywords = { data, google, googleNote, places: crawl === null ? null : pagePlaces(crawl) };
         }
         const logs = await withStoreErrors(() => deps.loadLogImport(projectDir));
 

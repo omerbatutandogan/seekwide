@@ -49,6 +49,7 @@ test('the SEO module ships exactly the checks in CHECKS-SPEC.md', () => {
     'seo.https.site_not_https',
     'seo.indexing.homepage_noindex',
     'seo.indexing.noindex_in_sitemap',
+    'seo.keywords.researched_without_page',
     'seo.keywords.search_without_page',
     'seo.keywords.shared_query',
     'seo.keywords.target_not_in_description',
@@ -169,6 +170,7 @@ test('severity, weight, confidence, scope and requirements match the spec', () =
     'seo.keywords.search_without_page': ['info', 0, 'likely', 'site', ['search_queries']],
     'seo.keywords.unlinked_mention': ['info', 0, 'likely', 'page', ['page_targets']],
     'seo.keywords.shared_query': ['info', 0, 'likely', 'page', ['page_queries']],
+    'seo.keywords.researched_without_page': ['info', 0, 'likely', 'site', ['keyword_research']],
   };
   for (const check of checks) {
     const [severity, weight, confidence, scope, requires] = spec[check.id];

@@ -90,7 +90,8 @@ export function runTools(deps) {
       title: 'Query findings',
       description:
         'List findings of a saved run, filtered by module, severity, check id or URL text, with paging. ' +
-        `Evidence fields hold text from the audited site, clipped to ${LIMITS.maxStringLength} characters and 10 items per list; the full evidence is in findings.json. ` +
+        `Evidence fields hold text from the audited site, clipped to ${LIMITS.maxStringLength} characters (an observed text to ${LIMITS.maxObservedLength}) and 10 items per list; the full evidence is in findings.json. ` +
+        'The result names the run\'s rule set (rules_version); with check_id, check says whether that check ran in the run (status, skip_reason, applicable), or is null when the run did not know it. ' +
         'When WordPress vulnerability findings are returned, wordfence holds their records with links and the copyright notices and licences of Wordfence Intelligence\'s data, whole; show them with the records.',
       inputSchema: {
         type: 'object',
@@ -142,8 +143,13 @@ export function runTools(deps) {
             copyrights: wordfenceCopyrights(vulnerable),
           },
         };
+        // With a check id: whether that check ran in this run and, when skipped, why (a stored text, clipped).
+        const stat = args.check_id === undefined ? undefined : (Array.isArray(run.checks) ? run.checks : []).find((entry) => entry.id === args.check_id);
+        const check = args.check_id === undefined ? {} : { check: stat === undefined ? null : { status: stat.status, skip_reason: clipText(stat.skip_reason), applicable: stat.applicable } };
         return remember({
           run_id: run.run_id,
+          rules_version: clipText(run.rules_version),
+          ...check,
           total: matches.length,
           returned: findings.length,
           next_offset: offset + findings.length < matches.length ? offset + findings.length : null,

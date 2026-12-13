@@ -3,8 +3,9 @@
 //
 // Both sides are folded (lower case, accents removed, the Turkish dotless ı
 // read as i) and split into words: runs of letters and digits, in any writing
-// system. Words under three characters and a short list of English and Turkish
-// function words are not significant. A text uses a search when it holds every
+// system. Words under three characters (unless they hold a digit, as a model
+// number: "iphone 15") and a short list of English and Turkish function words
+// are not significant. A text uses a search when it holds every
 // significant word of the search as a whole word; there is no stemming, so a
 // plural or a suffix is another word. A search with no significant word is
 // never matched. Writing systems without spaces between words (Chinese,
@@ -12,7 +13,7 @@
 
 import { fold } from '../imports/columns.js';
 
-/** Words shorter than this are not significant. */
+/** Words shorter than this are not significant, unless they hold a digit. */
 export const MIN_WORD_LENGTH = 3;
 
 /** English and Turkish function words of three or more letters, folded. */
@@ -29,6 +30,7 @@ export const STOP_WORDS = new Set([
 ]);
 
 const WORD = /[\p{L}\p{N}]+/gu;
+const DIGIT = /\p{N}/u;
 
 /**
  * The form in which two searches are the same search: folded, whitespace collapsed.
@@ -49,12 +51,12 @@ export function words(text) {
 }
 
 /**
- * The significant words of a text, folded, in order: three or more characters, not a function word.
+ * The significant words of a text, folded, in order: three or more characters or a digit among them, not a function word.
  * @param {string} text
  * @returns {string[]}
  */
 export function significantWords(text) {
-  return words(text).filter((word) => [...word].length >= MIN_WORD_LENGTH && !STOP_WORDS.has(word));
+  return words(text).filter((word) => ([...word].length >= MIN_WORD_LENGTH || DIGIT.test(word)) && !STOP_WORDS.has(word));
 }
 
 /**
@@ -99,17 +101,28 @@ export function mentionsQuery(text, query) {
 }
 
 /**
- * Whether a folded query names a folded brand: as whole words, or, for a name of several words, as one word
- * written without its spaces ("harborcoffee").
+ * The words of a name or a search for brand matching: as `words`, after an apostrophe and the letters after it are
+ * dropped, so a possessive or a Turkish suffix ("harbor's", "Işık'ın") leaves the name itself.
+ * @param {string} text
+ */
+const nameWords = (text) => words(text.replace(/['’]\p{L}+/gu, ''));
+
+/**
+ * Whether a query names a brand: the brand's words one after another among the query's words (split on anything but
+ * letters and digits, so "harbor-coffee" and "harbor's coffee" name "Harbor Coffee"), or, for a name of several
+ * words, as one word written without its spaces ("harborcoffee").
  * @param {string} query
  * @param {string} brand
  */
 export function namesBrand(query, brand) {
-  if (brand === '') return false;
-  if (` ${query} `.includes(` ${brand} `)) return true;
+  const name = nameWords(brand);
+  if (name.length === 0) return false;
+  const have = nameWords(query);
+  for (let start = 0; start + name.length <= have.length; start += 1) {
+    if (name.every((word, i) => have[start + i] === word)) return true;
+  }
   // Only a name of several words is looked for without its spaces; one word inside another ("acme" in "acmeville") is not the brand.
-  if (!brand.includes(' ')) return false;
-  return query.split(' ').includes(brand.replace(/ /g, ''));
+  return name.length > 1 && have.includes(name.join(''));
 }
 
 /**
@@ -118,6 +131,5 @@ export function namesBrand(query, brand) {
  * @param {string[]} brands  The brand's names as written.
  */
 export function isBrandSearch(query, brands) {
-  const folded = fold(query);
-  return brands.some((brand) => namesBrand(folded, fold(brand)));
+  return brands.some((brand) => namesBrand(query, brand));
 }

@@ -71,4 +71,15 @@ describe('the keyword research part', () => {
     assert.equal(short?.rows[0].onPage, '—');
     assert.equal(viewKeywords(null), null);
   });
+
+  it('shows — in Search Console for an import without searches, and says the trend in a plain sentence', () => {
+    const data = keywordImport([{ keyword: 'blue widget', impressions: 5, trend: [] }]);
+    const google = /** @type {any} */ ({ queries: [], pages: [] });
+    const view = viewKeywords({ data, google, places: [] });
+    assert.equal(view?.rows[0].searchConsole, '—', 'not "No": an import of version 1 or without a table of queries cannot say');
+    assert.match(view?.notes.join(' ') ?? '', /has no searches .* not known \(—\)/);
+    assert.match(view?.notes.at(-1) ?? '', /Rising or Falling when it moved by 20% or more, Flat when it moved less, and — when Bing gives fewer than six values\./);
+    const withQueries = viewKeywords({ data, google: /** @type {any} */ ({ queries: [{ query: 'Blue Widget', clicks: 0, impressions: 1, position: 1 }], pages: [] }), places: [] });
+    assert.equal(withQueries?.rows[0].searchConsole, 'Yes');
+  });
 });

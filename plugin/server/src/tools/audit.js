@@ -185,7 +185,7 @@ export function auditTools(deps) {
           wordpressDone,
         ]);
         signal?.throwIfAborted();
-        // The keyword checks' searches: the profile's and the stored Search Console import's. Nothing is requested.
+        // The keyword checks' searches: the profile's, the stored Search Console imports' and Bing's researched keywords. Nothing is requested.
         const keywords = await collectKeywords(deps, crawl, projectDir, { requested: seoRequested });
         const notRequested = notRequestedSummary({
           // Only an external link check that ran leaves links out by rule; without one, no link was checked at all.
@@ -200,7 +200,7 @@ export function auditTools(deps) {
           llmsTxt: ai.llms, llmsTxtReason: ai.reason, aiPolicy: ai.policy, wordpress: wordpress.data, wordpressReason: wordpress.reason,
           pageTargets: keywords.pageTargets, searchQueries: keywords.searchQueries, targetQueries: keywords.targetQueries, brands: keywords.brands,
           pageQueries: keywords.pageQueries, pageTargetsReason: keywords.pageTargetsReason, searchQueriesReason: keywords.searchQueriesReason,
-          pageQueriesReason: keywords.pageQueriesReason,
+          pageQueriesReason: keywords.pageQueriesReason, keywordResearch: keywords.keywordResearch, keywordResearchReason: keywords.keywordResearchReason,
         });
         const date = deps.now();
         const detectedAt = date.toISOString();

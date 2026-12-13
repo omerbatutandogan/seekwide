@@ -8,7 +8,7 @@ import { after, beforeEach, describe, it } from 'node:test';
 
 import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { renderHtml } from '../../plugin/server/src/report/html.js';
-import { KEYWORDS_SUPPLIED } from '../../plugin/server/src/report/keywords.js';
+import { KEYWORDS_GOOGLE_OTHER_SITE, KEYWORDS_GOOGLE_UNREADABLE, KEYWORDS_SUPPLIED } from '../../plugin/server/src/report/keywords.js';
 import { renderMarkdown } from '../../plugin/server/src/report/markdown.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
 import { KEYWORD_NOTE } from '../../plugin/server/src/tools/search-data.js';
@@ -68,7 +68,7 @@ describe('search_data_import with a Keyword Research export', () => {
     const notes = result.notes.join(' ');
     assert.match(notes, /no country, no language, no dates and not the keyword that was searched/);
     assert.match(notes, /Bing's own estimate .* not as Google's search volume/);
-    assert.match(notes, /feed no check and change no finding or score/);
+    assert.match(notes, /Only the information check seo\.keywords\.researched_without_page reads them/);
     assert.doesNotMatch(notes, /No period was given/);
     const stored = JSON.parse(await readFile(path.join(project, '.seekwide', 'imports', 'bing_keyword_research.json'), 'utf8'));
     assert.deepEqual(Object.keys(stored), ['schema_version', 'source', 'imported_at', 'file', 'period', 'keywords', 'counts']);
@@ -137,5 +137,28 @@ describe('report_render with a Keyword Research import', () => {
     assert.match(markdown, /\| `garden hose reel` \| 5,120 \| Rising \| — \| — \|/);
     assert.match(markdown, /No site-wide Search Console export is imported/);
     assert.match(markdown, /The crawl behind this audit is no longer stored/);
+  });
+
+  it('renders with a damaged Search Console import, saying the comparison was not made', async () => {
+    const tools = setup();
+    await importKeywords(tools);
+    await writeFile(path.join(project, '.seekwide', 'imports', 'google_search_console.json'), '{not json');
+    await tools.report.handler({ project_dir: project, formats: ['markdown'], search_data: ['bing_keyword_research'] });
+    const markdown = renderMarkdown(RUN, /** @type {any} */ (tools.fake.calls.renderMarkdown.at(-1))[1]);
+    assert.match(markdown, /\| `garden hose reel` \| 5,120 \| Rising \| — \| No \|/);
+    assert.ok(markdown.includes(KEYWORDS_GOOGLE_UNREADABLE));
+  });
+
+  it('does not compare another site\'s Search Console import', async () => {
+    const tools = setup();
+    await writeFile(path.join(project, 'gsc.zip'), googleZipEnglish());
+    await tools.importTool.handler({ path: 'gsc.zip', source: 'google_search_console', project_dir: project });
+    await importKeywords(tools);
+    const other = makeRun({ run_id: 'r2', start_url: 'https://other.test/', site_origin: 'https://other.test' });
+    const fake = makeDeps({ projectDir: project, runs: [other], results: [] });
+    await toolNamed(createTools(fake.deps), 'report_render').handler({ project_dir: project, formats: ['markdown'], search_data: ['bing_keyword_research'] });
+    const markdown = renderMarkdown(other, /** @type {any} */ (fake.calls.renderMarkdown.at(-1))[1]);
+    assert.match(markdown, /\| `Pricing` \| 100 \| Rising \| — \|/);
+    assert.ok(markdown.includes(KEYWORDS_GOOGLE_OTHER_SITE));
   });
 });

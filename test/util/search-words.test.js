@@ -17,6 +17,13 @@ test('significant words leave out words under three characters and English and T
   assert.deepEqual(significantWords('ve ile bir için'), []);
 });
 
+test('a short word with a digit in it stays significant, as a model number', () => {
+  assert.deepEqual(significantWords('iphone 15 kılıf'), ['iphone', '15', 'kilif']);
+  assert.deepEqual(significantWords('a4 paper at 7'), ['a4', 'paper', '7']);
+  assert.equal(usesQuery('iPhone 14 cases', 'iphone 15 case'), false, 'another model number is another search');
+  assert.equal(usesQuery('Cases for the iPhone 15', 'iphone 15 cases'), true);
+});
+
 test('a text uses a query when it holds every significant word as a whole word, in any order', () => {
   assert.equal(usesQuery('Cold brew coffee | Harbor', 'cold brew coffee'), true);
   assert.equal(usesQuery('Coffee, brewed cold', 'cold brew coffee'), false, 'brewed is not brew: no stemming');
@@ -46,4 +53,14 @@ test('brand searches are named by whole words, or by a name of several words wit
   assert.equal(isBrandSearch('Harbor Coffee menu', ['Harbor Coffee']), true);
   assert.equal(isBrandSearch('KAHVECİ ışık', ['Kahveci Işık']), true);
   assert.equal(isBrandSearch('cold brew', ['Harbor Coffee', '']), false);
+});
+
+test('a brand search is split on anything but letters and digits, and a possessive or suffix leaves the name', () => {
+  assert.equal(isBrandSearch('harbor-coffee menu', ['Harbor Coffee']), true);
+  assert.equal(isBrandSearch("harbor's coffee", ['Harbor Coffee']), true);
+  assert.equal(isBrandSearch('harbor’s menu', ['Harbor']), true);
+  assert.equal(isBrandSearch("Kahveci Işık'ın menüsü", ['Kahveci Işık']), true);
+  assert.equal(isBrandSearch('harbor/coffee', ['harbor coffee']), true);
+  assert.equal(isBrandSearch('coffee harbor', ['Harbor Coffee']), false, 'the words of the name in their order');
+  assert.equal(isBrandSearch('harbors coffee', ['Harbor Coffee']), false);
 });

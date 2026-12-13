@@ -1,4 +1,4 @@
-import { SEVERITIES } from '../config.js';
+import { LIMITS, SEVERITIES } from '../config.js';
 import { clip } from '../util/strings.js';
 import { compareText, obj, str, text } from './values.js';
 import { wordfenceRecords } from './wordfence.js';
@@ -19,10 +19,11 @@ function levelOf(value) {
 
 /**
  * @param {unknown} value
+ * @param {number} [max]  An observed string (a list written out) gets `LIMITS.maxObservedLength`.
  * @returns {string}
  */
-function evidenceText(value) {
-  if (typeof value === 'string') return clip(value, EVIDENCE_MAX);
+function evidenceText(value, max = EVIDENCE_MAX) {
+  if (typeof value === 'string') return clip(value, max);
   try {
     return clip(JSON.stringify(value) ?? String(value), EVIDENCE_MAX);
   } catch {
@@ -89,7 +90,7 @@ export function viewFinding(raw) {
   const parts = [];
   for (const [key, label, kind] of /** @type {const} */ ([['observed', 'Observed', 'code'], ['expected', 'Expected', 'code'], ['detail', 'Detail', 'text'], ['limit', 'Limit', 'text']])) {
     const value = evidence[key];
-    if (value !== undefined && value !== null && value !== '') parts.push({ label, kind, value: evidenceText(value) });
+    if (value !== undefined && value !== null && value !== '') parts.push({ label, kind, value: evidenceText(value, key === 'observed' && typeof value === 'string' ? LIMITS.maxObservedLength : EVIDENCE_MAX) });
   }
   const url = str(f.url);
   const observed = obj(evidence.observed);
