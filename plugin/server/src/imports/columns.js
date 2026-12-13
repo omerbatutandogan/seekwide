@@ -75,8 +75,7 @@ export function metricOf(header) {
  * @typedef {Object} TableShape
  * @property {'pages'|'dates'|'queries'|'filters'|'other'} kind
  *   `pages`: one column of page addresses with clicks and impressions; `dates`: one column of dates with clicks and
- *   impressions; `queries`: one column headed as a table of queries (`QUERY_HEADERS`) whose values are neither
- *   addresses nor dates, with clicks and impressions; `filters`: two columns and no metric (the export's record of its
+ *   impressions; `queries`: one column headed as a table of queries (`QUERY_HEADERS`), with clicks and impressions; `filters`: two columns and no metric (the export's record of its
  *   filters); `other`: anything else (countries, devices, search appearance, or a table Seekwide does not know).
  * @property {number} key  The column of the addresses, dates or queries; -1 for other kinds.
  * @property {Partial<Record<Metric, number>>} metrics  The column of each metric found.
@@ -90,8 +89,8 @@ export function metricOf(header) {
  * Guarantees: `pages` and `dates` need exactly one column that is not a
  * metric, clicks and impressions each in exactly one column, and every value
  * of the other column to be a page address (text that starts with http:// or
- * https://) or a date written YYYY-MM-DD; `queries` the same columns, a header
- * of `QUERY_HEADERS` and no page address; a table with a metric in two columns
+ * https://) or a date written YYYY-MM-DD; `queries` the same columns and a
+ * header of `QUERY_HEADERS`, whatever its values; a table with a metric in two columns
  * is `other` and lists them in `duplicated`.
  * @param {Cell[][]} rows  The header row first.
  * @returns {TableShape}
@@ -117,10 +116,11 @@ export function tableShape(rows) {
   const key = others[0];
   const values = rows.slice(1).map((row) => row[key]).filter((cell) => cell !== '' && cell !== undefined);
   if (values.length === 0) return none;
+  // A table of queries is known by its header, before its values: countries, devices and search appearance are text
+  // too, and a query can itself be an address or a date (review of 2026-12-13).
+  const name = header[key];
+  if (typeof name === 'string' && QUERY_HEADERS.includes(fold(name))) return { ...none, kind: 'queries', key };
   if (values.every(looksLikePageUrl)) return { ...none, kind: 'pages', key };
   if (values.every((cell) => parseDate(cell) !== null)) return { ...none, kind: 'dates', key };
-  // A table of queries is known by its header: countries, devices and search appearance are text too.
-  const name = header[key];
-  if (typeof name === 'string' && QUERY_HEADERS.includes(fold(name)) && !values.some(looksLikePageUrl)) return { ...none, kind: 'queries', key };
   return none;
 }

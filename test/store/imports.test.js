@@ -60,6 +60,16 @@ describe('saveSearchImport and loadSearchImport', () => {
     assert.deepEqual(await loadSearchImport(project, 'google_search_console'), { ...older, schema_version: 1, queries: [] });
   });
 
+  it('save and read back queries with hidden characters between spaces (review of 2026-12-13)', async () => {
+    const zip = makeZip([
+      { name: 'Pages.csv', data: 'Top pages,Clicks,Impressions\nhttps://a.test/,1,2\n' },
+      { name: 'Queries.csv', data: 'Top queries,Clicks,Impressions\na \u202e b,1,2\nfoo \u200e bar,1,1\n' },
+    ]);
+    const data = await importExport({ bytes: zip, path: 'q.zip', source: 'google_search_console', importedAt: '2026-11-13T10:00:00.000Z' });
+    await saveSearchImport(project, data);
+    assert.deepEqual((await loadSearchImport(project, 'google_search_console'))?.queries.map((row) => row.query), ['a b', 'foo bar']);
+  });
+
   it('refuse to save a record that could not be read back', async () => {
     await assert.rejects(saveSearchImport(project, { ...record, pages: [{ ...record.pages[0], clicks: -1 }] }), coded('IMPORT_INVALID', /pages has a row without valid numbers/));
     await assert.rejects(saveSearchImport(project, { ...record, pages: [] }), coded('IMPORT_INVALID', /pages is empty/));

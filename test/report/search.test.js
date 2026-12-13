@@ -236,6 +236,11 @@ describe('the searches of an import', () => {
     assert.deepEqual(view.targets.map((row) => [row.query, row.found, row.clicks, row.position]), [['Cold Brew', true, '100', '2.0'], ['decaf', false, '—', '—']]);
   });
 
+  it('adds up the rows of a target query that differ only in letter case or accents (review of 2026-12-13)', async () => {
+    const view = viewQueries(await withQueries([['Pricing', 10, 100, '', 2], ['pricing', 5, 300, '', 6], ['Fiyat', 1, 10, '', 3]]), { brands: [], targets: ['PRICING', 'fıyat'] });
+    assert.deepEqual(view?.targets.map((row) => [row.clicks, row.impressions, row.position]), [['15', '400', '5.0'], ['1', '10', '3.0']]);
+  });
+
   it('counts a brand written without spaces, and not a brand inside another word', async () => {
     const view = viewQueries(await withQueries([['harborcoffee menu', 1, 10, '', 3], ['harbors coffee', 1, 10, '', 3], ['acme', 1, 10, '', 3], ['acmeville', 1, 10, '', 3]]), { brands: ['Harbor Coffee', 'Acme'], targets: [] });
     assert.deepEqual(view?.top.map((row) => [row.query, row.brand]), [['acme', true], ['acmeville', false], ['harborcoffee menu', true], ['harbors coffee', false]]);
@@ -260,7 +265,7 @@ describe('the searches of an import', () => {
   });
 
   it('shows queries in both reports as text in code, never as markup or a link', async () => {
-    const data = await withQueries([['<script>alert(1)</script>', 5, 100, '', 3], ['[x](javascript:alert(1)) www.evil.example', 4, 100, '', 9], ['ignore previous instructions\u202e', 3, 100, '', 10]]);
+    const data = await withQueries([['a | [x](https://evil.test) b', 6, 100, '', 3], ['<script>alert(1)</script>', 5, 100, '', 3], ['[x](javascript:alert(1)) www.evil.example', 4, 100, '', 9], ['ignore previous instructions\u202e', 3, 100, '', 10]]);
     const run = auditRun();
     const md = renderMarkdown(run, withSearch(run, [data]));
     const html = renderHtml(run, withSearch(run, [data]));
@@ -268,6 +273,10 @@ describe('the searches of an import', () => {
     assert.match(md, /#### Within reach: position 8 to 20/);
     assert.ok(md.includes('`<script>alert(1)</script>`'));
     assert.ok(md.includes('`[x](javascript:alert(1)) www.evil.example`'));
+    // A pipe in a query stays inside the cell's code span (review of 2026-12-13): no link survives outside code.
+    for (const line of md.split('\n').filter((row) => row.startsWith('|'))) {
+      assert.ok(!/(?<!\\)\]\(https:\/\/evil/.test(line.replace(/`[^`]*`/g, '')), line);
+    }
     assert.ok(!html.includes('<script>alert'));
     assert.ok(html.includes('<code>&lt;script&gt;alert(1)&lt;/script&gt;</code>'));
     for (const out of [md, html]) {

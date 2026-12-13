@@ -149,7 +149,8 @@ function clickThrough(c) {
 function queries(q) {
   // Code spans: a query is what someone typed, so it never becomes a link or markup.
   /** @param {{query: string, brand: boolean}} row */
-  const name = (row) => `${mdCode(row.query)}${row.brand ? ' (brand)' : ''}`;
+  // In a table cell: a pipe inside a query would otherwise end the cell and leave the rest outside the code span.
+  const name = (row) => `${mdCode(row.query, true)}${row.brand ? ' (brand)' : ''}`;
   const lines = ['#### Searches', '', mdText(`${q.count} queries in the export, most clicks first.`), ''];
   lines.push(...table(['Query', 'Clicks', 'Impressions', 'CTR', 'Position'], q.top.map((row) => [name(row), row.clicks, row.impressions, row.ctr, row.position])), '');
   lines.push('#### Within reach: position 8 to 20', '');
@@ -175,7 +176,7 @@ function queries(q) {
   else lines.push(...table(['', 'Queries', 'Clicks', 'Impressions', 'CTR'], q.brand.map((row) => [mdText(row.label), row.queries, row.clicks, row.impressions, row.ctr])), '');
   if (q.targets.length > 0) {
     lines.push('#### Target queries from the profile', '');
-    lines.push(...table(['Query', 'Clicks', 'Impressions', 'CTR', 'Position'], q.targets.map((row) => [mdCode(row.query), row.found ? row.clicks : 'Not in the export', row.impressions, row.ctr, row.position])), '');
+    lines.push(...table(['Query', 'Clicks', 'Impressions', 'CTR', 'Position'], q.targets.map((row) => [mdCode(row.query, true), row.found ? row.clicks : 'Not in the export', row.impressions, row.ctr, row.position])), '');
   }
   if (q.notes.length > 0) lines.push(...q.notes.map((note) => `- ${mdText(note)}`), '');
   return lines;

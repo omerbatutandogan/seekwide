@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { metricOf, tableShape } from '../../plugin/server/src/imports/columns.js';
 import { ImportError } from '../../plugin/server/src/imports/errors.js';
 import { importExport } from '../../plugin/server/src/imports/parse.js';
+import { QUERY_CHARS, queryText } from '../../plugin/server/src/imports/search-data.js';
 import { parseCount, parseDate, parsePosition } from '../../plugin/server/src/imports/values.js';
 import { SITE, bingPagesCsv, csv, googleXlsx, googleZipEnglish, googleZipTurkish, googleZipTurkishDownload, bingPageTrafficDownload } from '../helpers/exports.js';
 import { assertWithin, cpuNow } from '../helpers/timing.js';
@@ -53,8 +54,10 @@ describe('tableShape', () => {
     assert.equal(tableShape([['EN ÇOK YAPILAN SORGULAR', 'Tıklamalar', 'Gösterimler'], ['fiyat', '1', '2']]).kind, 'queries');
     assert.equal(tableShape([['Country', 'Clicks', 'Impressions'], ['Turkey', '1', '2']]).kind, 'other');
     assert.equal(tableShape([['Cihaz', 'Tıklamalar', 'Gösterimler'], ['Mobil', '1', '2']]).kind, 'other');
-    // A column headed as queries that holds addresses is not a table of queries.
-    assert.equal(tableShape([['Query', 'Clicks', 'Impressions'], ['https://a.test/', '1', '2'], ['pricing', '1', '2']]).kind, 'other');
+    // The header decides, so a query that is an address or a date keeps its table (review of 2026-12-13).
+    assert.equal(tableShape([['Query', 'Clicks', 'Impressions'], ['https://a.test/', '1', '2'], ['pricing', '1', '2']]).kind, 'queries');
+    assert.equal(tableShape([['Top queries', 'Clicks', 'Impressions'], ['https://a.test/', '1', '2']]).kind, 'queries');
+    assert.equal(tableShape([['Top queries', 'Clicks', 'Impressions'], ['2026-10-01', '1', '2']]).kind, 'queries');
   });
 
   it('calls anything else other: a missing metric, a mixed column, two key columns, a date in another format', () => {
@@ -284,6 +287,19 @@ describe('the table of queries', () => {
     const long = 'x'.repeat(250);
     const data = await read(zipWith([['  two   words\u202e ', 2, 20, '10%', 3], [long, 1, 10, '10%', 4], ['', 1, 10, '10%', 5]]));
     assert.deepEqual(data.queries.map((row) => row.query), ['two words', `${'x'.repeat(199)}…`]);
+  });
+
+  it('keeps a query that has a hidden character between spaces, is an address or a date, and stores it (review of 2026-12-13)', async () => {
+    const data = await read(zipWith([['a \u202e b', 3, 30, '10%', 2], ['https://a.test/x', 2, 20, '10%', 3], ['2026-10-01', 1, 10, '10%', 4], ['x \u200f\u0007 y', 1, 9, '10%', 5]]));
+    assert.deepEqual(data.queries.map((row) => row.query), ['a b', 'https://a.test/x', '2026-10-01', 'x y']);
+    assert.equal(data.pages.length, 1);
+    assert.equal(data.totals.clicks, 10, 'the pages still give the totals');
+    for (const value of ['a \u202e b', ' \u0007 x  ', '😀'.repeat(150), `${'x'.repeat(198)}😀😀`, 'a\u200f \u200fb']) {
+      const once = queryText(value);
+      assert.equal(queryText(once), once, JSON.stringify(value));
+      assert.ok(once.length <= QUERY_CHARS);
+      assert.ok(!/[\ud800-\udbff]…$/.test(once), 'no half of a character before the ellipsis');
+    }
   });
 
   it('refuses a row of queries whose numbers are not counts, naming the row and column, not the value', async () => {

@@ -7,7 +7,7 @@
 /** @import { Metric, TableShape } from './columns.js' */
 
 import { normalizeUrl } from '../util/url.js';
-import { clip, collapseWhitespace } from '../util/strings.js';
+import { clip, collapseWhitespace, stripHidden } from '../util/strings.js';
 import { KNOWN_HEADERS, tableShape } from './columns.js';
 import { ImportError, malformed } from './errors.js';
 import { parseCount, parseDate, parsePosition } from './values.js';
@@ -89,11 +89,23 @@ export function compareQueries(a, b) {
 }
 
 /**
- * The text of a query as Seekwide keeps it: whitespace collapsed, hidden characters removed, at most `QUERY_CHARS`.
+ * The text of a query as Seekwide keeps it: hidden characters removed, then whitespace collapsed, at most
+ * `QUERY_CHARS` UTF-16 units, a cut marked with an ellipsis and never splitting a character in two.
+ *
+ * Guarantees: `queryText(queryText(x)) === queryText(x)`, which the stored import's check relies on. Hidden
+ * characters go first, so one between two spaces ("a \u202e b") cannot leave a double space behind (review of
+ * 2026-12-13).
  * @param {Cell|undefined} cell
  * @returns {string}
  */
-export const queryText = (cell) => clip(collapseWhitespace(String(cell ?? '')), QUERY_CHARS);
+export function queryText(cell) {
+  const text = collapseWhitespace(stripHidden(String(cell ?? '')));
+  if (text.length <= QUERY_CHARS) return text;
+  let end = QUERY_CHARS - 1;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return `${text.slice(0, end).trimEnd()}…`;
+}
 
 /**
  * Impression-weighted average of positions; null when no row with impressions has one.

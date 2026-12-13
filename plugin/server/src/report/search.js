@@ -9,7 +9,7 @@
 
 import { fold } from '../imports/columns.js';
 import { trafficOf } from '../imports/match.js';
-import { clicksOverImpressions } from '../imports/search-data.js';
+import { clicksOverImpressions, weightedPosition } from '../imports/search-data.js';
 import { SEVERITIES } from '../config.js';
 import { clip } from '../util/strings.js';
 import { plural } from './facts.js';
@@ -56,7 +56,7 @@ export const QUERY_CTR_NOTE =
   'Queries whose click-through rate is under half the median of the site\'s own queries at about the same position, among queries with 100 or more impressions. ' +
   'Neither Google nor Bing publishes an expected rate for a position, so queries are compared only with each other. ' +
   'A low rate can come from the title and description of the page shown, from what else the results page shows, or from what people wanted; it is a place to look, not a finding.';
-export const QUERY_CTR_TOO_FEW = 'Too few queries to compare: each position band needs 5 queries with 100 or more impressions.';
+export const QUERY_CTR_TOO_FEW = 'Too few queries to compare: a position band needs 5 queries with 100 or more impressions, and none has them.';
 export const QUERY_CTR_NONE = 'No query has a click-through rate under half the median at its position.';
 export const BRAND_MISSING = 'The profile names no brand, so brand searches are not counted apart. Add the brand\'s names with setup.';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -204,11 +204,20 @@ export function viewQueries(data, terms) {
       { label: 'Other searches', queries: formatCount(sums.other.queries), clicks: formatCount(sums.other.clicks), impressions: formatCount(sums.other.impressions), ctr: ctrText(sums.other.clicks, sums.other.impressions) },
     ];
   }
-  /** @type {Map<string, SearchImport['queries'][number]>} */
+  // Rows that differ only in letter case or accents ("Pricing", "pricing") are one target: their counts are added up
+  // and their positions weighted by impressions (review of 2026-12-13).
+  /** @type {Map<string, SearchImport['queries']>} */
   const byFolded = new Map();
-  for (const row of data.queries) if (!byFolded.has(fold(row.query))) byFolded.set(fold(row.query), row);
+  for (const row of data.queries) byFolded.set(fold(row.query), [...(byFolded.get(fold(row.query)) ?? []), row]);
+  /** @param {SearchImport['queries']} rows */
+  const combined = (rows) => ({
+    clicks: rows.reduce((sum, row) => sum + row.clicks, 0),
+    impressions: rows.reduce((sum, row) => sum + row.impressions, 0),
+    position: rows.length === 1 ? rows[0].position : weightedPosition(rows),
+  });
   const targets = (terms?.targets ?? []).map((target) => {
-    const row = byFolded.get(fold(target));
+    const rows = byFolded.get(fold(target));
+    const row = rows === undefined ? undefined : combined(rows);
     return row === undefined
       ? { query: target, found: false, clicks: '—', impressions: '—', ctr: '—', position: '—' }
       : { query: target, found: true, clicks: formatCount(row.clicks), impressions: formatCount(row.impressions), ctr: ctrText(row.clicks, row.impressions), position: positionText(row.position) };
