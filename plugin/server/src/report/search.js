@@ -7,13 +7,18 @@
 /** @import { PageMatch } from '../imports/match.js' */
 /** @import { FindingView } from './findings.js' */
 
+import { fold } from '../imports/columns.js';
 import { trafficOf } from '../imports/match.js';
-import { clicksOverImpressions } from '../imports/search-data.js';
+import { clicksOverImpressions, weightedPosition } from '../imports/search-data.js';
 import { SEVERITIES } from '../config.js';
 import { clip } from '../util/strings.js';
 import { plural } from './facts.js';
 
-/** @typedef {{data: SearchImport, match: PageMatch}} SearchEntry */
+/**
+ * @typedef {{brands: string[], targets: string[]}} SearchTerms
+ *   From the project profile: the brand's names, to count brand searches apart, and the target queries.
+ * @typedef {{data: SearchImport, match: PageMatch, terms?: SearchTerms}} SearchEntry
+ */
 /** @typedef {{impressions: number, clicks: number}} Traffic */
 
 const TOP_PAGES = 10;
@@ -36,6 +41,24 @@ export const CTR_NOTE =
   'A low rate can come from the title and description, from what else the results page shows, or from what people searched for; it is a place to look, not a finding.';
 const SOURCE_NAMES = { google_search_console: 'Google Search Console', bing_webmaster_tools: 'Bing Webmaster Tools' };
 const REPORT_NAMES = { google_search_console: 'Performance report', bing_webmaster_tools: 'Search Performance report' };
+/** Queries listed in the table of top queries. */
+const TOP_QUERIES = 10;
+/** Average positions from here to `NEAR_HIGH` are "within reach": the end of the first page and the second page. */
+export const NEAR_LOW = 8;
+export const NEAR_HIGH = 20;
+/** Queries with fewer impressions are not listed as within reach. */
+export const NEAR_MIN_IMPRESSIONS = 50;
+const NEAR_LISTED = 10;
+export const NEAR_NOTE =
+  'Queries whose average position is from 8 to 20, the end of the first page of results and the second, with 50 or more impressions. ' +
+  'A small improvement to the page that ranks for one can move it up to where people click; which page that is, the export does not say.';
+export const QUERY_CTR_NOTE =
+  'Queries whose click-through rate is under half the median of the site\'s own queries at about the same position, among queries with 100 or more impressions. ' +
+  'Neither Google nor Bing publishes an expected rate for a position, so queries are compared only with each other. ' +
+  'A low rate can come from the title and description of the page shown, from what else the results page shows, or from what people wanted; it is a place to look, not a finding.';
+export const QUERY_CTR_TOO_FEW = 'Too few queries to compare: a position band needs 5 queries with 100 or more impressions, and none has them.';
+export const QUERY_CTR_NONE = 'No query has a click-through rate under half the median at its position.';
+export const BRAND_MISSING = 'The profile names no brand, so brand searches are not counted apart. Add the brand\'s names with setup.';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export const SEARCH_ORDER_NOTE =
@@ -82,42 +105,144 @@ function median(values) {
  * @param {Map<string, string[]>} snippetFindings  Titles of the run's title and description findings per page address.
  */
 export function lowClickThrough(data, addressOf, snippetFindings) {
-  /** @typedef {{row: SearchImport['pages'][number], position: number, ctr: number}} Compared */
-  /** @type {Map<string, Compared[]>} */
-  const groups = new Map(BANDS.map((band) => [band.label, []]));
-  for (const page of data.pages) {
-    if (page.position === null || page.impressions < CTR_MIN_IMPRESSIONS) continue;
-    const rounded = Math.round(page.position);
-    const band = BANDS.find((item) => rounded >= item.low && rounded <= item.high);
-    if (band === undefined) continue;
-    groups.get(band.label)?.push({ row: page, position: page.position, ctr: page.clicks / page.impressions });
-  }
-  const bands = [];
-  const pages = [];
-  for (const band of BANDS) {
-    const rows = /** @type {Compared[]} */ (groups.get(band.label));
-    if (rows.length < CTR_MIN_BAND_PAGES) {
-      bands.push({ label: band.label, pages: rows.length, median: null });
-      continue;
-    }
-    const mid = median(rows.map((row) => row.ctr));
-    bands.push({ label: band.label, pages: rows.length, median: mid });
-    for (const row of rows) if (row.ctr < mid * CTR_SHARE) pages.push({ ...row, band: band.label, median: mid });
-  }
-  pages.sort((a, b) => b.row.impressions - a.row.impressions || (a.row.url < b.row.url ? -1 : 1));
+  const { bands, low } = compareInBands(data.pages);
+  low.sort((a, b) => b.row.impressions - a.row.impressions || (a.row.url < b.row.url ? -1 : 1));
   return {
-    bands: bands.map((band) => ({ label: band.label, pages: band.pages, median: band.median === null ? '—' : `${(band.median * 100).toFixed(1)}%` })),
+    bands: bands.map((band) => ({ label: band.label, pages: band.rows, median: band.median === null ? '—' : `${(band.median * 100).toFixed(1)}%` })),
     compared: bands.some((band) => band.median !== null),
-    listed: pages.length,
-    pages: pages.slice(0, CTR_LISTED).map((page) => ({
-      url: page.row.url,
-      impressions: formatCount(page.row.impressions),
-      position: positionText(page.position),
-      ctr: ctrText(page.row.clicks, page.row.impressions),
-      median: `${(page.median * 100).toFixed(1)}%`,
-      snippet: snippetFindings.get(addressOf(page.row)) ?? [],
+    listed: low.length,
+    pages: low.slice(0, CTR_LISTED).map((entry) => ({
+      url: entry.row.url,
+      impressions: formatCount(entry.row.impressions),
+      position: positionText(entry.row.position),
+      ctr: ctrText(entry.row.clicks, entry.row.impressions),
+      median: `${(entry.median * 100).toFixed(1)}%`,
+      snippet: snippetFindings.get(addressOf(entry.row)) ?? [],
     })),
     note: CTR_NOTE,
+  };
+}
+
+/**
+ * The rows of a table compared by click-through rate within position bands. Pure.
+ * @template {{clicks: number, impressions: number, position: number|null}} R
+ * @param {R[]} rows
+ * @returns {{bands: {label: string, rows: number, median: number|null}[], low: {row: R, band: string, median: number}[]}}
+ */
+function compareInBands(rows) {
+  /** @type {Map<string, R[]>} */
+  const groups = new Map(BANDS.map((band) => [band.label, []]));
+  for (const row of rows) {
+    if (row.position === null || row.impressions < CTR_MIN_IMPRESSIONS) continue;
+    const rounded = Math.round(row.position);
+    const band = BANDS.find((item) => rounded >= item.low && rounded <= item.high);
+    if (band !== undefined) groups.get(band.label)?.push(row);
+  }
+  const bands = [];
+  const low = [];
+  for (const band of BANDS) {
+    const members = /** @type {R[]} */ (groups.get(band.label));
+    if (members.length < CTR_MIN_BAND_PAGES) {
+      bands.push({ label: band.label, rows: members.length, median: null });
+      continue;
+    }
+    const mid = median(members.map((row) => row.clicks / row.impressions));
+    bands.push({ label: band.label, rows: members.length, median: mid });
+    for (const row of members) if (row.clicks / row.impressions < mid * CTR_SHARE) low.push({ row, band: band.label, median: mid });
+  }
+  return { bands, low };
+}
+
+/**
+ * Whether a folded query names a folded brand: as whole words, or, for a name of several words, as one word
+ * written without its spaces ("harborcoffee").
+ * @param {string} query
+ * @param {string} brand
+ */
+function namesBrand(query, brand) {
+  if (brand === '') return false;
+  if (` ${query} `.includes(` ${brand} `)) return true;
+  // Only a name of several words is looked for without its spaces; one word inside another ("acme" in "acmeville") is not the brand.
+  if (!brand.includes(' ')) return false;
+  return query.split(' ').includes(brand.replace(/ /g, ''));
+}
+
+/**
+ * What an import says about the searches people made, for the report; null when it has no queries. Pure.
+ * @param {SearchImport} data
+ * @param {SearchTerms} [terms]
+ */
+export function viewQueries(data, terms) {
+  if (data.queries.length === 0) return null;
+  const brands = (terms?.brands ?? []).map(fold).filter((name) => name !== '');
+  const isBrand = (/** @type {string} */ query) => brands.some((brand) => namesBrand(fold(query), brand));
+  /** @param {SearchImport['queries'][number]} row */
+  const line = (row) => ({
+    query: row.query,
+    clicks: formatCount(row.clicks),
+    impressions: formatCount(row.impressions),
+    ctr: ctrText(row.clicks, row.impressions),
+    position: positionText(row.position),
+    brand: brands.length > 0 && isBrand(row.query),
+  });
+  const near = data.queries
+    .filter((row) => row.position !== null && row.position >= NEAR_LOW && row.position <= NEAR_HIGH && row.impressions >= NEAR_MIN_IMPRESSIONS)
+    .sort((a, b) => b.impressions - a.impressions || (a.query < b.query ? -1 : 1));
+  const { bands, low } = compareInBands(data.queries);
+  low.sort((a, b) => b.row.impressions - a.row.impressions || (a.row.query < b.row.query ? -1 : 1));
+  let brand = null;
+  if (brands.length > 0) {
+    const sums = { brand: { queries: 0, clicks: 0, impressions: 0 }, other: { queries: 0, clicks: 0, impressions: 0 } };
+    for (const row of data.queries) {
+      const part = isBrand(row.query) ? sums.brand : sums.other;
+      part.queries += 1;
+      part.clicks += row.clicks;
+      part.impressions += row.impressions;
+    }
+    brand = [
+      { label: 'Brand searches', queries: formatCount(sums.brand.queries), clicks: formatCount(sums.brand.clicks), impressions: formatCount(sums.brand.impressions), ctr: ctrText(sums.brand.clicks, sums.brand.impressions) },
+      { label: 'Other searches', queries: formatCount(sums.other.queries), clicks: formatCount(sums.other.clicks), impressions: formatCount(sums.other.impressions), ctr: ctrText(sums.other.clicks, sums.other.impressions) },
+    ];
+  }
+  // Rows that differ only in letter case or accents ("Pricing", "pricing") are one target: their counts are added up
+  // and their positions weighted by impressions (review of 2026-12-13).
+  /** @type {Map<string, SearchImport['queries']>} */
+  const byFolded = new Map();
+  for (const row of data.queries) byFolded.set(fold(row.query), [...(byFolded.get(fold(row.query)) ?? []), row]);
+  /** @param {SearchImport['queries']} rows */
+  const combined = (rows) => ({
+    clicks: rows.reduce((sum, row) => sum + row.clicks, 0),
+    impressions: rows.reduce((sum, row) => sum + row.impressions, 0),
+    position: rows.length === 1 ? rows[0].position : weightedPosition(rows),
+  });
+  const targets = (terms?.targets ?? []).map((target) => {
+    const rows = byFolded.get(fold(target));
+    const row = rows === undefined ? undefined : combined(rows);
+    return row === undefined
+      ? { query: target, found: false, clicks: '—', impressions: '—', ctr: '—', position: '—' }
+      : { query: target, found: true, clicks: formatCount(row.clicks), impressions: formatCount(row.impressions), ctr: ctrText(row.clicks, row.impressions), position: positionText(row.position) };
+  });
+  const listedClicks = data.queries.reduce((sum, row) => sum + row.clicks, 0);
+  /** @type {string[]} */
+  const notes = [];
+  if (data.totals.clicks > listedClicks) {
+    notes.push(`The queries in the export add up to ${formatCount(listedClicks)} of the ${formatCount(data.totals.clicks)} clicks in the totals. Search Console leaves out rare queries to protect searchers' privacy${data.queries.length >= 1000 ? ' and exports at most 1,000 rows' : ''}, so the rest came from searches the file does not list.`);
+  }
+  return {
+    count: formatCount(data.queries.length),
+    top: data.queries.slice(0, TOP_QUERIES).map(line),
+    near: { listed: near.length, rows: near.slice(0, NEAR_LISTED).map(line), note: NEAR_NOTE },
+    clickThrough: {
+      compared: bands.some((band) => band.median !== null),
+      bands: bands.map((band) => ({ label: band.label, rows: band.rows, median: band.median === null ? '—' : `${(band.median * 100).toFixed(1)}%` })),
+      listed: low.length,
+      rows: low.slice(0, CTR_LISTED).map((entry) => ({ ...line(entry.row), median: `${(entry.median * 100).toFixed(1)}%` })),
+      note: QUERY_CTR_NOTE,
+    },
+    brand,
+    brandMissing: brands.length === 0 ? BRAND_MISSING : null,
+    targets,
+    notes,
   };
 }
 
@@ -127,7 +252,7 @@ export function lowClickThrough(data, addressOf, snippetFindings) {
  * @param {Map<string, number>} findingsByUrl  Findings of the run per page address.
  * @param {Map<string, string[]>} snippetFindings  Titles of the run's title and description findings per page address.
  */
-function viewSource({ data, match }, findingsByUrl, snippetFindings) {
+function viewSource({ data, match, terms }, findingsByUrl, snippetFindings) {
   const name = SOURCE_NAMES[data.source];
   const addresses = new Map([...match.byUrl.entries()].map(([address, row]) => [row, address]));
   const period = data.period === null ? null : `${data.period.start} to ${data.period.end}`;
@@ -147,6 +272,9 @@ function viewSource({ data, match }, findingsByUrl, snippetFindings) {
   }
   const over = clicksOverImpressions(data);
   if (over > 0) notes.push(`The export gives ${plural(over, 'page')} more clicks than impressions, so ${over === 1 ? 'its' : 'their'} click-through rate is over 100%; the figures are shown as the export states them.`);
+  if (data.source === 'google_search_console' && data.queries.length === 0) {
+    notes.push('This import has no table of queries, so no searches are shown. Search Console\'s CSV zip and Excel file have one; import one of them (again) to see the searches.');
+  }
   if (data.counts.skipped_pages > 0) notes.push(`${plural(data.counts.skipped_pages, 'row')} of the table of pages had an address Seekwide cannot use and ${data.counts.skipped_pages === 1 ? 'was' : 'were'} left out.`);
   return {
     name,
@@ -166,6 +294,7 @@ function viewSource({ data, match }, findingsByUrl, snippetFindings) {
     matchText,
     notes,
     clickThrough: lowClickThrough(data, (page) => addresses.get(page) ?? page.url, snippetFindings),
+    queries: viewQueries(data, terms),
     topPages: data.pages.slice(0, TOP_PAGES).map((page) => {
       const address = addresses.get(page) ?? page.url;
       // A crawled page without findings has 0; a page the audit does not have is "not crawled" (or unknown without the crawl).

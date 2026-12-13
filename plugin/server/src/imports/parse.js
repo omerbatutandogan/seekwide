@@ -13,7 +13,8 @@ import { searchTables } from './search-data.js';
 import { readWorkbook } from './xlsx.js';
 import { looksLikeZip, openZip } from './zip.js';
 
-export const IMPORT_SCHEMA_VERSION = 1;
+/** 2 keeps the export's queries; a stored import of version 1, written before, is read with no queries. */
+export const IMPORT_SCHEMA_VERSION = 2;
 export const IMPORT_SOURCES = /** @type {const} */ (['google_search_console', 'bing_webmaster_tools']);
 /** @typedef {typeof IMPORT_SOURCES[number]} ImportSource */
 

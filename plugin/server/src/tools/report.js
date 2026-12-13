@@ -136,13 +136,15 @@ export function reportTools(deps) {
         const named = args.search_data === undefined ? null : new Set(/** @type {string[]} */ (args.search_data));
         const sources = named === null ? [...IMPORT_SOURCES] : IMPORT_SOURCES.filter((source) => named.has(source));
         const search = [];
+        // The brand's names count brand searches apart; the target queries are looked up in the export's queries.
+        const terms = { brands: profile?.brand ? [profile.brand.name, ...(profile.brand.alternate_names ?? [])] : [], targets: profile?.target_queries ?? [] };
         for (const source of sources) {
           const data = await withStoreErrors(() => deps.loadSearchImport(projectDir, source));
           if (data === null) {
             if (args.search_data === undefined) continue;
             throw new ToolError(`No search data from ${source} was imported into this project. Import the export with search_data_import, or leave it out of search_data.`);
           }
-          search.push({ data, match: matchPages(data, run, await crawlOfRun(deps, run)) });
+          search.push({ data, match: matchPages(data, run, await crawlOfRun(deps, run)), terms });
         }
 
         const aiSearch = [];

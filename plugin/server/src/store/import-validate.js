@@ -9,7 +9,7 @@
 import { TABLE_LIMITS } from '../imports/csv.js';
 import { IMPORT_SCHEMA_VERSION } from '../imports/parse.js';
 import { IMPORT_MAX_BYTES } from '../imports/read-file.js';
-import { comparePages, weightedPosition } from '../imports/search-data.js';
+import { compareQueries, comparePages, QUERY_CHARS, queryText, weightedPosition } from '../imports/search-data.js';
 import { parseDate } from '../imports/values.js';
 import { stripHidden } from '../util/strings.js';
 import { MAX_URL_LENGTH, normalizeUrl } from '../util/url.js';
@@ -18,7 +18,8 @@ const SHA256 = /^[0-9a-f]{64}$/;
 /** Line breaks and tabs, which the import turns into spaces. */
 const BREAKS = /[\t\n\r\u2028\u2029]/;
 const MAX_POSITION = 1_000_000;
-const TOP_KEYS = ['schema_version', 'source', 'imported_at', 'file', 'period', 'pages', 'dates', 'filters', 'totals', 'counts'];
+const TOP_KEYS_V1 = ['schema_version', 'source', 'imported_at', 'file', 'period', 'pages', 'dates', 'filters', 'totals', 'counts'];
+const TOP_KEYS = [...TOP_KEYS_V1, 'queries'];
 
 /** @param {unknown} value */
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -42,6 +43,21 @@ const isText = (value, max) => typeof value === 'string' && value.length <= max 
 const isTime = (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
 /** @param {unknown} value */
 const isDate = (value) => typeof value === 'string' && parseDate(value) === value;
+
+/**
+ * @param {unknown} rows
+ * @returns {string|null}
+ */
+function queriesProblem(rows) {
+  if (!Array.isArray(rows) || rows.length > TABLE_LIMITS.maxRows) return 'is not a list of rows';
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (!hasKeys(row, ['query', 'clicks', 'impressions', 'position']) || !isCount(row.clicks) || !isCount(row.impressions) || !isPosition(row.position)) return 'has a row without valid numbers';
+    if (!isText(row.query, QUERY_CHARS) || row.query === '' || queryText(row.query) !== row.query) return 'has a row whose query is not a short line of text';
+    if (i > 0 && compareQueries(rows[i - 1], row) >= 0) return 'are not in order or name a query twice';
+  }
+  return null;
+}
 
 /**
  * @param {unknown} rows
@@ -72,9 +88,11 @@ function rowsProblem(rows, key) {
  */
 export function importProblem(value, source) {
   if (!isObject(value)) return 'the file is not a JSON object';
-  if (!hasKeys(value, TOP_KEYS)) return 'the file has fields the plugin does not write, or lacks some';
   const data = /** @type {Record<string, any>} */ (value);
-  if (data.schema_version !== IMPORT_SCHEMA_VERSION) return 'schema_version is not one this version reads';
+  // Version 1 was written before queries were kept; it is read with none.
+  const older = data.schema_version === 1;
+  if (!hasKeys(value, older ? TOP_KEYS_V1 : TOP_KEYS)) return 'the file has fields the plugin does not write, or lacks some';
+  if (!older && data.schema_version !== IMPORT_SCHEMA_VERSION) return 'schema_version is not one this version reads';
   if (data.source !== source) return 'source does not match the file name';
   if (!isTime(data.imported_at)) return 'imported_at is not a date';
   const file = data.file;
@@ -98,6 +116,10 @@ export function importProblem(value, source) {
   if (pages !== null || data.pages.length === 0) return `pages ${pages ?? 'is empty'}`;
   const dates = rowsProblem(data.dates, 'date');
   if (dates !== null) return `dates ${dates}`;
+  if (!older) {
+    const queries = queriesProblem(data.queries);
+    if (queries !== null) return `queries ${queries}`;
+  }
   const counts = data.counts;
   const countKeys = ['tables', 'other_tables', 'skipped_pages', 'merged_pages'];
   if (!hasKeys(counts, countKeys) || !countKeys.every((key) => isCount(counts[key]))) return 'counts does not hold valid numbers';

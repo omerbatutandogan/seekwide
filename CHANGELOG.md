@@ -4,6 +4,10 @@ Notable changes to Seekwide. Versions follow [semantic versioning](https://semve
 
 ## Unreleased
 
+### Added
+
+- **The searches people made, from a Search Console export.** `search_data_import` now reads the table of queries that Search Console's CSV zip and Excel file hold (`Queries.csv` / `Top queries`, `Sorgular.csv` / `En çok yapılan sorgular`), which it counted and left out before. The stored import keeps each query with its clicks, impressions and average position (at most 200 characters, whitespace collapsed, hidden characters removed), and the result lists the top 10. The report's search section gets "Searches": the top queries; queries within reach (average position 8 to 20, 50 or more impressions); queries whose click-through rate is under half the median of the site's own queries at about the same position, compared as pages are; brand and other searches counted apart when the profile names the brand; and the profile's target queries with their rows or "not in the export". The export does not say which page a query brought people to, so none of these names a page, and the report says how many of the clicks the listed queries account for, since Search Console leaves out rare ones. Queries are code in the reports, never markup or a link. The stored import's `schema_version` is 2; an import of version 1 is read with no queries, and the report says to import the file again to see them. Nothing is scored and no check is added, so the rule set stays 0.3.5. What Claude Code sees is unchanged: the skills do not mention the queries yet, and the tool's notes say what they are.
+
 ### Changed
 
 - **The README names its author.** Under the title: "by Ömer Batuhan Tandoğan", linked to https://omerbatutandogan.com/.

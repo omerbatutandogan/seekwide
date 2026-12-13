@@ -611,6 +611,13 @@ export function searchDataTools(deps) {
         if (source === 'google_search_console' && record.pages.length + record.counts.skipped_pages >= 1000) {
           notes.push('The table of pages has 1,000 rows, the most Search Console exports; pages beyond them are not in the file.');
         }
+        if (source === 'google_search_console' && record.queries.length === 0) {
+          notes.push('The file has no table of queries, so the report shows no searches. Search Console\'s CSV zip and Excel file have one; a Pages table saved alone does not.');
+        }
+        if (record.queries.length > 0) {
+          notes.push('The queries are what people searched for, as the export lists them; Search Console leaves out rare ones. They are kept in .seekwide/imports/ on this computer only.');
+          if (record.queries.length >= 1000) notes.push('The table of queries has 1,000 rows, the most Search Console exports; queries beyond them are not in the file.');
+        }
         const { totals } = record;
         return {
           source,
@@ -622,8 +629,10 @@ export function searchDataTools(deps) {
           totals: { ...totals, ctr: totals.impressions > 0 ? Math.round((totals.clicks / totals.impressions) * 10000) / 10000 : null },
           pages: record.pages.length,
           dates: record.dates.length,
+          queries: record.queries.length,
           counts: record.counts,
           top_pages: record.pages.slice(0, LISTED),
+          top_queries: record.queries.slice(0, LISTED),
           match,
           priority_pages: priority,
           notes,

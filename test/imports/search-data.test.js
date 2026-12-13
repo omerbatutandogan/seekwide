@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { metricOf, tableShape } from '../../plugin/server/src/imports/columns.js';
 import { ImportError } from '../../plugin/server/src/imports/errors.js';
 import { importExport } from '../../plugin/server/src/imports/parse.js';
+import { QUERY_CHARS, queryText } from '../../plugin/server/src/imports/search-data.js';
 import { parseCount, parseDate, parsePosition } from '../../plugin/server/src/imports/values.js';
 import { SITE, bingPagesCsv, csv, googleXlsx, googleZipEnglish, googleZipTurkish, googleZipTurkishDownload, bingPageTrafficDownload } from '../helpers/exports.js';
 import { assertWithin, cpuNow } from '../helpers/timing.js';
@@ -47,8 +48,19 @@ describe('tableShape', () => {
     assert.equal(tableShape([['Filter', 'Value'], ['Search type', 'Web']]).kind, 'filters');
   });
 
-  it('calls anything else other: queries, a missing metric, a mixed column, two key columns, a date in another format', () => {
-    assert.equal(tableShape([['Top queries', 'Clicks', 'Impressions'], ['pricing', '1', '2']]).kind, 'other');
+  it('knows a table of queries by its header, in English and Turkish, and not countries or devices', () => {
+    assert.deepEqual(tableShape([['Top queries', 'Clicks', 'Impressions'], ['pricing', '1', '2']]), { kind: 'queries', key: 0, metrics: { clicks: 1, impressions: 2 }, duplicated: [], width: 3 });
+    assert.equal(tableShape([['En çok yapılan sorgular', 'Tıklamalar', 'Gösterimler'], ['fiyat', '1', '2']]).kind, 'queries');
+    assert.equal(tableShape([['EN ÇOK YAPILAN SORGULAR', 'Tıklamalar', 'Gösterimler'], ['fiyat', '1', '2']]).kind, 'queries');
+    assert.equal(tableShape([['Country', 'Clicks', 'Impressions'], ['Turkey', '1', '2']]).kind, 'other');
+    assert.equal(tableShape([['Cihaz', 'Tıklamalar', 'Gösterimler'], ['Mobil', '1', '2']]).kind, 'other');
+    // The header decides, so a query that is an address or a date keeps its table (review of 2026-12-13).
+    assert.equal(tableShape([['Query', 'Clicks', 'Impressions'], ['https://a.test/', '1', '2'], ['pricing', '1', '2']]).kind, 'queries');
+    assert.equal(tableShape([['Top queries', 'Clicks', 'Impressions'], ['https://a.test/', '1', '2']]).kind, 'queries');
+    assert.equal(tableShape([['Top queries', 'Clicks', 'Impressions'], ['2026-10-01', '1', '2']]).kind, 'queries');
+  });
+
+  it('calls anything else other: a missing metric, a mixed column, two key columns, a date in another format', () => {
     assert.equal(tableShape([['Page', 'Impressions'], ['https://a.test/', '2']]).kind, 'other');
     assert.equal(tableShape([['Page', 'Clicks', 'Impressions'], ['https://a.test/', '1', '2'], ['(other)', '1', '2']]).kind, 'other');
     assert.equal(tableShape([['Page', 'Query', 'Clicks', 'Impressions'], ['https://a.test/', 'q', '1', '2']]).kind, 'other');
@@ -91,7 +103,8 @@ describe('importExport', () => {
     assert.deepEqual(data.period, { start: '2026-10-01', end: '2026-10-03', from: 'file' });
     assert.deepEqual(data.totals, { clicks: 175, impressions: 7750, position: 5.52, from: 'dates' });
     assert.deepEqual(data.filters, [{ name: 'Search type', value: 'Web' }, { name: 'Date', value: 'Last 3 days' }]);
-    assert.deepEqual(data.counts, { tables: 7, other_tables: 4, skipped_pages: 0, merged_pages: 0 });
+    assert.deepEqual(data.queries, [{ query: 'pricing', clicks: 30, impressions: 900, position: 3.2 }]);
+    assert.deepEqual(data.counts, { tables: 7, other_tables: 3, skipped_pages: 0, merged_pages: 0 });
   });
 
   it('reads the same download from a Turkish interface: Turkish metric names, grouped thousands and decimal commas', async () => {
@@ -108,7 +121,8 @@ describe('importExport', () => {
     assert.equal(data.totals.impressions, 900);
     assert.equal(data.totals.from, 'dates');
     assert.deepEqual(data.filters, [{ name: 'Arama türü', value: 'Web (metin tabanlı)' }, { name: 'Tarih', value: 'Son 3 ay' }]);
-    assert.deepEqual(data.counts, { tables: 7, other_tables: 4, skipped_pages: 0, merged_pages: 0 });
+    assert.deepEqual(data.queries, [{ query: 'fiyat', clicks: 5, impressions: 45, position: 3.96 }]);
+    assert.deepEqual(data.counts, { tables: 7, other_tables: 3, skipped_pages: 0, merged_pages: 0 });
   });
 
   it('refuses a Turkish export whose metric columns use names neither a help page nor a download gives', async () => {
@@ -126,6 +140,7 @@ describe('importExport', () => {
     const data = await read(googleXlsx());
     assert.equal(data.file.format, 'xlsx');
     assert.equal(data.pages.length, 5);
+    assert.deepEqual(data.queries, [{ query: 'pricing', clicks: 30, impressions: 900, position: 3.2 }]);
     assert.deepEqual(data.period, { start: '2026-10-01', end: '2026-10-03', from: 'file' });
     assert.equal(data.totals.clicks, 175);
   });
@@ -136,6 +151,7 @@ describe('importExport', () => {
     assert.deepEqual(data.pages.map((page) => [page.url, page.clicks, page.impressions]), [[`${SITE}/`, 30, 800], [`${SITE}/about`, 4, 200]]);
     assert.deepEqual(data.totals, { clicks: 34, impressions: 1000, position: 3.96, from: 'pages' });
     assert.equal(data.period, null);
+    assert.deepEqual(data.queries, []);
     const stated = await importExport({ bytes: Buffer.from(bingPagesCsv()), path: 'b.csv', source: 'bing_webmaster_tools', importedAt: AT, period: { start: '2026-08-01', end: '2026-10-31' } });
     assert.deepEqual(stated.period, { start: '2026-08-01', end: '2026-10-31', from: 'user' });
   });
@@ -248,5 +264,59 @@ describe('importExport', () => {
 
   it('is deterministic: the same bytes give the same record', async () => {
     assert.deepEqual(await read(googleZipEnglish()), await read(googleZipEnglish()));
+  });
+});
+
+describe('the table of queries', () => {
+  const page = csv(['Top pages', 'Clicks', 'Impressions', 'CTR', 'Position'], [[`${SITE}/`, 10, 100, '10%', 3]]);
+  const zipWith = (/** @type {(string|number)[][]} */ rows, /** @type {string} */ name = 'Top queries') => makeZip([
+    { name: 'Pages.csv', data: page },
+    { name: 'Queries.csv', data: csv([name, 'Clicks', 'Impressions', 'CTR', 'Position'], rows) },
+  ]);
+
+  it('orders queries by clicks, then impressions, then text, and merges a query written twice with a weighted position', async () => {
+    const data = await read(zipWith([['b', 1, 10, '10%', 2], ['a', 1, 10, '10%', 4], ['c', 5, 50, '10%', 1], ['b', 2, 30, '6%', 6]]));
+    assert.deepEqual(data.queries, [
+      { query: 'c', clicks: 5, impressions: 50, position: 1 },
+      { query: 'b', clicks: 3, impressions: 40, position: 5 },
+      { query: 'a', clicks: 1, impressions: 10, position: 4 },
+    ]);
+  });
+
+  it('collapses whitespace, removes hidden characters, clips a long query and leaves out a row with no query', async () => {
+    const long = 'x'.repeat(250);
+    const data = await read(zipWith([['  two   words\u202e ', 2, 20, '10%', 3], [long, 1, 10, '10%', 4], ['', 1, 10, '10%', 5]]));
+    assert.deepEqual(data.queries.map((row) => row.query), ['two words', `${'x'.repeat(199)}…`]);
+  });
+
+  it('keeps a query that has a hidden character between spaces, is an address or a date, and stores it (review of 2026-12-13)', async () => {
+    const data = await read(zipWith([['a \u202e b', 3, 30, '10%', 2], ['https://a.test/x', 2, 20, '10%', 3], ['2026-10-01', 1, 10, '10%', 4], ['x \u200f\u0007 y', 1, 9, '10%', 5]]));
+    assert.deepEqual(data.queries.map((row) => row.query), ['a b', 'https://a.test/x', '2026-10-01', 'x y']);
+    assert.equal(data.pages.length, 1);
+    assert.equal(data.totals.clicks, 10, 'the pages still give the totals');
+    for (const value of ['a \u202e b', ' \u0007 x  ', '😀'.repeat(150), `${'x'.repeat(198)}😀😀`, 'a\u200f \u200fb']) {
+      const once = queryText(value);
+      assert.equal(queryText(once), once, JSON.stringify(value));
+      assert.ok(once.length <= QUERY_CHARS);
+      assert.ok(!/[\ud800-\udbff]…$/.test(once), 'no half of a character before the ellipsis');
+    }
+  });
+
+  it('refuses a row of queries whose numbers are not counts, naming the row and column, not the value', async () => {
+    await assert.rejects(read(zipWith([['secret query', 'many', 10, '10%', 4]])), (error) => {
+      assert.ok(error instanceof ImportError);
+      assert.match(error.message, /row 2 of the table of queries, column 2 \(clicks\)/);
+      assert.doesNotMatch(error.message, /secret/);
+      return true;
+    });
+  });
+
+  it('refuses a file with two tables of queries', async () => {
+    const two = makeZip([
+      { name: 'Pages.csv', data: page },
+      { name: 'Queries.csv', data: csv(['Top queries', 'Clicks', 'Impressions'], [['a', 1, 2]]) },
+      { name: 'Sorgular.csv', data: csv(['Sorgular', 'Tıklamalar', 'Gösterimler'], [['b', 1, 2]]) },
+    ]);
+    await assert.rejects(read(two), importError('UNSUPPORTED', /more than one table of queries/));
   });
 });
