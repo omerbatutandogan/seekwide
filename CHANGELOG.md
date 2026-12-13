@@ -2,7 +2,9 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.24.0 (2026-12-13)
+
+Keyword features: the searches people made, from Search Console exports of the whole site or of one page; whether each page uses the words of its searches; keyword research read from free exports of Bing Webmaster Tools and Google Trends; and what to write next. Rule set 0.3.6: seven information checks, `seo.keywords.*`, are added and never scored, so the audit has 172 checks, still 115 of them scored, and no score changes. What Claude Code sees changes: the skills ask one thing at a time, and the tools describe the new imports.
 
 ### Added
 
