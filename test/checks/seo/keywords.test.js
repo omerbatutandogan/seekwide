@@ -125,6 +125,7 @@ describe('seo.keywords.search_without_page', () => {
         count: 3,
       },
       expected: 'A page whose title or main heading uses the words of each search',
+      detail: 'No crawled page uses these searches in its title or main heading: “decaf coffee” (600 impressions, average position 18.0), “coffee beans” (300 impressions, average position 12.5), “Espresso machine” (a target search in the profile).',
     });
   });
 
@@ -204,6 +205,7 @@ describe('seo.keywords.shared_query', () => {
         other_pages: [{ url: `${SITE}/coffee/cold-brew`, impressions: 120, position: 4.5 }, { url: `${SITE}/not-crawled`, impressions: 15, position: 20 }],
       },
       expected: 'When the pages are about the same thing, one page that is clearly the one for this search',
+      detail: `Google showed this page and 2 other pages for “Cold Brew”: ${SITE}/coffee/cold-brew (120 impressions, average position 4.5), ${SITE}/not-crawled (15 impressions, average position 20.0).`,
     });
     const check = checks.find((def) => def.id === 'seo.keywords.shared_query');
     assert.match(check?.recommendation ?? '', /Never noindex or delete a page because of this alone/);
@@ -253,5 +255,15 @@ describe('searches in the reports', () => {
     for (const line of md.split('\n').filter((row) => row.startsWith('|') && row.includes('tick'))) {
       assert.ok(!/(?<!\\)\|b /.test(line), line);
     }
+  });
+});
+
+describe('the sentences of the keyword findings (review of 2026-12-13)', () => {
+  it('says the searches without a page and the pages sharing a search in words, with counts', async () => {
+    const { searchesSentenceForTest, sharedSentenceForTest } = await import('../../../plugin/server/src/checks/seo/keywords.js');
+    assert.equal(searchesSentenceForTest([{ query: 'web tasarım', source: 'search_console', impressions: 1240, position: 18.25 }, { query: 'logo', source: 'profile' }]),
+      'No crawled page uses these searches in its title or main heading: “web tasarım” (1,240 impressions, average position 18.3), “logo” (a target search in the profile).');
+    assert.equal(sharedSentenceForTest('fiyat', [{ url: 'https://shop.test/a', impressions: 12, position: 4 }]),
+      'Google showed this page and another page for “fiyat”: https://shop.test/a (12 impressions, average position 4.0).');
   });
 });

@@ -165,7 +165,7 @@ const notInDescription = placeCheck({
 const searchWithoutPage = {
   ...KEYWORDS,
   id: 'seo.keywords.search_without_page',
-  title: 'Searches no page is about',
+  title: 'Searches no crawled page names in its title or main heading',
   description:
     `Lists the searches no indexable crawled page uses in its first title or first <h1>: the searches of the imported Search Console export with ${MIN_IMPRESSIONS} or more impressions that do not name the brand (the profile's brand names), and every target query of the profile. ` +
     `A page uses a search when it holds every significant word of it as a whole word. ${COMPARED} ` +
@@ -209,10 +209,37 @@ const searchWithoutPage = {
       evidence: {
         observed: { searches: missing.slice(0, SEARCHES_LISTED).map(({ entry }) => entry), count: missing.length },
         expected: 'A page whose title or main heading uses the words of each search',
+        // The same list as a sentence: the report clips the observed JSON, and a person reads this one (review of 2026-12-13).
+        detail: searchesSentence(/** @type {{query: string, source: string, impressions?: number, position?: number|null}[]} */ (missing.map(({ entry }) => entry))),
       },
     }];
   },
 };
+
+/** A count with thousands separated by commas, as the report writes counts. @param {number} n */
+const count = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/**
+ * The searches of `search_without_page` as one sentence, at most `SEARCHES_LISTED` of them.
+ * @param {{query: string, source: string, impressions?: number, position?: number|null}[]} searches
+ */
+function searchesSentence(searches) {
+  const shown = searches.slice(0, SEARCHES_LISTED).map((entry) => entry.source === 'profile'
+    ? `“${entry.query}” (a target search in the profile)`
+    : `“${entry.query}” (${count(entry.impressions ?? 0)} impressions${typeof entry.position === 'number' ? `, average position ${entry.position.toFixed(1)}` : ''})`);
+  const more = searches.length > shown.length ? `, and ${searches.length - shown.length} more` : '';
+  return `No crawled page uses these searches in its title or main heading: ${shown.join(', ')}${more}.`;
+}
+
+/**
+ * The other pages of a shared search as one sentence.
+ * @param {string} query
+ * @param {{url: string, impressions: number, position: number|null}[]} others
+ */
+function sharedSentence(query, others) {
+  const listed = others.slice(0, SHARED_OTHERS_LISTED).map((other) => `${other.url} (${count(other.impressions)} impressions${typeof other.position === 'number' ? `, average position ${other.position.toFixed(1)}` : ''})`);
+  return `Google showed this page and ${others.length === 1 ? 'another page' : `${others.length} other pages`} for “${query}”: ${listed.join(', ')}.`;
+}
 
 /** @type {CheckDef} */
 const unlinkedMention = {
@@ -320,6 +347,7 @@ const sharedQuery = {
               other_pages: search.pages.filter((other) => other !== showing).slice(0, SHARED_OTHERS_LISTED),
             },
             expected: 'When the pages are about the same thing, one page that is clearly the one for this search',
+            detail: sharedSentence(search.query, search.pages.filter((other) => other !== showing)),
           },
         });
       }
@@ -336,3 +364,6 @@ const sharedQuery = {
 };
 
 export const keywordChecks = [notInTitle, notInH1, notInDescription, searchWithoutPage, unlinkedMention, sharedQuery];
+
+/** For tests only. */
+export { searchesSentence as searchesSentenceForTest, sharedSentence as sharedSentenceForTest };
