@@ -108,11 +108,21 @@ describe('findings_query', () => {
     const fake = makeDeps({ runs: [makeRun('r', [big])] });
     const result = await tool(fake, 'findings_query').handler({});
     const evidence = result.findings[0].evidence;
-    assert.equal(evidence.observed.length, LIMITS.maxStringLength);
+    assert.equal(evidence.observed.length, LIMITS.maxObservedLength, 'an observed text, a list written out, gets more room');
     assert.equal(evidence.expected.length, 10);
     assert.equal(evidence.detail.nested[0].length, LIMITS.maxStringLength);
     assert.ok(JSON.stringify(result).length < 10_000);
     assert.equal(fake.runs[0].findings[0].evidence.observed.length, 5_000_000);
+  });
+
+  it('names the run\'s rule set, and with a check id whether that check ran and why not', async () => {
+    const run = { ...makeRun('r', FINDINGS), checks: [{ id: 'seo.keywords.search_without_page', module: 'seo', status: 'skipped', skip_reason: 'Needs the searches people made.', applicable: 0, passed: 0, failed: 0 }] };
+    const fake = makeDeps({ runs: [/** @type {Run} */ (run)] });
+    const skipped = await tool(fake, 'findings_query').handler({ check_id: 'seo.keywords.search_without_page' });
+    assert.equal(skipped.rules_version, '0.1.0');
+    assert.deepEqual(skipped.check, { status: 'skipped', skip_reason: 'Needs the searches people made.', applicable: 0 });
+    assert.equal((await tool(fake, 'findings_query').handler({ check_id: 'seo.keywords.researched_without_page' })).check, null, 'a check the run did not know');
+    assert.equal('check' in (await tool(fake, 'findings_query').handler({})), false);
   });
 
   it('explains a missing run and rejects malformed run ids', async () => {

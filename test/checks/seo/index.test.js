@@ -49,6 +49,13 @@ test('the SEO module ships exactly the checks in CHECKS-SPEC.md', () => {
     'seo.https.site_not_https',
     'seo.indexing.homepage_noindex',
     'seo.indexing.noindex_in_sitemap',
+    'seo.keywords.researched_without_page',
+    'seo.keywords.search_without_page',
+    'seo.keywords.shared_query',
+    'seo.keywords.target_not_in_description',
+    'seo.keywords.target_not_in_h1',
+    'seo.keywords.target_not_in_title',
+    'seo.keywords.unlinked_mention',
     'seo.local.geo_imprecise',
     'seo.local.inconsistent',
     'seo.local.price_range_long',
@@ -157,6 +164,13 @@ test('severity, weight, confidence, scope and requirements match the spec', () =
     'seo.cwv.lab_lcp': ['low', 2, 'likely', 'page', ['lab_data']],
     'seo.cwv.lab_cls': ['low', 2, 'likely', 'page', ['lab_data']],
     'seo.cwv.lab_tbt': ['low', 1, 'likely', 'page', ['lab_data']],
+    'seo.keywords.target_not_in_title': ['info', 0, 'likely', 'page', ['page_targets']],
+    'seo.keywords.target_not_in_h1': ['info', 0, 'likely', 'page', ['page_targets']],
+    'seo.keywords.target_not_in_description': ['info', 0, 'likely', 'page', ['page_targets']],
+    'seo.keywords.search_without_page': ['info', 0, 'likely', 'site', ['search_queries']],
+    'seo.keywords.unlinked_mention': ['info', 0, 'likely', 'page', ['page_targets']],
+    'seo.keywords.shared_query': ['info', 0, 'likely', 'page', ['page_queries']],
+    'seo.keywords.researched_without_page': ['info', 0, 'likely', 'site', ['keyword_research']],
   };
   for (const check of checks) {
     const [severity, weight, confidence, scope, requires] = spec[check.id];
@@ -166,7 +180,7 @@ test('severity, weight, confidence, scope and requirements match the spec', () =
       check.id,
     );
     assert.equal(check.module, 'seo');
-    const verified = /^seo\.product\./.test(check.id) ? '2026-12-04'
+    const verified = /^seo\.keywords\./.test(check.id) ? '2026-12-13' : /^seo\.product\./.test(check.id) ? '2026-12-04'
       : /^seo\.(?:hreflang|local|article)\.|^seo\.content\.template_/.test(check.id) ? '2026-11-24' : '2026-11-11';
     assert.equal(check.last_verified, verified, check.id);
   }

@@ -102,6 +102,10 @@ export {};
 // Checks: types/checks.js
 /** @typedef {import('./types/checks.js').InlinkRef} InlinkRef */
 /** @typedef {import('./types/checks.js').CheckContext} CheckContext */
+/** @typedef {import('./types/checks.js').PageTarget} PageTarget */
+/** @typedef {import('./types/checks.js').PageQueries} PageQueries */
+/** @typedef {import('./types/checks.js').SearchQueryRow} SearchQueryRow */
+/** @typedef {import('./types/checks.js').KeywordRow} KeywordRow */
 /** @typedef {import('./types/checks.js').CheckResult} CheckResult */
 /** @typedef {import('./types/checks.js').CheckDef} CheckDef */
 /** @typedef {import('./types/checks.js').Finding} Finding */

@@ -230,11 +230,13 @@ test('scores and coverage are reported for every module', () => {
     'security.wordpress.core_vulnerable', 'security.wordpress.plugin_vulnerable', 'security.wordpress.theme_vulnerable', 'security.wordpress.version_unknown',
     'seo.cwv.field_cls', 'seo.cwv.field_inp', 'seo.cwv.field_lcp', 'seo.cwv.lab_cls', 'seo.cwv.lab_lcp', 'seo.cwv.lab_tbt',
     'seo.https.not_enforced', 'seo.https.site_not_https',
+    'seo.keywords.researched_without_page', 'seo.keywords.search_without_page', 'seo.keywords.shared_query', 'seo.keywords.target_not_in_description', 'seo.keywords.target_not_in_h1', 'seo.keywords.target_not_in_title', 'seo.keywords.unlinked_mention',
     'smo.og.image_broken', 'smo.og.image_heavy', 'smo.og.image_preview_shape', 'smo.og.image_too_small',
   ]);
-  assert.equal(seo.checks_skipped, 8);
-  assert.equal(seo.checks_total, 70);
-  assert.equal(seo.coverage, 0.89);
+  // The keyword checks need searches from the profile or a Search Console or Bing import, which this audit was not given.
+  assert.equal(seo.checks_skipped, 15);
+  assert.equal(seo.checks_total, 77);
+  assert.equal(seo.coverage, 0.81);
   assert.equal(links.checks_skipped, 1);
   // The header checks count toward a score of their own (security_headers), which a local crawl cannot give.
   assert.equal(security.checks_total, 5);
@@ -248,7 +250,13 @@ test('scores and coverage are reported for every module', () => {
 });
 
 test('with Core Web Vitals collected, every SEO check runs on a complete crawl with a sitemap', () => {
-  const withVitals = runChecks(allChecks(), buildContext(crawl, { vitals: makeVitals() }), { detectedAt: NOW });
+  // The searches the keyword checks need: the home page's own, which it uses in its title, heading and description, and
+  // two pages' exports that share no search.
+  const pageQueries = [crawl.start_url, crawl.pages.find((page) => page.url !== crawl.start_url)?.url ?? ''].map((url, i) => ({
+    url, queries: [{ query: `search ${i}`, clicks: 0, impressions: 5, position: 9 }],
+  }));
+  const keywords = { pageTargets: [{ url: crawl.start_url, query: 'Fixture home' }], targetQueries: ['Fixture home'], pageQueries, keywordResearch: [{ keyword: 'Fixture home', impressions: 10, trend: [] }] };
+  const withVitals = runChecks(allChecks(), buildContext(crawl, { vitals: makeVitals(), ...keywords }), { detectedAt: NOW });
   // On this machine only the two https checks of the origin, which need the deployed site, are left out.
   assert.deepEqual(withVitals.checks.filter((stat) => stat.module === 'seo' && stat.status !== 'run').map((stat) => stat.id), ['seo.https.not_enforced', 'seo.https.site_not_https']);
   assert.equal(withVitals.modules.seo.coverage, 0.97);
@@ -256,7 +264,7 @@ test('with Core Web Vitals collected, every SEO check runs on a complete crawl w
   // The measured values are all good, so the findings are the same as without them.
   assert.deepEqual(withVitals.findings, audit.findings);
   // Read as a crawl of a deployed site, every SEO check runs.
-  const live = runChecks(allChecks(), buildContext({ ...crawl, options: { ...crawl.options, local: false } }, { vitals: makeVitals() }), { detectedAt: NOW });
+  const live = runChecks(allChecks(), buildContext({ ...crawl, options: { ...crawl.options, local: false } }, { vitals: makeVitals(), ...keywords }), { detectedAt: NOW });
   assert.equal(live.modules.seo.coverage, 1);
   assert.equal(live.modules.seo.checks_skipped, 0);
 });

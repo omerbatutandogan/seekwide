@@ -14,6 +14,7 @@ import { viewReviews } from './reviews.js';
 import { viewYoutube } from './youtube.js';
 import { viewSocial } from './social.js';
 import { viewReach } from './reach.js';
+import { viewKeywords } from './keywords.js';
 import { viewProgress } from './progress.js';
 import { viewObservations } from './observations.js';
 import { aiAccessNotJudged } from '../util/ai-summary.js';
@@ -91,6 +92,14 @@ function readOptions(run, options) {
   if (!Array.isArray(youtube) || !youtube.every((entry) => typeof obj(entry).source === 'string' && Array.isArray(obj(entry).rows))) throw new TypeError('youtube must be an array of YouTube Studio imports.');
   const social = o.social ?? null;
   if (social !== null && (obj(social).source !== 'social_search_terms' || !Array.isArray(obj(social).rows))) throw new TypeError('social must be an import of social search terms.');
+  const keywords = o.keywords ?? null;
+  if (keywords !== null) {
+    const k = obj(keywords);
+    const places = k.places;
+    if (obj(k.data).source !== 'bing_keyword_research' || !(k.google === null || obj(k.google).source === 'google_search_console') || !(places === null || (Array.isArray(places) && places.every((item) => typeof item === 'string')))) {
+      throw new TypeError('keywords must be {data, google, places} with a keyword research import.');
+    }
+  }
   const reach = o.reach ?? [];
   if (!Array.isArray(reach) || !reach.every((entry) => ['tiktok_overview', 'x_post_analytics', 'instagram_content'].includes(String(obj(entry).source)))) throw new TypeError('reach must be an array of social reach imports.');
   const logs = o.logs ?? null;
@@ -123,6 +132,7 @@ function readOptions(run, options) {
     youtube: /** @type {import('../imports/youtube-record.js').YoutubeImport[]} */ (youtube),
     social: /** @type {import('../imports/social-record.js').SocialImport|null} */ (social),
     reach: /** @type {import('../imports/reach-record.js').ReachImport[]} */ (reach),
+    keywords: /** @type {Parameters<typeof viewKeywords>[0]} */ (keywords),
     progress: /** @type {{runs: import('./progress.js').ProgressRun[], total: number, unreadable: number}|null} */ (progress),
     reviews: /** @type {{data: import('../imports/reviews-record.js').ReviewImport, declared: string[]|null}|null} */ (reviews),
     recommendations: recommendations.map((item, index) => {
@@ -310,6 +320,7 @@ export function buildReport(run, options = {}) {
     ai: aiView,
     observations: viewObservations(run),
     search: viewSearch(opts.search, findings),
+    keywords: viewKeywords(opts.keywords),
     links: viewLinks(opts.links),
     reviews: opts.reviews === null ? null : viewReviews(opts.reviews.data, opts.reviews.declared),
     youtube: viewYoutube(opts.youtube),

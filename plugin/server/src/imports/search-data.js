@@ -8,7 +8,7 @@
 
 import { normalizeUrl } from '../util/url.js';
 import { clip, collapseWhitespace, stripHidden } from '../util/strings.js';
-import { KNOWN_HEADERS, tableShape } from './columns.js';
+import { KNOWN_HEADERS, fold, tableShape } from './columns.js';
 import { ImportError, malformed } from './errors.js';
 import { parseCount, parseDate, parsePosition } from './values.js';
 
@@ -281,4 +281,35 @@ export function searchTables(tables) {
     totals: { clicks: sum('clicks'), impressions: sum('impressions'), position: weightedPosition(totalsFrom), from: dates.length > 0 ? 'dates' : 'pages' },
     counts: { tables: shaped.length, other_tables: shaped.filter((table) => table.shape.kind === 'other').length, skipped_pages: skipped, merged_pages: merged },
   };
+}
+
+/**
+ * Names of the filter by page after `fold`: "Sayfa" as a real Turkish download wrote it on 2026-12-13, and "Page",
+ * the English name, which is assumed: no English download filtered by page has been seen.
+ */
+const PAGE_FILTERS = ['sayfa', 'page'];
+
+/**
+ * The page a Search Console export was filtered to, or null for an export of the whole site.
+ *
+ * Guarantees: an export whose filters name a page filter and whose table of pages holds exactly one page (once
+ * normalized, with no row skipped) is that page's, and its queries are that page's; an export with a page filter and
+ * any other table of pages is refused with an `ImportError` that names no value. The filter's own value is never
+ * read: its leading "+" does not say whether the filter was "URLs containing" or "Exact URL".
+ * @param {SearchTables} data
+ * @returns {string|null}
+ */
+export function pageOfExport(data) {
+  if (!data.filters.some((row) => PAGE_FILTERS.includes(fold(row.name)))) return null;
+  const again = 'In Search Console, filter by Page with "Exact URL" ("Tam URL" in Turkish), then export again.';
+  if (data.pages.length === 0 && data.counts.skipped_pages === 0) {
+    throw new ImportError('UNSUPPORTED', `The export is filtered by page, but its table of pages lists no page, so its queries cannot be tied to a page. ${again}`);
+  }
+  if (data.pages.length !== 1 || data.counts.skipped_pages > 0) {
+    throw new ImportError(
+      'UNSUPPORTED',
+      `The export is filtered by page, but its table of pages lists more than one page, or a page that could not be read, so its queries cannot be tied to one page. ${again}`,
+    );
+  }
+  return data.pages[0].url;
 }

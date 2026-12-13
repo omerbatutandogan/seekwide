@@ -12,6 +12,7 @@ import { httpChecks } from './http.js';
 import { hreflangChecks } from './hreflang.js';
 import { httpsChecks } from './https.js';
 import { indexingChecks } from './indexing.js';
+import { keywordChecks } from './keywords.js';
 import { localChecks } from './local.js';
 import { metaDescriptionChecks } from './meta-description.js';
 import { mobileChecks } from './mobile.js';
@@ -48,4 +49,5 @@ export const checks = [
   ...productChecks,
   ...socialChecks,
   ...cwvChecks,
+  ...keywordChecks,
 ];

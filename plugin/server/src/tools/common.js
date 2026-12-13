@@ -177,7 +177,7 @@ export function clipValue(value, depth = 0) {
 
 /**
  * A stored finding as a tool returns it: every text field clipped like
- * `clipValue`, its URL as the store gives it (at most 2048 characters, see
+ * `clipValue` (an observed text of its evidence to `LIMITS.maxObservedLength`), its URL as the store gives it (at most 2048 characters, see
  * `clipStoredUrl`) and up to `LIMITS.maxRelatedUrls` related URLs.
  * @param {Record<string, unknown>} finding
  * @returns {Record<string, unknown>}
@@ -186,6 +186,10 @@ export function findingForModel(finding) {
   return Object.fromEntries(Object.entries(finding).map(([key, value]) => {
     if (key === 'url') return [key, value];
     if (key === 'related_urls' && Array.isArray(value)) return [key, value.slice(0, LIMITS.maxRelatedUrls)];
+    if (key === 'evidence' && value !== null && typeof value === 'object' && typeof /** @type {{observed?: unknown}} */ (value).observed === 'string') {
+      // An observed text (a list written out) gets more room than other strings.
+      return [key, { ...(/** @type {object} */ (clipValue(value))), observed: clip(/** @type {{observed: string}} */ (value).observed, LIMITS.maxObservedLength) }];
+    }
     return [key, clipValue(value)];
   }));
 }
