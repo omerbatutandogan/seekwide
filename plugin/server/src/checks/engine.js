@@ -1,4 +1,4 @@
-/** @import { PageTarget, SearchQueryRow, WordPressData, AiPolicy, AppFiles, AppsProfile, CheckContext, LlmsTxtResult, CheckDef, CheckResult, CheckStat, CrawlResult, Finding, AuditResult, ImageFileResult, InlinkRef, OutboundResult, PageRecord, VitalsData } from '../types.js' */
+/** @import { PageQueries, PageTarget, SearchQueryRow, WordPressData, AiPolicy, AppFiles, AppsProfile, CheckContext, LlmsTxtResult, CheckDef, CheckResult, CheckStat, CrawlResult, Finding, AuditResult, ImageFileResult, InlinkRef, OutboundResult, PageRecord, VitalsData } from '../types.js' */
 
 import { LIMITS, SEVERITIES } from '../config.js';
 import { shortId } from '../util/hash.js';
@@ -43,7 +43,8 @@ const SKIP_REASONS = {
   agent_pages: 'Needs the buttons and the WebMCP attributes of the pages\' forms. This crawl was made before rule set 0.2.2 and did not record them. Crawl the site again.',
   entity_pages: 'Needs the name, address and logo of the organisations in the pages\' JSON-LD. This crawl was made before rule set 0.2.2 and did not record them. Crawl the site again.',
   wordpress_feed: 'Needs Wordfence Intelligence\'s vulnerability feed. It was not loaded.',
-  page_targets: 'Needs the search a page is meant for: set page_targets in the profile with /seekwide:setup.',
+  page_targets: 'Needs the search a page is meant for: set page_targets in the profile with /seekwide:setup, or import a Search Console export filtered to the page with search_data_import.',
+  page_queries: 'Needs the searches of two or more pages of this site: import a Search Console export filtered to each page with search_data_import.',
   search_queries: 'Needs the searches people made: import a Search Console export with search_data_import, or set target_queries in the profile.',
   ai_pages: 'Needs the page signals the AI checks read (Bing\'s directives, data-nosnippet, scripts). This crawl was made before rule set 0.2.0 and did not record them. Crawl the site again.',
 };
@@ -71,13 +72,14 @@ function unreadSitemapReason(crawl) {
  *          llmsTxt?: LlmsTxtResult|null, llmsTxtReason?: string, aiPolicy?: AiPolicy|null,
  *          wordpress?: WordPressData|null, wordpressReason?: string,
  *          pageTargets?: PageTarget[], searchQueries?: SearchQueryRow[], targetQueries?: string[], brands?: string[],
- *          pageTargetsReason?: string, searchQueriesReason?: string}} [extras]
+ *          pageQueries?: PageQueries[], pageTargetsReason?: string, searchQueriesReason?: string, pageQueriesReason?: string}} [extras]
  *   What was collected besides the crawl: external link results, Core Web Vitals, image files, sharing images and the app
  *   association files; a `…Reason` says why one was not collected, when the collector knows. `apps` is what the site
  *   profile declares about the site's apps, `aiPolicy` the AI policy it states, `llmsTxt` what the site answered at /llms.txt,
  *   `wordpress` the WordPress versions and the vulnerability feed (security module). `pageTargets`, `targetQueries` and
  *   `brands` come from the site profile and `searchQueries` from the stored Search Console import (seo.keywords.*);
- *   `pageTargetsReason` and `searchQueriesReason` say why they are missing, when the collector knows.
+ *   `pageQueries` from its page exports, which add page targets too; `pageTargetsReason`, `searchQueriesReason` and
+ *   `pageQueriesReason` say why they are missing, when the collector knows.
  * @returns {CheckContext}
  */
 export function buildContext(crawl, extras = {}) {
@@ -153,6 +155,9 @@ export function buildContext(crawl, extras = {}) {
   else if (extras.pageTargetsReason) skipReasons.page_targets = extras.pageTargetsReason;
   if (searchQueries.length > 0 || targetQueries.length > 0) capabilities.add('search_queries');
   else if (extras.searchQueriesReason) skipReasons.search_queries = extras.searchQueriesReason;
+  const pageQueries = extras.pageQueries ?? [];
+  if (pageQueries.length >= 2) capabilities.add('page_queries');
+  else if (extras.pageQueriesReason) skipReasons.page_queries = extras.pageQueriesReason;
   if (vitals !== null) {
     if (vitals.lab.available) capabilities.add('lab_data');
     else if (vitals.lab.reason) skipReasons.lab_data = vitals.lab.reason;
@@ -206,6 +211,7 @@ export function buildContext(crawl, extras = {}) {
     llmsTxt,
     wordpress,
     pageTargets,
+    pageQueries,
     searchQueries,
     targetQueries,
     brands: extras.brands ?? [],

@@ -131,10 +131,11 @@ export const SEVERITIES = Object.freeze(['critical', 'high', 'medium', 'low', 'i
  * a crawl of a site that is not on this machine: the responses of a local development server (its headers, scheme and
  * redirects) say nothing about the deployed site. `wordpress_feed` is provided when the crawl shows no WordPress on the site (there
  * is nothing to compare) or when Wordfence Intelligence's feed was loaded for it (security module). `audit_run` provides
- * `page_targets` when the site profile names the search a page is meant for, and `search_queries` when the stored Search
- * Console import has queries or the profile has target queries (seo.keywords.*).
+ * `page_targets` when the site profile names the search a page is meant for or a Search Console export filtered to a page
+ * of the site gives one, `search_queries` when the stored Search Console import has queries or the profile has target
+ * queries, and `page_queries` when two or more pages of the site have such a page export (seo.keywords.*).
  */
-export const CAPABILITIES = Object.freeze(['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'product_pages', 'lab_audits', 'wordpress_feed', 'page_targets', 'search_queries']);
+export const CAPABILITIES = Object.freeze(['full_crawl', 'sitemap', 'robots', 'outbound', 'lab_data', 'field_data', 'live_site', 'image_files', 'social_images', 'app_files', 'llms_txt', 'ai_robots', 'ai_groups', 'ai_pages', 'form_pages', 'entity_pages', 'agent_pages', 'local_pages', 'article_pages', 'product_pages', 'lab_audits', 'wordpress_feed', 'page_targets', 'search_queries', 'page_queries']);
 
 /** An API key is sent in a request header, so it must be printable ASCII without spaces. */
 const API_KEY_PATTERN = /^[\x21-\x7E]{1,256}$/;

@@ -1,12 +1,13 @@
 // Whether pages use the words people search for, where it matters (rule set
 // 0.3.6). Information only: weight 0, never scored. The searches come from the
 // site profile (page_targets, target_queries) and from the stored Search
-// Console import; how words are compared is in util/search-words.js. Pure.
+// Console imports (site-wide, and filtered to single pages); how words are
+// compared is in util/search-words.js. Pure.
 
 /** @import { CheckDef, CheckResult, PageRecord, PageTarget } from '../../types.js' */
 
 import { firstNonEmpty } from '../page-helpers.js';
-import { hasAllWords, hasPhrase, isBrandSearch, significantWords, words } from '../../util/search-words.js';
+import { hasAllWords, hasPhrase, isBrandSearch, searchKey, significantWords, words } from '../../util/search-words.js';
 import { clip } from '../../util/strings.js';
 import { DOCS, SEO } from './common.js';
 
@@ -20,6 +21,17 @@ export const MIN_IMPRESSIONS = 50;
 export const SEARCHES_LISTED = 20;
 /** Results of `unlinked_mention`, at most. */
 export const MENTIONS_MAX = 50;
+/** A query counts as a page's in `shared_query` with at least this many impressions on it. */
+export const SHARED_MIN_IMPRESSIONS = 10;
+/** Other pages named in the evidence of `shared_query`. */
+export const SHARED_OTHERS_LISTED = 5;
+/** Results of `shared_query`, at most. */
+export const SHARED_MAX = 50;
+
+/** Where the page targets come from, for the descriptions. */
+const TARGETS =
+  'page_targets in the site profile, or the query with the most impressions, not a brand search, of a Search Console export filtered to the page; ' +
+  'the profile\'s come first and a page has at most two';
 
 const COMPARED =
   'Words are compared in lower case without accents; words under three characters and common English and Turkish function words are left out, ' +
@@ -33,6 +45,15 @@ const KEYWORDS = Object.freeze({
   weight: 0,
   confidence: /** @type {const} */ ('likely'),
 });
+
+/**
+ * Where a page target came from, for the evidence: the profile, or a Search Console export filtered to the page with
+ * the query's impressions and average position there.
+ * @param {PageTarget} target
+ */
+const targetSource = (target) => target.source === 'search_console'
+  ? { source: 'search_console', impressions: target.impressions ?? 0, position: target.position ?? null }
+  : { source: 'profile' };
 
 /** @param {PageRecord} page */
 const firstH1 = (page) => firstNonEmpty(page.headings.filter((heading) => heading.level === 1).map((heading) => heading.text));
@@ -88,7 +109,7 @@ function placeCheck(spec) {
         results.push(hasAllWords(new Set(words(text)), wanted) ? { status: 'pass', url: page.url, selector: spec.selector } : {
           status: 'fail', url: page.url, selector: spec.selector,
           evidence: {
-            observed: { query: clip(target.query, QUERY_SHOWN), [spec.field]: clip(text, 200) },
+            observed: { query: clip(target.query, QUERY_SHOWN), ...targetSource(target), [spec.field]: clip(text, 200) },
             expected: `The words of the search the page is meant for, in its ${spec.place}, written for people`,
           },
         });
@@ -106,7 +127,7 @@ const notInTitle = placeCheck({
   field: 'title',
   docRef: DOCS.TITLE,
   description:
-    'Checks each indexable page the site profile names a search for (page_targets) for a first title that holds every significant word of that search as a whole word. ' +
+    `Checks each indexable page that has a search it is meant for (${TARGETS}) for a first title that holds every significant word of that search as a whole word. ` +
     `${COMPARED} Google asks for descriptive, concise titles and says there is no reason to have the same words appear several times. ` +
     'Information only: a page can be described well in other words.',
   read: (page) => firstNonEmpty(page.titles),
@@ -120,7 +141,7 @@ const notInH1 = placeCheck({
   field: 'h1',
   docRef: DOCS.SEO_STARTER,
   description:
-    'Checks each indexable page the site profile names a search for (page_targets) and that has an <h1> for a first <h1> that holds every significant word of that search as a whole word; a page without one is left to seo.h1.missing. ' +
+    `Checks each indexable page that has a search it is meant for (${TARGETS}) and that has an <h1> for a first <h1> that holds every significant word of that search as a whole word; a page without one is left to seo.h1.missing. ` +
     `${COMPARED} Google's starter guide asks to think about the words people search for and to use headings that help them find their way. ` +
     'Information only: a page can be described well in other words.',
   read: firstH1,
@@ -134,7 +155,7 @@ const notInDescription = placeCheck({
   field: 'description',
   docRef: DOCS.SEO_STARTER,
   description:
-    'Checks each indexable page the site profile names a search for (page_targets) and that has a meta description for a first one that holds every significant word of that search as a whole word; a page without one is left to seo.meta_description.missing. ' +
+    `Checks each indexable page that has a search it is meant for (${TARGETS}) and that has a meta description for a first one that holds every significant word of that search as a whole word; a page without one is left to seo.meta_description.missing. ` +
     `${COMPARED} Google's starter guide asks for a short description of the most relevant points of the page, and to think about the words people search for. ` +
     'Information only: a page can be described well in other words.',
   read: (page) => firstNonEmpty(page.meta_descriptions),
@@ -199,7 +220,7 @@ const unlinkedMention = {
   id: 'seo.keywords.unlinked_mention',
   title: 'Page mentions a search without linking to its page',
   description:
-    'For each search the site profile names a page for (page_targets), checks the other indexable crawled pages whose text holds the significant words of that search one after another, in its order, for an internal link to that page. ' +
+    `For each page target (${TARGETS}), checks the other indexable crawled pages whose text holds the significant words of that search one after another, in its order, for an internal link to that page. ` +
     `Only the first 2,000 characters of a page's visible text are read. ${COMPARED} ` +
     `At most ${MENTIONS_MAX} pages are looked at. Google's starter guide says links connect people and search engines to other parts of a site, and that anchor text tells them about the page linked to. ` +
     'Information only: a mention does not always call for a link.',
@@ -222,7 +243,7 @@ const unlinkedMention = {
         results.push(linked ? { status: 'pass', url: page.url, selector: target.url } : {
           status: 'fail', url: page.url, selector: target.url,
           evidence: {
-            observed: { query: clip(entry.query, QUERY_SHOWN), target_url: target.url, suggested_anchor: clip(entry.query, QUERY_SHOWN) },
+            observed: { query: clip(entry.query, QUERY_SHOWN), ...targetSource(entry), target_url: target.url, suggested_anchor: clip(entry.query, QUERY_SHOWN) },
             expected: 'A link to the page meant for this search where the text mentions it',
           },
         });
@@ -232,4 +253,86 @@ const unlinkedMention = {
   },
 };
 
-export const keywordChecks = [notInTitle, notInH1, notInDescription, searchWithoutPage, unlinkedMention];
+/** @type {CheckDef} */
+const sharedQuery = {
+  ...KEYWORDS,
+  id: 'seo.keywords.shared_query',
+  title: 'Pages that share a search',
+  description:
+    'Reads the Search Console exports filtered to single pages of this site and finds the searches for which two or more of those pages each had ' +
+    `${SHARED_MIN_IMPRESSIONS} or more impressions; searches are compared folded (lower case, no accents, spaces collapsed), and brand searches (the profile's brand names) are left out. ` +
+    `Each such page that was crawled and is indexable gets one result per shared search, naming up to ${SHARED_OTHERS_LISTED} of the other pages, pages that were not crawled included; ` +
+    `at most ${SHARED_MAX} results. Google's starter guide asks to think about the words people search for to find your content. ` +
+    'Information only: two pages showing for one search is common and often fine, for example a category and a product in it.',
+  impact: 1,
+  effort: 2,
+  scope: 'page',
+  requires: ['page_queries'],
+  doc_ref: DOCS.SEO_STARTER,
+  recommendation:
+    'Look at the pages together. When they serve different needs, such as a category and a product in it, leave them as they are. ' +
+    'When they are about the same thing, make one of them clearly the page for that search: merge them, or link from the other page to it with the words people use. ' +
+    'Never noindex or delete a page because of this alone.',
+  run(ctx) {
+    /** @typedef {{url: string, impressions: number, position: number|null}} Showing */
+    /** @type {Map<string, {query: string, pages: Map<string, Showing>}>} */
+    const bySearch = new Map();
+    for (const { url, queries } of ctx.pageQueries) {
+      // Two exports that lead to one crawled page (through a redirect) are one page.
+      const address = ctx.resolve(url)?.url ?? url;
+      for (const row of queries) {
+        const key = searchKey(row.query);
+        if (row.impressions < SHARED_MIN_IMPRESSIONS || key === '' || isBrandSearch(row.query, ctx.brands)) continue;
+        const search = bySearch.get(key) ?? { query: row.query, pages: new Map() };
+        bySearch.set(key, search);
+        const seen = search.pages.get(address);
+        if (!seen || row.impressions > seen.impressions) search.pages.set(address, { url: address, impressions: row.impressions, position: row.position });
+      }
+    }
+    const shared = [...bySearch.entries()]
+      .filter(([, search]) => search.pages.size >= 2)
+      .map(([key, search]) => ({ key, query: search.query, pages: [...search.pages.values()].sort((a, b) => b.impressions - a.impressions || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0)) }))
+      .map((search) => ({ ...search, total: search.pages.reduce((sum, showing) => sum + showing.impressions, 0) }))
+      .sort((a, b) => b.total - a.total || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+
+    /** @param {string} url */
+    const indexable = (url) => {
+      const page = ctx.resolve(url);
+      return page !== undefined && page.indexability.indexable ? page : undefined;
+    };
+    /** @type {CheckResult[]} */
+    const results = [];
+    /** Pages that already have a result. */
+    const counted = new Set();
+    for (const search of shared) {
+      for (const showing of search.pages) {
+        const page = indexable(showing.url);
+        if (page === undefined) continue;
+        if (results.length >= SHARED_MAX) return results;
+        counted.add(page.url);
+        results.push({
+          status: 'fail', url: page.url, selector: clip(search.key, QUERY_SHOWN),
+          evidence: {
+            observed: {
+              query: clip(search.query, QUERY_SHOWN),
+              impressions: showing.impressions,
+              position: showing.position,
+              other_pages: search.pages.filter((other) => other !== showing).slice(0, SHARED_OTHERS_LISTED),
+            },
+            expected: 'When the pages are about the same thing, one page that is clearly the one for this search',
+          },
+        });
+      }
+    }
+    for (const { url } of ctx.pageQueries) {
+      const page = indexable(url);
+      if (page === undefined || counted.has(page.url)) continue;
+      if (results.length >= SHARED_MAX) break;
+      counted.add(page.url);
+      results.push({ status: 'pass', url: page.url });
+    }
+    return results;
+  },
+};
+
+export const keywordChecks = [notInTitle, notInH1, notInDescription, searchWithoutPage, unlinkedMention, sharedQuery];

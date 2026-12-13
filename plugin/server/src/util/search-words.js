@@ -31,6 +31,15 @@ export const STOP_WORDS = new Set([
 const WORD = /[\p{L}\p{N}]+/gu;
 
 /**
+ * The form in which two searches are the same search: folded, whitespace collapsed.
+ * @param {string} query
+ * @returns {string}
+ */
+export function searchKey(query) {
+  return fold(query);
+}
+
+/**
  * The words of a text, folded, in order.
  * @param {string} text
  * @returns {string[]}

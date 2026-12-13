@@ -199,7 +199,8 @@ export function auditTools(deps) {
           socialImages: social.files, socialImagesReason: social.reason, appFiles: apps.files, appFilesReason: apps.reason, apps: apps.apps,
           llmsTxt: ai.llms, llmsTxtReason: ai.reason, aiPolicy: ai.policy, wordpress: wordpress.data, wordpressReason: wordpress.reason,
           pageTargets: keywords.pageTargets, searchQueries: keywords.searchQueries, targetQueries: keywords.targetQueries, brands: keywords.brands,
-          pageTargetsReason: keywords.pageTargetsReason, searchQueriesReason: keywords.searchQueriesReason,
+          pageQueries: keywords.pageQueries, pageTargetsReason: keywords.pageTargetsReason, searchQueriesReason: keywords.searchQueriesReason,
+          pageQueriesReason: keywords.pageQueriesReason,
         });
         const date = deps.now();
         const detectedAt = date.toISOString();

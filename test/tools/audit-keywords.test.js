@@ -1,5 +1,6 @@
-// audit_run and the keyword checks: the profile's searches and the stored Search Console import reach the checks
-// (rule set 0.3.6); a missing import is normal and a damaged one is a note, never a failed audit.
+// audit_run and the keyword checks: the profile's searches, the stored Search Console import and its exports filtered
+// to single pages reach the checks (rule set 0.3.6); a missing import is normal and a damaged one is a note, never a
+// failed audit.
 
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { after, before, describe, it } from 'node:test';
 import { allChecks } from '../../plugin/server/src/checks/registry.js';
 import { importExport } from '../../plugin/server/src/imports/parse.js';
 import { saveSearchImport } from '../../plugin/server/src/store/imports.js';
-import { KEYWORDS_OTHER_SITE, KEYWORDS_PROFILE_UNREADABLE, SEARCH_IMPORT_UNREADABLE, keywordsFor } from '../../plugin/server/src/tools/audit-keywords.js';
+import { KEYWORDS_OTHER_SITE, KEYWORDS_PROFILE_UNREADABLE, PAGE_IMPORTS_UNREADABLE, SEARCH_IMPORT_UNREADABLE, keywordsFor, pageQueriesFor, withImportedTargets } from '../../plugin/server/src/tools/audit-keywords.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
 import { googleZipEnglish } from '../helpers/exports.js';
 import { makeCrawl, makePage } from '../helpers/factories.js';
@@ -59,6 +60,13 @@ function setup(seed = {}) {
 
 /** @param {any} result @param {string} id */
 const stat = (result, id) => /** @type {any[]} */ (result).find((check) => check.id === id);
+
+/**
+ * A page export as `loadPageImports` gives it, with only what the keyword checks read.
+ * @param {string} url @param {[string, number, number|null][]} rows
+ * @returns {any}
+ */
+const exported = (url, rows) => ({ url, queries: rows.map(([query, impressions, position]) => ({ query, clicks: 1, impressions, position })) });
 
 describe('audit_run with the keyword checks', () => {
   it('passes the profile\'s page targets, target queries and brand, and the import\'s queries, to the checks', async () => {
@@ -134,15 +142,80 @@ describe('audit_run with the keyword checks', () => {
   });
 });
 
+describe('audit_run with Search Console exports filtered to single pages', () => {
+  it('makes the top query of a page\'s export, not a brand search and with a significant word, a target of that page', async () => {
+    const { fake, run } = setup({ profile: { ...PROFILE, page_targets: [] } });
+    fake.deps.loadPageImports = async () => [
+      exported(`${SITE}/pricing`, [['acme pricing', 900, 1.2], ['xy', 800, 3], ['team plans', 80, 6.5], ['pricing', 40, 9]]),
+    ];
+    const result = await run(await project('page-target', null));
+    const saved = fake.runs[0];
+    assert.equal(stat(saved.checks, 'seo.keywords.target_not_in_title')?.status, 'run');
+    const finding = saved.findings.find((f) => f.check_id === 'seo.keywords.target_not_in_title');
+    assert.deepEqual(finding?.evidence.observed, { query: 'team plans', source: 'search_console', impressions: 80, position: 6.5, title: 'Prices' }, 'the brand search and a search without a significant word are passed over');
+    assert.equal(stat(saved.checks, 'seo.keywords.shared_query')?.status, 'skipped', 'one page export is not enough to compare');
+    assert.match(stat(result.skipped_checks, 'seo.keywords.shared_query')?.reason ?? '', /two or more pages/);
+  });
+
+  it('runs shared_query when two pages of the site have exports, and leaves out a page of another site', async () => {
+    const { fake, run } = setup();
+    fake.deps.loadPageImports = async () => [
+      exported('https://other.test/pricing', [['pricing plans', 500, 2]]),
+      exported(`${SITE}/`, [['pricing plans', 30, 8]]),
+      exported(`${SITE}/pricing`, [['pricing plans', 400, 2]]),
+    ];
+    await run(await project('shared', null));
+    const findings = fake.runs[0].findings.filter((f) => f.check_id === 'seo.keywords.shared_query');
+    assert.deepEqual(findings.map((f) => f.url).sort(), [`${SITE}/`, `${SITE}/pricing`]);
+    const home = /** @type {any} */ (findings.find((f) => f.url === `${SITE}/`)?.evidence.observed);
+    assert.deepEqual(home.other_pages, [{ url: `${SITE}/pricing`, impressions: 400, position: 2 }]);
+    // The profile's target and the export's top query are one search: the profile's is kept, once.
+    const mention = fake.runs[0].findings.find((f) => f.check_id === 'seo.keywords.unlinked_mention');
+    assert.equal(/** @type {any} */ (mention?.evidence.observed).source, 'profile');
+  });
+
+  it('a damaged store of page exports is a note, never a failed audit', async () => {
+    const dir = await project('broken-pages', []);
+    await writeFile(path.join(dir, '.seekwide', 'imports', 'google_search_console_pages.json'), '{not json');
+    const { fake, run } = setup({ profile: null });
+    const result = await run(dir);
+    const note = result.notes.find((/** @type {string} */ text) => text.startsWith(PAGE_IMPORTS_UNREADABLE));
+    assert.match(note ?? '', /google_search_console_pages\.json is damaged or was not written by Seekwide: it is not JSON/);
+    assert.equal(stat(result.skipped_checks, 'seo.keywords.shared_query')?.reason, note);
+    assert.equal(stat(result.skipped_checks, 'seo.keywords.target_not_in_title')?.reason, note);
+    assert.equal(fake.runs.length, 1, 'the run is saved');
+  });
+});
+
+describe('pageQueriesFor and withImportedTargets', () => {
+  it('keep the exports of the audited site, read on the local server for a local crawl', () => {
+    const entries = [exported('https://other.test/a', [['x', 1, 1]]), exported(`${SITE}/pricing`, [['pricing plans', 10, 1]]), exported('https://www.example.test/b', [['b', 1, 1]])];
+    assert.deepEqual(pageQueriesFor(entries, makeCrawl()).map((entry) => entry.url), [`${SITE}/pricing`, 'https://www.example.test/b']);
+    const local = makeCrawl({ site_origin: 'http://localhost:3000', site_host: 'localhost:3000', start_url: 'http://localhost:3000/', options: { max_pages: 25, rate_per_sec: 1, include_subdomains: false, local: true, deployed_origin: SITE } });
+    assert.deepEqual(pageQueriesFor(entries, local).map((entry) => entry.url), ['http://localhost:3000/pricing', 'https://www.example.test/b']);
+  });
+
+  it('put the profile\'s targets first and add an export\'s top query only when it is another search and the page has fewer than two', () => {
+    const profile = [{ url: `${SITE}/a`, query: 'Cold brew', source: /** @type {const} */ ('profile') }];
+    const same = withImportedTargets(profile, [exported(`${SITE}/a`, [['cold  BREW', 50, 3]])], []);
+    assert.deepEqual(same, profile, 'the same search, folded, is the profile\'s');
+    const other = withImportedTargets(profile, [exported(`${SITE}/a`, [['iced coffee', 50, 3], ['acme', 90, 1]])], ['Acme']);
+    assert.deepEqual(other, [...profile, { url: `${SITE}/a`, query: 'iced coffee', source: 'search_console', impressions: 50, position: 3 }]);
+    const full = [...profile, { url: `${SITE}/a`, query: 'espresso', source: /** @type {const} */ ('profile') }];
+    assert.deepEqual(withImportedTargets(full, [exported(`${SITE}/a`, [['iced coffee', 50, 3]])], []), full, 'two targets a page at most');
+    assert.deepEqual(withImportedTargets([], [exported(`${SITE}/b`, [['acme', 90, 1], ['of to', 20, 2]])], ['Acme']), [], 'nothing left to choose');
+  });
+});
+
 describe('keywordsFor', () => {
   it('uses the profile only for its own site, and reads a deployed address of a local crawl on the local server', () => {
     const crawl = makeCrawl();
     const own = keywordsFor(/** @type {any} */ ({ ...PROFILE, brand: { name: 'Acme', alternate_names: ['Acme Co'] } }), crawl);
-    assert.deepEqual(own, { pageTargets: PROFILE.page_targets, targetQueries: ['espresso machine'], brands: ['Acme', 'Acme Co'], note: null });
+    assert.deepEqual(own, { pageTargets: [{ ...PROFILE.page_targets[0], source: 'profile' }], targetQueries: ['espresso machine'], brands: ['Acme', 'Acme Co'], note: null });
     assert.deepEqual(keywordsFor(/** @type {any} */ ({ ...PROFILE, site_url: 'https://other.test' }), crawl), { pageTargets: [], targetQueries: [], brands: [], note: KEYWORDS_OTHER_SITE });
     assert.equal(keywordsFor(/** @type {any} */ ({ ...PROFILE, site_url: 'https://other.test', page_targets: [], target_queries: [] }), crawl).note, null);
     assert.deepEqual(keywordsFor(null, crawl), { pageTargets: [], targetQueries: [], brands: [], note: null });
     const local = makeCrawl({ site_origin: 'http://localhost:3000', site_host: 'localhost:3000', start_url: 'http://localhost:3000/', options: { max_pages: 25, rate_per_sec: 1, include_subdomains: false, local: true, deployed_origin: SITE } });
-    assert.deepEqual(keywordsFor(/** @type {any} */ (PROFILE), local).pageTargets, [{ url: 'http://localhost:3000/pricing', query: 'pricing plans' }]);
+    assert.deepEqual(keywordsFor(/** @type {any} */ (PROFILE), local).pageTargets, [{ url: 'http://localhost:3000/pricing', query: 'pricing plans', source: 'profile' }]);
   });
 });

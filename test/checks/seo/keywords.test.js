@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 
 import { buildContext, runChecks } from '../../../plugin/server/src/checks/engine.js';
 import { checks } from '../../../plugin/server/src/checks/seo/index.js';
-import { MENTIONS_MAX, SEARCHES_LISTED } from '../../../plugin/server/src/checks/seo/keywords.js';
+import { MENTIONS_MAX, SEARCHES_LISTED, SHARED_MAX } from '../../../plugin/server/src/checks/seo/keywords.js';
 import { renderHtml } from '../../../plugin/server/src/report/html.js';
 import { renderMarkdown } from '../../../plugin/server/src/report/markdown.js';
 import { SITE, makeCrawl, makeLink, makePage } from '../../helpers/factories.js';
@@ -21,7 +21,7 @@ const keywordIds = checks.filter((check) => check.id.startsWith('seo.keywords.')
 
 describe('the keyword checks', () => {
   it('are information only, never scored', () => {
-    assert.equal(keywordIds.length, 5);
+    assert.equal(keywordIds.length, 6);
     for (const check of checks.filter((def) => keywordIds.includes(def.id))) {
       assert.deepEqual([check.severity, check.weight, check.confidence], ['info', 0, 'likely'], check.id);
       assert.match(check.doc_ref, /^https:\/\/developers\.google\.com\/search\/docs\//, check.id);
@@ -34,11 +34,14 @@ describe('the keyword checks', () => {
     const { checks: stats } = runChecks(checks.filter((check) => keywordIds.includes(check.id)), ctx, { detectedAt: '2026-12-13T00:00:00.000Z' });
     assert.deepEqual(stats.map((stat) => [stat.id, stat.status]), keywordIds.sort().map((id) => [id, 'skipped']));
     assert.match(stats.find((stat) => stat.id === 'seo.keywords.target_not_in_title')?.skip_reason ?? '', /set page_targets in the profile with \/seekwide:setup/);
+    assert.match(stats.find((stat) => stat.id === 'seo.keywords.target_not_in_title')?.skip_reason ?? '', /or import a Search Console export filtered to the page with search_data_import/);
     assert.match(stats.find((stat) => stat.id === 'seo.keywords.search_without_page')?.skip_reason ?? '', /import a Search Console export with search_data_import, or set target_queries/);
-    const reasoned = buildContext(makeCrawl({ pages: [page('/')] }), { pageTargetsReason: 'The profile could not be read.', searchQueriesReason: 'The import is damaged.' });
+    assert.match(stats.find((stat) => stat.id === 'seo.keywords.shared_query')?.skip_reason ?? '', /searches of two or more pages of this site/);
+    const reasoned = buildContext(makeCrawl({ pages: [page('/')] }), { pageTargetsReason: 'The profile could not be read.', searchQueriesReason: 'The import is damaged.', pageQueriesReason: 'The page exports are damaged.' });
     const again = runChecks(checks.filter((check) => keywordIds.includes(check.id)), reasoned, { detectedAt: '2026-12-13T00:00:00.000Z' }).checks;
     assert.equal(again.find((stat) => stat.id === 'seo.keywords.target_not_in_h1')?.skip_reason, 'The profile could not be read.');
     assert.equal(again.find((stat) => stat.id === 'seo.keywords.search_without_page')?.skip_reason, 'The import is damaged.');
+    assert.equal(again.find((stat) => stat.id === 'seo.keywords.shared_query')?.skip_reason, 'The page exports are damaged.');
   });
 });
 
@@ -61,7 +64,7 @@ describe('seo.keywords.target_not_in_title, _h1 and _description', () => {
     assert.deepEqual(result.units, [`${SITE}/cold-brew`, `${SITE}/espresso`], 'a noindex page, a page not crawled and a search of function words are not units');
     assert.deepEqual(result.failed, [`${SITE}/espresso`]);
     assert.deepEqual(result.findings[0].evidence, {
-      observed: { query: 'espresso machine', title: 'Espresso drinks | Harbor' },
+      observed: { query: 'espresso machine', source: 'profile', title: 'Espresso drinks | Harbor' },
       expected: 'The words of the search the page is meant for, in its title, written for people',
     });
     assert.equal(result.findings[0].severity, 'info');
@@ -78,6 +81,12 @@ describe('seo.keywords.target_not_in_title, _h1 and _description', () => {
     const wrong = audit('seo.keywords.target_not_in_description', { pages }, { pageTargets: [{ url: `${SITE}/cold-brew`, query: 'iced latte' }] });
     assert.deepEqual(wrong.failed, [`${SITE}/cold-brew`]);
     assert.deepEqual(/** @type {any} */ (wrong.findings[0].evidence.observed).description, 'Our cold brew coffee, steeped for 18 hours.');
+  });
+
+  it('say when the search came from a Search Console export of the page, with its impressions and position', () => {
+    const imported = [{ url: `${SITE}/espresso`, query: 'espresso machine', source: /** @type {const} */ ('search_console'), impressions: 120, position: 7.5 }];
+    const result = audit('seo.keywords.target_not_in_title', { pages }, { pageTargets: imported });
+    assert.deepEqual(/** @type {any} */ (result.findings[0].evidence.observed), { query: 'espresso machine', source: 'search_console', impressions: 120, position: 7.5, title: 'Espresso drinks | Harbor' });
   });
 
   it('follow a target that redirects to the crawled page, and match Turkish letters', () => {
@@ -150,7 +159,7 @@ describe('seo.keywords.unlinked_mention', () => {
     assert.deepEqual(result.units, [`${SITE}/`, `${SITE}/blog/old-link`, `${SITE}/blog/summer`], 'a link through a redirect counts; another word order and a noindex page do not');
     assert.deepEqual(result.failed, [`${SITE}/blog/summer`]);
     assert.deepEqual(result.findings[0].evidence, {
-      observed: { query: 'Cold brew coffee', target_url: `${SITE}/cold-brew`, suggested_anchor: 'Cold brew coffee' },
+      observed: { query: 'Cold brew coffee', source: 'profile', target_url: `${SITE}/cold-brew`, suggested_anchor: 'Cold brew coffee' },
       expected: 'A link to the page meant for this search where the text mentions it',
     });
     assert.match(checks.find((check) => check.id === 'seo.keywords.unlinked_mention')?.description ?? '', /first 2,000 characters/);
@@ -163,13 +172,72 @@ describe('seo.keywords.unlinked_mention', () => {
   });
 });
 
+describe('seo.keywords.shared_query', () => {
+  const pages = [
+    page('/coffee'),
+    page('/coffee/cold-brew'),
+    page('/tea'),
+    page('/hidden', { indexability: NOINDEX }),
+  ];
+  /** @param {string} path @param {[string, number, number|null][]} rows */
+  const exported = (path, rows) => ({ url: `${SITE}${path}`, queries: rows.map(([query, impressions, position]) => ({ query, clicks: 0, impressions, position })) });
+  const pageQueries = [
+    exported('/coffee', [['Cold Brew', 300, 6], ['coffee shop', 40, 9], ['harbor coffee', 900, 1], ['green tea', 9, 30]]),
+    exported('/coffee/cold-brew', [['cold  brew', 120, 4.5], ['harbor coffee', 50, 2]]),
+    exported('/tea', [['green tea', 200, 5]]),
+    exported('/hidden', [['coffee shop', 30, 12]]),
+    exported('/not-crawled', [['cold brew', 15, 20]]),
+  ];
+
+  it('fails each crawled indexable page that shares a search of 10 or more impressions with another page, naming the others', () => {
+    const result = audit('seo.keywords.shared_query', { pages }, { pageQueries, brands: ['Harbor Coffee'] });
+    assert.deepEqual(result.units, [`${SITE}/coffee`, `${SITE}/coffee`, `${SITE}/coffee/cold-brew`, `${SITE}/tea`], 'a noindex page and a page not crawled are not units');
+    assert.deepEqual(result.findings.map((finding) => [finding.url, finding.selector]), [
+      [`${SITE}/coffee`, 'coffee shop'],
+      [`${SITE}/coffee`, 'cold brew'],
+      [`${SITE}/coffee/cold-brew`, 'cold brew'],
+    ], 'green tea has under 10 impressions on /coffee; the brand search is left out; a noindex page counts as another page');
+    const coffee = result.findings.find((finding) => finding.url === `${SITE}/coffee` && finding.selector === 'cold brew');
+    assert.deepEqual(coffee?.evidence, {
+      observed: {
+        query: 'Cold Brew', impressions: 300, position: 6,
+        other_pages: [{ url: `${SITE}/coffee/cold-brew`, impressions: 120, position: 4.5 }, { url: `${SITE}/not-crawled`, impressions: 15, position: 20 }],
+      },
+      expected: 'When the pages are about the same thing, one page that is clearly the one for this search',
+    });
+    const check = checks.find((def) => def.id === 'seo.keywords.shared_query');
+    assert.match(check?.recommendation ?? '', /Never noindex or delete a page because of this alone/);
+    assert.match(check?.description ?? '', /common and often fine/);
+  });
+
+  it('passes pages that share no search, and needs two pages of the site', () => {
+    const alone = [exported('/coffee', [['cold brew', 300, 6]]), exported('/tea', [['green tea', 200, 5]])];
+    const pass = audit('seo.keywords.shared_query', { pages }, { pageQueries: alone });
+    assert.deepEqual([pass.stat.status, pass.units, pass.failed], ['run', [`${SITE}/coffee`, `${SITE}/tea`], []]);
+    const floor = audit('seo.keywords.shared_query', { pages }, { pageQueries: [exported('/coffee', [['cold brew', 10, 6]]), exported('/tea', [['cold brew', 9, 5]])] });
+    assert.deepEqual(floor.failed, [], 'nine impressions on one page are under the floor');
+    const atFloor = audit('seo.keywords.shared_query', { pages }, { pageQueries: [exported('/coffee', [['cold brew', 10, 6]]), exported('/tea', [['cold brew', 10, 5]])] });
+    assert.deepEqual(atFloor.failed, [`${SITE}/coffee`, `${SITE}/tea`]);
+    const one = audit('seo.keywords.shared_query', { pages }, { pageQueries: [alone[0]] });
+    assert.equal(one.stat.status, 'skipped');
+  });
+
+  it('gives at most 50 results', () => {
+    const many = Array.from({ length: 30 }, (_, i) => page(`/p${i}`));
+    const shared = many.map((record) => ({ url: record.url, queries: [{ query: 'cold brew', clicks: 0, impressions: 20, position: 5 }, { query: 'iced coffee', clicks: 0, impressions: 20, position: 5 }] }));
+    const result = audit('seo.keywords.shared_query', { pages: many }, { pageQueries: shared });
+    assert.equal(result.results.length, SHARED_MAX);
+  });
+});
+
 describe('searches in the reports', () => {
   it('a hostile query in the evidence is text in the Markdown and HTML report, never markup or a link', () => {
     const query = 'a|b `tick` <script>alert(1)</script> [x](javascript:alert(1))';
     const pages = [page('/cold-brew', { titles: ['Cold brew'] }), page('/blog', { text_excerpt: 'See tick: script, alert, script, javascript, alert.' })];
-    const ctx = buildContext(makeCrawl({ pages }), { pageTargets: [{ url: `${SITE}/cold-brew`, query }], targetQueries: [query] });
+    const pageQueries = ['/cold-brew', '/blog'].map((path) => ({ url: `${SITE}${path}`, queries: [{ query, clicks: 1, impressions: 20, position: 3 }] }));
+    const ctx = buildContext(makeCrawl({ pages }), { pageTargets: [{ url: `${SITE}/cold-brew`, query }], targetQueries: [query], pageQueries });
     const { findings } = runChecks(checks.filter((check) => keywordIds.includes(check.id)), ctx, { detectedAt: '2026-12-13T00:00:00.000Z' });
-    assert.deepEqual(findings.map((finding) => finding.check_id).sort(), keywordIds.sort(), 'every check reports the query');
+    assert.deepEqual([...new Set(findings.map((finding) => finding.check_id))].sort(), keywordIds.sort(), 'every check reports the query');
     const run = makeRun({ findings });
     const md = renderMarkdown(run, {});
     const html = renderHtml(run, {});

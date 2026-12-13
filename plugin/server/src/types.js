@@ -103,6 +103,7 @@ export {};
 /** @typedef {import('./types/checks.js').InlinkRef} InlinkRef */
 /** @typedef {import('./types/checks.js').CheckContext} CheckContext */
 /** @typedef {import('./types/checks.js').PageTarget} PageTarget */
+/** @typedef {import('./types/checks.js').PageQueries} PageQueries */
 /** @typedef {import('./types/checks.js').SearchQueryRow} SearchQueryRow */
 /** @typedef {import('./types/checks.js').CheckResult} CheckResult */
 /** @typedef {import('./types/checks.js').CheckDef} CheckDef */
