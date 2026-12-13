@@ -16,6 +16,8 @@
 /** @import { SocialSource } from '../imports/social-data.js' */
 /** @import { ReachImport } from '../imports/reach-record.js' */
 /** @import { ReachSource } from '../imports/reach-data.js' */
+/** @import { KeywordImport } from '../imports/keywords-record.js' */
+/** @import { KeywordSource } from '../imports/keywords-data.js' */
 
 import path from 'node:path';
 import { IMPORT_SOURCES } from '../imports/parse.js';
@@ -35,6 +37,8 @@ import { socialImportProblem } from '../imports/social-record.js';
 import { SOCIAL_SOURCES } from '../imports/social-data.js';
 import { reachImportProblem } from '../imports/reach-record.js';
 import { REACH_SOURCES } from '../imports/reach-data.js';
+import { keywordImportProblem } from '../imports/keywords-record.js';
+import { KEYWORD_SOURCES } from '../imports/keywords-data.js';
 import { ensureProject, projectPaths } from './project.js';
 
 /** The largest import file the plugin writes or reads: 50,000 pages and dates at most. */
@@ -544,4 +548,57 @@ export async function loadReachImport(projectDir, source) {
   const problem = reachImportProblem(value, source);
   if (problem !== null) throw corrupt(relative, problem);
   return /** @type {ReachImport} */ (value);
+}
+
+/** @param {string} projectDir @param {KeywordSource} source */
+function keywordPaths(projectDir, source) {
+  if (!KEYWORD_SOURCES.includes(source)) throw new TypeError(`Unknown keyword research source ${JSON.stringify(source)}.`);
+  const paths = projectPaths(projectDir);
+  const dir = path.join(paths.root, 'imports');
+  return { dir, file: path.join(dir, `${source}.json`), relative: `.seekwide/imports/${source}.json`, paths };
+}
+
+/**
+ * Store a Keyword Research import, replacing the one from the same source, with the guarantees of `saveSearchImport`.
+ * @param {string} projectDir
+ * @param {KeywordImport} record
+ * @returns {Promise<{file: string, relative: string}>}
+ */
+export async function saveKeywordImport(projectDir, record) {
+  const { dir, file, relative, paths } = keywordPaths(projectDir, record.source);
+  const problem = keywordImportProblem(record, record.source);
+  if (problem !== null) throw storeError('IMPORT_INVALID', `The import could not be saved: ${problem}.`);
+  const text = `${JSON.stringify(record)}\n`;
+  if (Buffer.byteLength(text, 'utf8') > IMPORT_STORE_BYTES) throw storeError('IMPORT_TOO_LARGE', `The import would take more than ${IMPORT_STORE_BYTES / 1048576} MB, the most Seekwide stores.`);
+  await ensureProject(projectDir);
+  await makeRealDirs([paths.root, dir], paths.projectDir);
+  await writeFileAtomic(file, text);
+  return { file, relative };
+}
+
+/**
+ * The stored Keyword Research import from one source, or null, with the guarantees of `loadSearchImport`.
+ * @param {string} projectDir
+ * @param {KeywordSource} source
+ * @returns {Promise<KeywordImport|null>}
+ */
+export async function loadKeywordImport(projectDir, source) {
+  const { dir, file, relative, paths } = keywordPaths(projectDir, source);
+  if (!(await assertRealDir(paths.root, paths.projectDir)) || !(await assertRealDir(dir, paths.projectDir))) return null;
+  let text;
+  try {
+    text = await readStoreFile(file, IMPORT_STORE_BYTES, paths.projectDir);
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return null;
+    throw error;
+  }
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw corrupt(relative, 'it is not JSON');
+  }
+  const problem = keywordImportProblem(value, source);
+  if (problem !== null) throw corrupt(relative, problem);
+  return /** @type {KeywordImport} */ (value);
 }

@@ -607,6 +607,16 @@ ${notes(source.notes)}</div>`);
 }
 
 /** @param {Report} r */
+function keywordsSection(r) {
+  const k = r.keywords;
+  if (k === null) return '';
+  // A keyword comes from the file: shown as code, escaped, never a link.
+  const rows = tw(html`<table><thead><tr><th scope="col">Keyword</th><th scope="col" class="n">Impressions (Bing)</th><th scope="col">Trend</th><th scope="col">In Search Console</th><th scope="col">A crawled page's title or main heading uses it</th></tr></thead><tbody>${k.rows.map((row) => html`<tr><td><code>${row.keyword}</code></td><td class="n">${row.impressions}</td><td>${row.trend}</td><td>${row.searchConsole}</td><td>${row.onPage}</td></tr>`)}</tbody></table>`);
+  return html`<section id="keyword-research"><h2>Keyword research (Bing's estimate)</h2><p class="note">${k.supplied}</p><p class="meta-p">From the file <code>${k.file}</code>, imported on ${k.imported}. Period: ${k.period}.</p>${figs(k.figures)}
+${rows}${notes(k.notes)}</section>`;
+}
+
+/** @param {Report} r */
 function suggestions(r) {
   if (r.recommendations.length === 0) return '';
   return html`<section id="suggestions"><h2>Suggestions (not scored)</h2><div class="panel pad"><p class="tag">${SUGGESTIONS_NOTE}</p>
@@ -724,6 +734,7 @@ export function renderHtml(run, options) {
     { id: 'layers', label: 'Status by layer', body: layers(r) },
     { id: 'core-web-vitals', label: 'Core Web Vitals', body: vitals(r) },
     { id: 'search-performance', label: 'Search performance', body: search(r) },
+    { id: 'keyword-research', label: 'Keyword research', body: keywordsSection(r) },
     { id: 'links-from-other-sites', label: 'Links from other sites', body: linksSection(r) },
     { id: 'play-reviews', label: 'Google Play reviews', body: reviewsSection(r) },
     { id: 'search-on-youtube', label: 'Search on YouTube', body: youtubeSection(r) },

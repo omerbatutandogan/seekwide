@@ -16,6 +16,8 @@ import { REVIEW_SOURCES } from '../imports/reviews-data.js';
 import { YOUTUBE_SOURCES } from '../imports/youtube-data.js';
 import { SOCIAL_SOURCES } from '../imports/social-data.js';
 import { REACH_SOURCES } from '../imports/reach-data.js';
+import { KEYWORD_SOURCES } from '../imports/keywords-data.js';
+import { pagePlaces } from '../report/keywords.js';
 import { matchPages } from '../imports/match.js';
 import { loadLogo } from './logo.js';
 import { crawlOfRun } from './search-data.js';
@@ -106,9 +108,9 @@ export function reportTools(deps) {
           compare_to: runRefSchema('Run id, or "previous" for the newest run older than the one rendered, to include a "changes since" section.'),
           search_data: {
             type: 'array',
-            items: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES, ...SOCIAL_SOURCES, ...REACH_SOURCES] },
-            maxItems: IMPORT_SOURCES.length + AI_SOURCES.length + LINK_SOURCES.length + REVIEW_SOURCES.length + YOUTUBE_SOURCES.length + SOCIAL_SOURCES.length + REACH_SOURCES.length,
-            description: 'Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms and social reach exports to show (search_data_import). Defaults to every source imported into the project; [] leaves them out.',
+            items: { type: 'string', enum: [...IMPORT_SOURCES, ...AI_SOURCES, ...LINK_SOURCES, ...REVIEW_SOURCES, ...YOUTUBE_SOURCES, ...SOCIAL_SOURCES, ...REACH_SOURCES, ...KEYWORD_SOURCES] },
+            maxItems: IMPORT_SOURCES.length + AI_SOURCES.length + LINK_SOURCES.length + REVIEW_SOURCES.length + YOUTUBE_SOURCES.length + SOCIAL_SOURCES.length + REACH_SOURCES.length + KEYWORD_SOURCES.length,
+            description: 'Imported search data, AI reports, Links report tables, Play reviews, YouTube Studio exports, social search terms, social reach exports and Bing keyword research to show (search_data_import). Defaults to every source imported into the project; [] leaves them out.',
           },
         },
         additionalProperties: false,
@@ -201,6 +203,19 @@ export function reportTools(deps) {
           }
           reach.push(data);
         }
+        let keywords = null;
+        for (const source of named === null ? KEYWORD_SOURCES : KEYWORD_SOURCES.filter((item) => named.has(item))) {
+          const data = await withStoreErrors(() => deps.loadKeywordImport(projectDir, source));
+          if (data === null) {
+            if (named === null) continue;
+            throw new ToolError(`No Keyword Research export (${source}) was imported into this project. Import it with search_data_import, or leave it out of search_data.`);
+          }
+          // Compared with the site-wide Search Console import and the crawl, whichever sources the report shows.
+          const google = search.find((entry) => entry.data.source === 'google_search_console')?.data
+            ?? await withStoreErrors(() => deps.loadSearchImport(projectDir, 'google_search_console'));
+          const crawl = await crawlOfRun(deps, run);
+          keywords = { data, google, places: crawl === null ? null : pagePlaces(crawl) };
+        }
         const logs = await withStoreErrors(() => deps.loadLogImport(projectDir));
 
         const options = {
@@ -217,6 +232,7 @@ export function reportTools(deps) {
           ...(youtube.length > 0 ? { youtube } : {}),
           ...(social !== null ? { social } : {}),
           ...(reach.length > 0 ? { reach } : {}),
+          ...(keywords !== null ? { keywords } : {}),
           ...(progress !== null ? { progress } : {}),
         };
 
@@ -241,7 +257,7 @@ export function reportTools(deps) {
           files[format] = file;
           bytes[format] = Buffer.byteLength(content, 'utf8');
         }
-        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source)], server_logs: logs !== null, ...(progress !== null ? { progress_runs: progress.runs.length } : {}) };
+        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source), ...(keywords === null ? [] : [keywords.data.source])], server_logs: logs !== null, ...(progress !== null ? { progress_runs: progress.runs.length } : {}) };
       },
     },
   ];

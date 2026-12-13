@@ -373,3 +373,23 @@ export function xContentCsv(posts = [
     p.visits ?? 0, 0, p.clicks ?? 0, 0, 0, '', '',
   ]));
 }
+
+/** The rows of `bingKeywordResearchDownload`: made-up keywords, impressions and trends. */
+export const KEYWORD_ROWS = [
+  ['garden hose reel', '[40,42,45,50,52,58,61,70,74,80,88,96]', '5120'],
+  ['hose reel', '[90,88,85,80,79,75,70,66,60,58,55,50]', '3400'],
+  ['wall hose reel', '[10,12,11,13,12,11,12,13,12,11,12,12]', '2950'],
+  ['brass hose fitting', '[5,6,7,8,9,10,11,12,13,14,15]', '2410'],
+  ['manguera jardín', '[30,31,29,30,32,31,30,29,31,30,30,31]', '2275'],
+];
+
+/**
+ * Bing Webmaster Tools' Keyword Research export, in the form a real one had on 2026-12-13: UTF-8 with a byte order
+ * mark, every cell quoted, comma separated, LF line ends, headed Keyword, Trends, Impressions; a trend of 12 values
+ * in most rows and 11 in some; one keyword with a non-ASCII letter. The values are made up.
+ * @param {string[][]} [rows]
+ */
+export function bingKeywordResearchDownload(rows = KEYWORD_ROWS) {
+  const quoted = (/** @type {string[]} */ row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',');
+  return '﻿' + [quoted(['Keyword', 'Trends', 'Impressions']), ...rows.map(quoted)].join('\n') + '\n';
+}

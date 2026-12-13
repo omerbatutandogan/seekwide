@@ -205,6 +205,20 @@ function search(r) {
 }
 
 /** @param {Report} r */
+function keywordsSection(r) {
+  const k = r.keywords;
+  if (k === null) return [];
+  const lines = ['## Keyword research (Bing\'s estimate)', '', `*${mdText(k.supplied)}*`, ''];
+  lines.push(`- **File:** ${mdCode(k.file)}, imported on ${mdText(k.imported)}.`, `- **Period:** ${mdText(k.period)}`);
+  lines.push(`- **Totals:** ${k.figures.map((f) => `${mdText(f.label)}: ${mdText(f.value)}`).join(' · ')}`, '');
+  // Code spans in table cells: a keyword comes from the file, so it never becomes a link or markup, and a pipe in it cannot end the cell.
+  lines.push(...table(['Keyword', 'Impressions (Bing)', 'Trend', 'In Search Console', 'A crawled page\'s title or main heading uses it'],
+    k.rows.map((row) => [mdCode(row.keyword, true), row.impressions, row.trend, row.searchConsole, row.onPage])), '');
+  lines.push(...k.notes.map((note) => `- ${mdText(note)}`), '');
+  return lines;
+}
+
+/** @param {Report} r */
 function linksSection(r) {
   const l = r.links;
   if (l === null) return [];
@@ -492,7 +506,7 @@ function method(r) {
 export function renderMarkdown(run, options) {
   const r = buildReport(run, options);
   const lines = [
-    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
+    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...keywordsSection(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
     ...allFindings(r), ...suggestions(r), ...notRun(r), ...changes(r), ...progress(r), ...method(r),
   ];
   return `${lines.join('\n').trimEnd()}\n`;

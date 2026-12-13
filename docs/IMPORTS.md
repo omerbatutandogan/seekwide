@@ -49,6 +49,7 @@ Because the headers are not documented, nothing depends on the header of the col
 | Search Console Performance, Excel (`.xlsx`) | Yes | Every sheet is a table; shared strings, inline strings and numbers are read, and a number formatted as a date becomes a date. Formulas are never evaluated: a cell is its stored value |
 | Search Console Performance, one table saved as CSV (from Google Sheets or Excel) | Yes, when it is the Pages table | Comma, semicolon or tab separated; UTF-8 or UTF-16 with a byte order mark |
 | Bing Search Performance, Pages table (CSV) | Yes | The period is not in the file; the user can state it (`period_start`, `period_end`) |
+| Bing Keyword Research, the table of keywords (CSV) | Yes | Read as related keywords, not search performance; the file records no dates, so the user can state them (`period_start`, `period_end`) |
 | Search Console generative AI report | No | Its columns are not documented, and its pages table would differ from a Performance one only by a missing clicks column, which the import refuses |
 | Bing AI Performance | No | Its columns are not documented |
 | Google Sheets (online) | No | Download it as Excel or CSV first |
@@ -152,6 +153,23 @@ One real download of each was read; none is kept in the repository, and `tiktokO
 - **Instagram (Meta Business Suite), summary of content formats**: the first download seen (2026-12-03), `Başlıca içerik formatları.csv`, UTF-16 with a `sep=,` line, held only the number of stories and of posts. It is not read: `instagram_content` refuses it as another Meta Business Suite export and says how to export the posts. The export that lists the posts is read since 2026-12-10, below.
 
 Not seen: X's export from an interface in English, and TikTok's from another language.
+
+### Bing Keyword Research (2026-12-13)
+
+One real download of Bing Webmaster Tools' Keyword Research export was read on 2026-12-13. It is not kept in the repository; `bingKeywordResearchDownload` in `test/helpers/exports.js` copies its shape with made-up keywords and values (`bing_keyword_research`).
+
+- **File**: `KeywordStats_<MM>_<DD>_<YYYY>.csv`, UTF-8 with a byte order mark, comma separated, every cell quoted, lines ended with LF (CRLF is read too).
+- **Header**: exactly `"Keyword","Trends","Impressions"`. A table with these three columns, in any order, compared without letter case or accents, and no other column, is the export; anything else is refused for this source.
+- **Rows**: 141 in the real file, no keyword twice, one with a non-ASCII letter. Keyword is text; Trends a bracketed list of whole numbers (`[69,84,83,…]`), 12 values in 139 rows and 11 in 2, presumably monthly and oldest first, but Bing does not say: Seekwide calls them the values the file gives, oldest first; Impressions plain digits without separators (from about 2 thousand to about 2.7 million in the real file).
+- **Not in the file**: the country, the language, the dates and the keyword that was searched. The impressions are Bing's own estimate for Bing search, whose share of searches is small in many countries, so they compare keywords with each other and are not Google's volume.
+
+**What is read.** A keyword is cleaned as a query is (`queryText`: hidden characters removed, whitespace collapsed, at most 200 characters); a row without one is skipped and counted. Impressions is a count; Trends a bracketed list of at most 24 whole numbers (`[]` included). A row with another form refuses the file, naming the row and the column, never the value. A keyword written twice (compared folded) keeps its first row, which is counted; Bing's figures for one keyword are one estimate, so they are not added up. The keywords are sorted by impressions, then by keyword, and at most 5,000 are kept.
+
+**Stored** as `.seekwide/imports/bing_keyword_research.json`, `{schema_version: 1, source, imported_at, file, period, keywords: [{keyword, impressions, trend}], counts: {skipped_rows, merged_rows, beyond_limit}}`, checked on reading and writing as strictly as the other imports: exact keys, each keyword in the form `queryText` writes, none twice once folded, in order, at most 5,000, each trend at most 24 whole numbers. A newer import replaces it. `period` is null or the dates the user stated.
+
+**Shown.** The tool result lists the top 20 keywords with a trend: `rising` or `falling` when the mean of the last three values moved by 20% or more from the mean of the first three, `flat` otherwise, null with fewer than six values. The report's "Keyword research (Bing's estimate)" part lists the same 20 with whether the site-wide Search Console import has the same search (folded) and whether an indexable crawled page's first title or first main heading holds every significant word of the keyword (`util/search-words.js`). The keywords are related searches, often not about the site: they feed no check and change no finding or score.
+
+Not seen: an export from an interface in another language, the Excel form, and Bing's other keyword tables.
 
 ### Instagram content, from Meta Business Suite (2026-12-10)
 
