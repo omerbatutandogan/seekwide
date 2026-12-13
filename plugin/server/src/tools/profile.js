@@ -29,6 +29,16 @@ const PROFILE_SCHEMA = {
     },
     competitors: STRING_LIST,
     target_queries: STRING_LIST,
+    page_targets: {
+      type: 'array',
+      maxItems: 50,
+      items: {
+        type: 'object',
+        properties: { url: { type: 'string', maxLength: 2048 }, query: { type: 'string', maxLength: 100 } },
+        required: ['url', 'query'],
+      },
+      description: 'The main search a page should be found for: its absolute URL and the search as people type it. The seo module\'s keyword checks read it; information only, never scored.',
+    },
     report: {
       type: 'object',
       properties: { brand_name: { type: 'string', maxLength: 200 }, logo_path: { type: 'string', maxLength: 4096 } },

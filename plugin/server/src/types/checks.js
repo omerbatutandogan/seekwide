@@ -41,7 +41,28 @@ export {};
  * @property {LlmsTxtResult|null} llmsTxt What the site answered at /llms.txt (ai module), when it was asked.
  * @property {import('./security.js').WordPressData|null} [wordpress]  The WordPress versions read and Wordfence Intelligence's
  *   feed (security module), when they were collected.
+ * @property {PageTarget[]} pageTargets  The searches the site profile says pages are meant for (`profile.page_targets`), their
+ *   addresses as the audit uses them; empty without them or when the profile does not speak for the audited site.
+ * @property {SearchQueryRow[]} searchQueries  The searches of the stored Search Console import, most clicks first; empty without one.
+ * @property {string[]} targetQueries  The profile's target queries (`profile.target_queries`); empty without them.
+ * @property {string[]} brands         The brand's names from the profile, to tell brand searches apart; empty without them.
  * @property {(url: string) => PageRecord|undefined} resolve  Record at the end of a URL's redirect chain, if crawled.
+ */
+
+/**
+ * The search a page is meant for (`profile.page_targets`), with the page's address as the audit uses it.
+ * @typedef {Object} PageTarget
+ * @property {string} url
+ * @property {string} query
+ */
+
+/**
+ * A row of the queries of a Search Console import.
+ * @typedef {Object} SearchQueryRow
+ * @property {string} query
+ * @property {number} clicks
+ * @property {number} impressions
+ * @property {number|null} position
  */
 
 /**

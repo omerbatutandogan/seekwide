@@ -28,9 +28,12 @@ export { SOCIAL_PLATFORMS };
 
 /** The fields of a profile besides `schema_version` and `updated_at`, in the order they are written. */
 export const PROFILE_FIELDS = Object.freeze([
-  'site_url', 'brand', 'business_model', 'markets', 'competitors', 'target_queries', 'report', 'apps', 'ai_policy',
+  'site_url', 'brand', 'business_model', 'markets', 'competitors', 'target_queries', 'page_targets', 'report', 'apps', 'ai_policy',
   'relationship', 'goals', 'platform', 'guidance', 'social_platforms',
 ]);
+/** Page targets a profile holds, at most, and the longest search one names. */
+export const MAX_PAGE_TARGETS = 50;
+export const MAX_TARGET_QUERY = 100;
 const TOP_LEVEL = new Set(['schema_version', ...PROFILE_FIELDS, 'updated_at']);
 /** Unknown keys named in an error, and how much of each name is shown. */
 const MAX_UNKNOWN_NAMED = 5;
@@ -162,6 +165,36 @@ function cleanMarkets(value, errors) {
   return markets;
 }
 
+/**
+ * The search a page is meant for, one entry per page and search: `url` an http(s) URL, normalized as `site_url` is,
+ * `query` text of 1 to 100 characters. An entry named twice is kept once.
+ * @param {unknown} value
+ * @param {FieldError[]} errors
+ * @returns {{url: string, query: string}[]|null}
+ */
+function cleanPageTargets(value, errors) {
+  if (!Array.isArray(value)) {
+    errors.push({ field: 'page_targets', message: 'must be an array of {url, query}' });
+    return null;
+  }
+  if (value.length > MAX_PAGE_TARGETS) errors.push({ field: 'page_targets', message: `must have at most ${MAX_PAGE_TARGETS} entries` });
+  /** @type {Map<string, {url: string, query: string}>} */
+  const targets = new Map();
+  value.slice(0, MAX_PAGE_TARGETS).forEach((item, index) => {
+    const field = `page_targets[${index}]`;
+    if (!isPlainObject(item)) {
+      errors.push({ field, message: 'must be an object with url and query' });
+      return;
+    }
+    rejectUnknown(item, ['url', 'query'], `${field}.`, errors);
+    const url = typeof item.url === 'string' && item.url.length <= 2048 ? normalizeUrl(item.url) : null;
+    if (url === null) errors.push({ field: `${field}.url`, message: 'must be an http or https URL such as "https://example.com/pricing"' });
+    const query = cleanText(item.query, `${field}.query`, errors, { max: MAX_TARGET_QUERY });
+    if (url !== null && query !== null) targets.set(`${url}\n${query}`, { url, query });
+  });
+  return [...targets.values()];
+}
+
 /** An app identifier: the Application Identifier Prefix (the Team ID), a dot, and the bundle ID (Apple, Supporting associated domains). */
 const IOS_APP_ID = /^[A-Za-z0-9]{1,20}\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/;
 /** An Android package name: two or more segments of letters, digits and underscores, each starting with a letter. */
@@ -282,6 +315,7 @@ export function normalizeProfile(input) {
   if (input.markets !== undefined) profile.markets = cleanMarkets(input.markets, errors);
   if (input.competitors !== undefined) profile.competitors = cleanList(input.competitors, 'competitors', errors, { maxItems: 20 });
   if (input.target_queries !== undefined) profile.target_queries = cleanList(input.target_queries, 'target_queries', errors, { maxItems: 50 });
+  if (input.page_targets !== undefined) profile.page_targets = cleanPageTargets(input.page_targets, errors);
 
   if (input.report !== undefined) {
     if (!isPlainObject(input.report)) {

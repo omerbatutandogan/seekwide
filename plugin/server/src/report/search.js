@@ -12,6 +12,7 @@ import { trafficOf } from '../imports/match.js';
 import { clicksOverImpressions, weightedPosition } from '../imports/search-data.js';
 import { SEVERITIES } from '../config.js';
 import { clip } from '../util/strings.js';
+import { isBrandSearch } from '../util/search-words.js';
 import { plural } from './facts.js';
 
 /**
@@ -154,28 +155,14 @@ function compareInBands(rows) {
 }
 
 /**
- * Whether a folded query names a folded brand: as whole words, or, for a name of several words, as one word
- * written without its spaces ("harborcoffee").
- * @param {string} query
- * @param {string} brand
- */
-function namesBrand(query, brand) {
-  if (brand === '') return false;
-  if (` ${query} `.includes(` ${brand} `)) return true;
-  // Only a name of several words is looked for without its spaces; one word inside another ("acme" in "acmeville") is not the brand.
-  if (!brand.includes(' ')) return false;
-  return query.split(' ').includes(brand.replace(/ /g, ''));
-}
-
-/**
  * What an import says about the searches people made, for the report; null when it has no queries. Pure.
  * @param {SearchImport} data
  * @param {SearchTerms} [terms]
  */
 export function viewQueries(data, terms) {
   if (data.queries.length === 0) return null;
-  const brands = (terms?.brands ?? []).map(fold).filter((name) => name !== '');
-  const isBrand = (/** @type {string} */ query) => brands.some((brand) => namesBrand(fold(query), brand));
+  const brands = (terms?.brands ?? []).filter((name) => fold(name) !== '');
+  const isBrand = (/** @type {string} */ query) => isBrandSearch(query, brands);
   /** @param {SearchImport['queries'][number]} row */
   const line = (row) => ({
     query: row.query,

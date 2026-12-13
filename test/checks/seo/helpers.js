@@ -11,7 +11,7 @@ const NOW = '2026-11-11T12:00:00.000Z';
 /**
  * @param {string} id
  * @param {Partial<CrawlResult> & {pages?: PageRecord[]}} [crawl]
- * @param {{outbound?: Map<string, OutboundResult>|null}} [extras]
+ * @param {Parameters<typeof buildContext>[1]} [extras]
  * @returns {{stat: CheckStat, findings: Finding[], results: CheckResult[], units: (string|null)[], failed: (string|null)[]}}
  */
 export function audit(id, crawl = {}, extras = {}) {

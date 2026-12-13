@@ -59,7 +59,7 @@ Only `plugin/` ships: the marketplace's `source` is `./plugin`, so Claude Code c
 ```
 plugin/server/src/
   config.js  types.js (+ types/)  log.js   shared
-  util/{url,hash,strings,site-identity,public-suffix,errors,plain-host,off-limits,image-size,ai-bots,iso-codes,local-business,php-version,json-records}.js  shared
+  util/{url,hash,strings,site-identity,public-suffix,errors,plain-host,off-limits,image-size,ai-bots,iso-codes,local-business,php-version,json-records,search-words}.js  shared
 plugin/server/data/public-suffixes.txt  the Public Suffix List, compacted (scripts/gen-public-suffixes.js)
 plugin/server/data/local-business-types.json  schema.org's LocalBusiness subtree (scripts/gen-local-business-types.js)
 plugin/server/data/iso-codes.json       the ISO 639-1, ISO 15924 and ISO 3166-1 alpha-2 codes hreflang may use (scripts/gen-iso-codes.js)
@@ -346,6 +346,8 @@ Each module exports `checks` (an array of `CheckDef`) from its `index.js`. Defin
 Questions that several checks ask about a page (is it noindex, which canonicals count, could the crawler read it at all) are answered by `checks/page-helpers.js`. Use it instead of re-deriving the answer.
 
 **Data from outside the crawl.** `buildContext(crawl, {outbound, vitals})` takes what was collected besides the crawl. Each adds capabilities (`outbound`; `lab_data` and `field_data`), and a check that requires a missing one is skipped. When a collector says why its data is missing, that sentence is the skip reason (`ctx.skipReasons`); otherwise the engine's default one is used. The Core Web Vitals checks (`checks/seo/cwv.js`) read `ctx.vitals` and do no I/O.
+
+**Searches (rule set 0.3.6).** `tools/audit-keywords.js` reads, when the seo module runs, the profile's `page_targets`, `target_queries` and brand names (only when the profile's `site_url` is the audited site, `profileSite`) and the queries of the stored Search Console import, and passes them to `buildContext` as `pageTargets`, `targetQueries`, `brands` and `searchQueries`; they add the capabilities `page_targets` and `search_queries`. Nothing is requested. A missing import is normal; a damaged one, or a profile that cannot be read, is a note of the run and the skip reason of the checks that need it, never a failed audit. `checks/seo/keywords.js` compares words with `util/search-words.js`, which the report's brand searches (`report/search.js`) use too.
 
 **Confidence of one result** (rule set 0.1.5). A `CheckResult` may carry `confidence: 'likely'`, which gives that finding `likely` although the check is `confirmed` (`links.internal.redirect` on a temporary redirect). A result can lower a finding's confidence, never raise it. A report group, and a group under `audit_run`'s `top`, is likely when any of its findings is, and a group with both says how many are likely (`likely_findings`).
 

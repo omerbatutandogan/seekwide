@@ -1,0 +1,235 @@
+// Whether pages use the words people search for, where it matters (rule set
+// 0.3.6). Information only: weight 0, never scored. The searches come from the
+// site profile (page_targets, target_queries) and from the stored Search
+// Console import; how words are compared is in util/search-words.js. Pure.
+
+/** @import { CheckDef, CheckResult, PageRecord, PageTarget } from '../../types.js' */
+
+import { firstNonEmpty } from '../page-helpers.js';
+import { hasAllWords, hasPhrase, isBrandSearch, significantWords, words } from '../../util/search-words.js';
+import { clip } from '../../util/strings.js';
+import { DOCS, SEO } from './common.js';
+
+/** The day TITLE and SEO_STARTER were read for these checks. */
+const VERIFIED = '2026-12-13';
+/** Characters of a search shown in evidence. */
+const QUERY_SHOWN = 100;
+/** Imported searches with fewer impressions are not candidates of `search_without_page`. */
+export const MIN_IMPRESSIONS = 50;
+/** Searches listed in the evidence of `search_without_page`. */
+export const SEARCHES_LISTED = 20;
+/** Results of `unlinked_mention`, at most. */
+export const MENTIONS_MAX = 50;
+
+const COMPARED =
+  'Words are compared in lower case without accents; words under three characters and common English and Turkish function words are left out, ' +
+  'and there is no stemming, so a plural or another ending is another word.';
+
+/** Fields that are the same for every keyword check. */
+const KEYWORDS = Object.freeze({
+  ...SEO,
+  last_verified: VERIFIED,
+  severity: /** @type {const} */ ('info'),
+  weight: 0,
+  confidence: /** @type {const} */ ('likely'),
+});
+
+/** @param {PageRecord} page */
+const firstH1 = (page) => firstNonEmpty(page.headings.filter((heading) => heading.level === 1).map((heading) => heading.text));
+
+/**
+ * The indexable crawled page each page target is about, with the target's significant words; a target whose page was
+ * not crawled or is not indexable, or whose search has no significant word, is left out, and so is the same search
+ * named twice for one page.
+ * @param {import('../../types.js').CheckContext} ctx
+ * @returns {{page: PageRecord, target: PageTarget, wanted: string[]}[]}
+ */
+function targetedPages(ctx) {
+  const seen = new Set();
+  /** @type {{page: PageRecord, target: PageTarget, wanted: string[]}[]} */
+  const out = [];
+  for (const target of ctx.pageTargets) {
+    const page = ctx.resolve(target.url);
+    const wanted = significantWords(target.query);
+    if (!page || !page.indexability.indexable || wanted.length === 0) continue;
+    const key = `${page.url}\n${[...new Set(wanted)].sort().join(' ')}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ page, target, wanted });
+  }
+  return out;
+}
+
+/**
+ * A check of one place of a targeted page against the page's search.
+ * @param {{id: string, title: string, place: string, selector: string, field: string, docRef: string, description: string,
+ *   read: (page: PageRecord) => string|null}} spec
+ * @returns {CheckDef}
+ */
+function placeCheck(spec) {
+  return {
+    ...KEYWORDS,
+    id: spec.id,
+    title: spec.title,
+    description: spec.description,
+    impact: 1,
+    effort: 1,
+    scope: 'page',
+    requires: ['page_targets'],
+    doc_ref: spec.docRef,
+    recommendation:
+      `Describe the page in its ${spec.place} in the words people use to look for it, written once and for people. Never repeat the words or add lists of them: Google counts keyword stuffing as spam.`,
+    run(ctx) {
+      /** @type {CheckResult[]} */
+      const results = [];
+      for (const { page, target, wanted } of targetedPages(ctx)) {
+        const text = spec.read(page);
+        if (text === null) continue;
+        results.push(hasAllWords(new Set(words(text)), wanted) ? { status: 'pass', url: page.url, selector: spec.selector } : {
+          status: 'fail', url: page.url, selector: spec.selector,
+          evidence: {
+            observed: { query: clip(target.query, QUERY_SHOWN), [spec.field]: clip(text, 200) },
+            expected: `The words of the search the page is meant for, in its ${spec.place}, written for people`,
+          },
+        });
+      }
+      return results;
+    },
+  };
+}
+
+const notInTitle = placeCheck({
+  id: 'seo.keywords.target_not_in_title',
+  title: 'Title does not use the search the page is meant for',
+  place: 'title',
+  selector: 'head > title',
+  field: 'title',
+  docRef: DOCS.TITLE,
+  description:
+    'Checks each indexable page the site profile names a search for (page_targets) for a first title that holds every significant word of that search as a whole word. ' +
+    `${COMPARED} Google asks for descriptive, concise titles and says there is no reason to have the same words appear several times. ` +
+    'Information only: a page can be described well in other words.',
+  read: (page) => firstNonEmpty(page.titles),
+});
+
+const notInH1 = placeCheck({
+  id: 'seo.keywords.target_not_in_h1',
+  title: 'Main heading does not use the search the page is meant for',
+  place: 'main heading',
+  selector: 'h1',
+  field: 'h1',
+  docRef: DOCS.SEO_STARTER,
+  description:
+    'Checks each indexable page the site profile names a search for (page_targets) and that has an <h1> for a first <h1> that holds every significant word of that search as a whole word; a page without one is left to seo.h1.missing. ' +
+    `${COMPARED} Google's starter guide asks to think about the words people search for and to use headings that help them find their way. ` +
+    'Information only: a page can be described well in other words.',
+  read: firstH1,
+});
+
+const notInDescription = placeCheck({
+  id: 'seo.keywords.target_not_in_description',
+  title: 'Meta description does not use the search the page is meant for',
+  place: 'meta description',
+  selector: 'meta[name=description]',
+  field: 'description',
+  docRef: DOCS.SEO_STARTER,
+  description:
+    'Checks each indexable page the site profile names a search for (page_targets) and that has a meta description for a first one that holds every significant word of that search as a whole word; a page without one is left to seo.meta_description.missing. ' +
+    `${COMPARED} Google's starter guide asks for a short description of the most relevant points of the page, and to think about the words people search for. ` +
+    'Information only: a page can be described well in other words.',
+  read: (page) => firstNonEmpty(page.meta_descriptions),
+});
+
+/** @type {CheckDef} */
+const searchWithoutPage = {
+  ...KEYWORDS,
+  id: 'seo.keywords.search_without_page',
+  title: 'Searches no page is about',
+  description:
+    `Lists the searches no indexable crawled page uses in its first title or first <h1>: the searches of the imported Search Console export with ${MIN_IMPRESSIONS} or more impressions that do not name the brand (the profile's brand names), and every target query of the profile. ` +
+    `A page uses a search when it holds every significant word of it as a whole word. ${COMPARED} ` +
+    `One finding for the site lists up to ${SEARCHES_LISTED}, most impressions first, then the profile's in its order. ` +
+    'Google\'s starter guide asks to think about the words people search for to find your content. Information only: a search can be served by a page that names it in other words, and the crawl can have missed the page.',
+  impact: 1,
+  effort: 3,
+  scope: 'site',
+  requires: ['search_queries'],
+  doc_ref: DOCS.SEO_STARTER,
+  recommendation:
+    'For each search that matters to the site, decide which page answers it and say so in that page\'s title and main heading, or write a page about it; never make pages only to hold the words.',
+  run(ctx) {
+    /** @type {{query: string, wanted: string[], entry: Record<string, unknown>}[]} */
+    const candidates = [];
+    const seen = new Set();
+    /** @param {string} query @param {Record<string, unknown>} entry */
+    const add = (query, entry) => {
+      const wanted = significantWords(query);
+      const key = [...new Set(wanted)].sort().join(' ');
+      if (wanted.length === 0 || seen.has(key)) return;
+      seen.add(key);
+      candidates.push({ query, wanted, entry });
+    };
+    const imported = ctx.searchQueries
+      .filter((row) => row.impressions >= MIN_IMPRESSIONS && !isBrandSearch(row.query, ctx.brands))
+      .sort((a, b) => b.impressions - a.impressions || (a.query < b.query ? -1 : a.query > b.query ? 1 : 0));
+    for (const row of imported) {
+      add(row.query, { query: clip(row.query, QUERY_SHOWN), source: 'search_console', impressions: row.impressions, clicks: row.clicks, position: row.position });
+    }
+    for (const query of ctx.targetQueries) add(query, { query: clip(query, QUERY_SHOWN), source: 'profile' });
+    if (candidates.length === 0) return [];
+
+    const places = ctx.indexablePages.flatMap((page) => [firstNonEmpty(page.titles), firstH1(page)])
+      .filter((text) => text !== null)
+      .map((text) => new Set(words(/** @type {string} */ (text))));
+    const missing = candidates.filter(({ wanted }) => !places.some((have) => hasAllWords(have, wanted)));
+    if (missing.length === 0) return [{ status: 'pass', url: null }];
+    return [{
+      status: 'fail', url: null, selector: 'site',
+      evidence: {
+        observed: { searches: missing.slice(0, SEARCHES_LISTED).map(({ entry }) => entry), count: missing.length },
+        expected: 'A page whose title or main heading uses the words of each search',
+      },
+    }];
+  },
+};
+
+/** @type {CheckDef} */
+const unlinkedMention = {
+  ...KEYWORDS,
+  id: 'seo.keywords.unlinked_mention',
+  title: 'Page mentions a search without linking to its page',
+  description:
+    'For each search the site profile names a page for (page_targets), checks the other indexable crawled pages whose text holds the significant words of that search one after another, in its order, for an internal link to that page. ' +
+    `Only the first 2,000 characters of a page's visible text are read. ${COMPARED} ` +
+    `At most ${MENTIONS_MAX} pages are looked at. Google's starter guide says links connect people and search engines to other parts of a site, and that anchor text tells them about the page linked to. ` +
+    'Information only: a mention does not always call for a link.',
+  impact: 1,
+  effort: 1,
+  scope: 'page',
+  requires: ['page_targets'],
+  doc_ref: DOCS.SEO_STARTER,
+  recommendation:
+    'Where the text mentions what another page is about, link the words to that page, with anchor text that says what the reader will find there.',
+  run(ctx) {
+    const texts = new Map(ctx.indexablePages.map((page) => [page.url, significantWords(page.text_excerpt)]));
+    /** @type {CheckResult[]} */
+    const results = [];
+    for (const { page: target, target: entry, wanted } of targetedPages(ctx)) {
+      for (const page of ctx.indexablePages) {
+        if (results.length >= MENTIONS_MAX) return results;
+        if (page.url === target.url || !hasPhrase(texts.get(page.url) ?? [], wanted)) continue;
+        const linked = page.links.some((link) => link.internal && link.url !== null && (link.url === target.url || ctx.resolve(link.url)?.url === target.url));
+        results.push(linked ? { status: 'pass', url: page.url, selector: target.url } : {
+          status: 'fail', url: page.url, selector: target.url,
+          evidence: {
+            observed: { query: clip(entry.query, QUERY_SHOWN), target_url: target.url, suggested_anchor: clip(entry.query, QUERY_SHOWN) },
+            expected: 'A link to the page meant for this search where the text mentions it',
+          },
+        });
+      }
+    }
+    return results;
+  },
+};
+
+export const keywordChecks = [notInTitle, notInH1, notInDescription, searchWithoutPage, unlinkedMention];

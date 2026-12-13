@@ -15,6 +15,7 @@ import { runNotes, skippedChecks, startPage, topGroups } from './audit-summary.j
 import { MEDIA_ARGUMENTS, collectImageFiles, imageFilesNotes } from './audit-media.js';
 import { AI_ARGUMENTS, aiNotes, aiSummary, collectAi } from './audit-ai.js';
 import { WORDPRESS_ARGUMENTS, collectWordpress, wordpressNotes } from './audit-wordpress.js';
+import { collectKeywords } from './audit-keywords.js';
 import { aiAccessNotJudged } from '../util/ai-summary.js';
 import { SHARING_ARGUMENTS, appFilesNotes, collectAppFiles, collectSocialImages, notRequestedNotes, notRequestedSummary, socialImagesNotes } from './audit-sharing.js';
 import { VITALS_ARGUMENTS, collectAds, collectVitals, labAuditsNotes, vitalsOutput } from './audit-vitals.js';
@@ -184,6 +185,8 @@ export function auditTools(deps) {
           wordpressDone,
         ]);
         signal?.throwIfAborted();
+        // The keyword checks' searches: the profile's and the stored Search Console import's. Nothing is requested.
+        const keywords = await collectKeywords(deps, crawl, projectDir, { requested: seoRequested });
         const notRequested = notRequestedSummary({
           // Only an external link check that ran leaves links out by rule; without one, no link was checked at all.
           links: checkOutbound ? notRequestedLinks(crawl) : [],
@@ -195,6 +198,8 @@ export function auditTools(deps) {
           outbound, vitals, imageFiles: images.files, imageFilesReason: images.reason,
           socialImages: social.files, socialImagesReason: social.reason, appFiles: apps.files, appFilesReason: apps.reason, apps: apps.apps,
           llmsTxt: ai.llms, llmsTxtReason: ai.reason, aiPolicy: ai.policy, wordpress: wordpress.data, wordpressReason: wordpress.reason,
+          pageTargets: keywords.pageTargets, searchQueries: keywords.searchQueries, targetQueries: keywords.targetQueries, brands: keywords.brands,
+          pageTargetsReason: keywords.pageTargetsReason, searchQueriesReason: keywords.searchQueriesReason,
         });
         const date = deps.now();
         const detectedAt = date.toISOString();
@@ -285,6 +290,7 @@ export function auditTools(deps) {
             ...appFilesNotes(apps),
             ...aiNotes(run.ai ?? null, ai),
             ...wordpressNotes(wordpress),
+            ...keywords.notes,
             ...observationNotes(ctx, modules),
             ...labAuditsNotes(vitals, croRequested),
             ...notRequestedNotes(notRequested),

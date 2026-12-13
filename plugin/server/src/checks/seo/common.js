@@ -38,6 +38,7 @@ export const DOCS = Object.freeze({
   HEADINGS: 'https://www.w3.org/WAI/tutorials/page-structure/headings/',
   STRUCTURED_DATA: 'https://developers.google.com/search/docs/appearance/structured-data/sd-policies',
   HELPFUL_CONTENT: 'https://developers.google.com/search/docs/fundamentals/creating-helpful-content',
+  SEO_STARTER: 'https://developers.google.com/search/docs/fundamentals/seo-starter-guide',
   SPAM_POLICIES: 'https://developers.google.com/search/docs/essentials/spam-policies',
   LOCAL_BUSINESS: 'https://developers.google.com/search/docs/appearance/structured-data/local-business',
   ARTICLE: 'https://developers.google.com/search/docs/appearance/structured-data/article',
