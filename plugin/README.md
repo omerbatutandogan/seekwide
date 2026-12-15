@@ -46,6 +46,9 @@ In Claude Code:
 
 | Command | What it does |
 |---|---|
+| `/seekwide:start [url]` | Guided start: asks about your goals, platform and data, proposes an audit plan, runs it after your yes and walks you through the findings with next steps |
+| `/seekwide:explain [check-id or page]` | Explain a finding from the rule behind it: why it matters, how much it counts, the official source, how to fix it in your platform |
+| `/seekwide:plan [check-id or page] [--check-again]` | Work through your fix list one item at a time: step-by-step help in your platform, the status you give each item, then a new audit that measures which items closed and a table of progress across audits; also suggests what to write next for searches no page is about |
 | `/seekwide:basic [url]` | Quick SEO and link audit |
 | `/seekwide:seo [url]` | Technical and on-page SEO audit, with suggested titles and descriptions |
 | `/seekwide:links [url]` | Link audit, including external links |
@@ -60,6 +63,8 @@ In Claude Code:
 | `/seekwide:fix [run-id]` | Fix metadata, internal-link and image-markup findings of an audit of the project in this folder, with your approval for each change, then audit again to verify |
 | `/seekwide:report [run-id]` | Rebuild a report, brand it, or compare two audits |
 | `/seekwide:setup [url]` | Save a project profile (with the apps and the AI policy) and report branding |
+
+Exports you download yourself add search data to the report: Search Console and Bing Webmaster Tools performance (with the searches people made, and whether each page uses their words), Bing's Keyword Research and Google Trends' related searches. Seekwide reads only the file; it needs no account connection. How to download each is in [the repository's README](https://github.com/omerbatutandogan/seekwide#search-console-and-bing-data).
 
 ## Settings
 
