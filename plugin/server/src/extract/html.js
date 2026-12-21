@@ -53,6 +53,7 @@ const SPACE = Symbol('space');
  * @property {number} word_count
  * @property {string} text_hash
  * @property {string} text_excerpt
+ * @property {string} body_text
  * @property {PageSecurity} security
  * @property {VideoRecord[]} videos
  * @property {VideoEmbedRecord[]} video_embeds
@@ -99,7 +100,7 @@ export function extractHtml(html, context) {
   const out = {
     html_lang: null, titles: [], meta_descriptions: [], meta_robots: [], canonicals: [], hreflang: [],
     headings: [], viewport: null, og: {}, twitter: {}, links: [], images: [], jsonld: [], mixed_content: [],
-    word_count: 0, text_hash: '', text_excerpt: '', security: emptySecurity(), videos: [], video_embeds: [], video_markup: false,
+    word_count: 0, text_hash: '', text_excerpt: '', body_text: '', security: emptySecurity(), videos: [], video_embeds: [], video_markup: false,
     social: emptySocial(), ai: emptyAi(), forms: emptyForms(),
   };
   /** @type {HtmlState} */
@@ -110,23 +111,31 @@ export function extractHtml(html, context) {
   };
   /** @type {string[]} */
   const text = [];
+  // The visible text outside the page's frame (chrome), and of it the text inside <main>, for `body_text`.
+  /** @type {string[]} */
+  const content = [];
+  /** @type {string[]} */
+  const mainText = [];
   /** Text of replaced fallback content, for the security signals only. @type {string[]} */
   const replacedText = [];
   const streamed = streamedBoundaries(document);
   const forms = formsState(baseUrl);
 
   /** @type {(Frame|typeof SPACE)[]} */
-  const stack = [{ node: document, head: false, body: false, hidden: false, replaced: false, ariaHidden: false, chrome: false, sectioned: false, nosnippet: false }];
+  const stack = [{ node: document, head: false, body: false, hidden: false, replaced: false, ariaHidden: false, chrome: false, sectioned: false, main: false, nosnippet: false }];
   while (stack.length > 0) {
     const item = /** @type {Frame|typeof SPACE} */ (stack.pop());
     if (item === SPACE) {
       text.push(' ');
+      content.push(' ');
+      mainText.push(' ');
       continue;
     }
     const { node } = item;
     if (node.nodeName === '#text') {
       if (item.body && !item.hidden) {
         (item.replaced ? replacedText : text).push(node.value ?? '');
+        if (!item.replaced && !item.chrome) (item.main ? mainText : content).push(node.value ?? '');
         if (item.nosnippet && !item.replaced) state.ai.nosnippetText.push(node.value ?? '');
       }
       continue;
@@ -145,11 +154,13 @@ export function extractHtml(html, context) {
         hidden: item.hidden || node.namespaceURI === SVG_NS || (html && HIDDEN_TEXT.has(node.tagName)),
         replaced: item.replaced,
         ariaHidden: item.ariaHidden || (html && isAriaHidden(node)),
-        ...(html ? enterLandmark(node, item) : { chrome: item.chrome, sectioned: item.sectioned }),
+        ...(html ? enterLandmark(node, item) : { chrome: item.chrome, sectioned: item.sectioned, main: item.main }),
         nosnippet: item.nosnippet || (html && hasNosnippet(node)),
       };
       if (!(html && INLINE.has(node.tagName))) {
         text.push(' ');
+        content.push(' ');
+        mainText.push(' ');
         stack.push(SPACE);
       }
     }
@@ -159,7 +170,7 @@ export function extractHtml(html, context) {
       const child = children[i];
       stack.push({
         node: child, head: frame.head, body: frame.body, hidden: frame.hidden, replaced: frame.replaced || streamed.replaced.has(child), ariaHidden: frame.ariaHidden,
-        chrome: frame.chrome, sectioned: frame.sectioned, nosnippet: frame.nosnippet,
+        chrome: frame.chrome, sectioned: frame.sectioned, main: frame.main, nosnippet: frame.nosnippet,
       });
     }
   }
@@ -179,6 +190,10 @@ export function extractHtml(html, context) {
   out.word_count = visible.match(WORD)?.length ?? 0;
   out.text_hash = visible === '' ? '' : sha1Hex(visible.toLowerCase());
   out.text_excerpt = visible.slice(0, LIMITS.textExcerptChars);
+  // The page's own content: the text of <main> when it has any, else all the text outside the page's frame
+  // (navigation, its header and footer, complementary blocks). Text of the frame is never in it, even when that leaves it empty.
+  const inMain = collapseWhitespace(mainText.join(''));
+  out.body_text = (inMain === '' ? collapseWhitespace(content.join('')) : inMain).slice(0, LIMITS.bodyTextChars);
   out.ai = aiRecord(state.ai, WORD);
   out.forms = formsRecord(forms, text, WORD);
   const microdata = readMicrodata(document, baseUrl, state.jsonldProducts, context.responseUrl);

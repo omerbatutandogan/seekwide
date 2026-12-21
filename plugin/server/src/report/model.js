@@ -16,6 +16,7 @@ import { viewSocial } from './social.js';
 import { viewReach } from './reach.js';
 import { viewKeywords } from './keywords.js';
 import { viewTrends } from './trends.js';
+import { viewInternalLinks } from './internal-links.js';
 import { viewProgress } from './progress.js';
 import { viewObservations } from './observations.js';
 import { aiAccessNotJudged } from '../util/ai-summary.js';
@@ -331,6 +332,7 @@ export function buildReport(run, options = {}) {
     search: viewSearch(opts.search, findings),
     keywords: viewKeywords(opts.keywords),
     trends: viewTrends(opts.trends),
+    internalLinks: viewInternalLinks(run),
     links: viewLinks(opts.links),
     reviews: opts.reviews === null ? null : viewReviews(opts.reviews.data, opts.reviews.declared),
     youtube: viewYoutube(opts.youtube),

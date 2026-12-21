@@ -1,11 +1,12 @@
-// seo.keywords.*: whether pages use the words people search for (rule set 0.3.6). Information only.
+// seo.keywords.*: whether pages use the words people search for (rule set 0.3.6; whole pages and the sentence of a mention since 0.3.7). Information only.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { buildContext, runChecks } from '../../../plugin/server/src/checks/engine.js';
 import { checks } from '../../../plugin/server/src/checks/seo/index.js';
-import { MENTIONS_MAX, RESEARCHED_LISTED, SEARCHES_LISTED, SHARED_MAX } from '../../../plugin/server/src/checks/seo/keywords.js';
+import { EXCERPT_LIMIT, LONG_MENTION, MENTIONS_MAX, RESEARCHED_LISTED, SEARCHES_LISTED, SENTENCE_CHARS, SHARED_MAX, sentenceAround, shareFails } from '../../../plugin/server/src/checks/seo/keywords.js';
+import { findPhrase, significantWords } from '../../../plugin/server/src/util/search-words.js';
 import { renderHtml } from '../../../plugin/server/src/report/html.js';
 import { renderMarkdown } from '../../../plugin/server/src/report/markdown.js';
 import { buildReport } from '../../../plugin/server/src/report/model.js';
@@ -210,10 +211,15 @@ describe('seo.keywords.unlinked_mention', () => {
     assert.deepEqual(result.units, [`${SITE}/`, `${SITE}/blog/old-link`, `${SITE}/blog/summer`], 'a link through a redirect counts; another word order and a noindex page do not');
     assert.deepEqual(result.failed, [`${SITE}/blog/summer`]);
     assert.deepEqual(result.findings[0].evidence, {
-      observed: { query: 'Cold brew coffee', source: 'profile', target_url: `${SITE}/cold-brew`, example_anchor: 'Cold brew coffee' },
+      observed: {
+        query: 'Cold brew coffee', source: 'profile', target_url: `${SITE}/cold-brew`, example_anchor: 'Cold brew coffee',
+        sentence: 'Summer is the season of cold brew coffee and iced tea.',
+      },
       expected: 'A link to the page meant for this search where the text mentions it',
     });
-    assert.match(checks.find((check) => check.id === 'seo.keywords.unlinked_mention')?.description ?? '', /first 2,000 characters/);
+    assert.match(checks.find((check) => check.id === 'seo.keywords.unlinked_mention')?.description ?? '', /outside navigation, its header and footer and complementary blocks, up to 50,000 characters/);
+    assert.match(checks.find((check) => check.id === 'seo.keywords.unlinked_mention')?.description ?? '', /Pages in another language .* are never told to link to each other/);
+    assert.match(checks.find((check) => check.id === 'seo.keywords.unlinked_mention')?.description ?? '', /one in a menu or footer too/);
     assert.match(checks.find((check) => check.id === 'seo.keywords.unlinked_mention')?.recommendation ?? '', /vary the words of the links .*never the same exact words on every link/);
   });
 
@@ -221,6 +227,127 @@ describe('seo.keywords.unlinked_mention', () => {
     const many = [target, ...Array.from({ length: 60 }, (_, i) => page(`/p${i}`, { text_excerpt: 'cold brew coffee' }))];
     const result = audit('seo.keywords.unlinked_mention', { pages: many }, { pageTargets });
     assert.equal(result.results.length, MENTIONS_MAX);
+  });
+
+  /** Made-up filler of about 2,400 characters with no word of the search. */
+  const FILLER = 'Our harbour shop opens early and closes late every day of the week. '.repeat(36);
+
+  it('reads the whole page: a mention past the first 2,000 characters is found, with its sentence', () => {
+    const long = `${FILLER}In winter we still sell cold brew coffee by the litre. Thank you.`;
+    assert.ok(long.indexOf('cold brew') > 2000);
+    const result = audit('seo.keywords.unlinked_mention', { pages: [target, page('/blog/long', { text_excerpt: long.slice(0, 2000), body_text: long })] }, { pageTargets });
+    assert.deepEqual(result.failed, [`${SITE}/blog/long`]);
+    assert.equal(/** @type {any} */ (result.findings[0].evidence).observed.sentence, 'In winter we still sell cold brew coffee by the litre.');
+  });
+
+  it('reads the excerpt of a page crawled before the whole text was kept', () => {
+    const long = `${FILLER}In winter we still sell cold brew coffee by the litre.`;
+    const old = page('/blog/old', { text_excerpt: long.slice(0, 2000) });
+    delete old.body_text;
+    assert.deepEqual(audit('seo.keywords.unlinked_mention', { pages: [target, old] }, { pageTargets }).units, [], 'the mention is past the excerpt');
+    const early = page('/blog/early', { text_excerpt: 'Cold brew coffee, our summer drink. More below.' });
+    delete early.body_text;
+    const result = audit('seo.keywords.unlinked_mention', { pages: [target, early] }, { pageTargets });
+    assert.deepEqual(result.failed, [`${SITE}/blog/early`]);
+    const evidence = /** @type {any} */ (result.findings[0].evidence);
+    assert.equal(evidence.observed.sentence, 'Cold brew coffee, our summer drink.');
+    assert.equal(evidence.observed.excerpt_only, true, 'a finding read from the excerpt says so');
+    assert.equal(evidence.limit, EXCERPT_LIMIT);
+    const fresh = audit('seo.keywords.unlinked_mention', { pages: [target, page('/blog/new', { text_excerpt: 'Cold brew coffee here.' })] }, { pageTargets });
+    assert.equal(/** @type {any} */ (fresh.findings[0].evidence).observed.excerpt_only, undefined);
+    assert.equal(/** @type {any} */ (fresh.findings[0].evidence).limit, undefined);
+  });
+
+  it('never suggests a link between pages in different languages; a page without lang is compared with all', () => {
+    const en = page('/cold-brew', { html_lang: 'en' });
+    const pages = [
+      en,
+      page('/tr', { html_lang: 'tr', text_excerpt: 'Cold brew coffee menüde.' }),
+      page('/tr/about', { html_lang: 'TR-tr', text_excerpt: 'Cold brew coffee hakkında.' }),
+      page('/en-gb', { html_lang: 'en-GB', text_excerpt: 'Cold brew coffee in London.' }),
+      page('/unknown', { html_lang: null, text_excerpt: 'Cold brew coffee somewhere.' }),
+    ];
+    assert.deepEqual(audit('seo.keywords.unlinked_mention', { pages }, { pageTargets }).failed, [`${SITE}/en-gb`, `${SITE}/unknown`]);
+    const noLang = [{ ...en, html_lang: null }, ...pages.slice(1)];
+    assert.equal(audit('seo.keywords.unlinked_mention', { pages: noLang }, { pageTargets }).failed.length, 4, 'a target without lang is compared with every page');
+  });
+
+  it('counts only failing pages toward the limit, shared between the targets in turn', () => {
+    assert.deepEqual(shareFails([100, 3, 100]), [24, 3, 23]);
+    assert.deepEqual(shareFails([0, 70]), [0, 50]);
+    assert.deepEqual(shareFails([2, 2]), [2, 2]);
+    const menu = makeLink({ url: `${SITE}/cold-brew`, text: 'Cold brew' });
+    // The first target is linked from every page's menu; the second is mentioned on every page without a link.
+    const many = Array.from({ length: 80 }, (_, i) => page(`/p${String(i).padStart(2, '0')}`, { text_excerpt: 'Cold brew coffee and iced tea latte.', links: [menu] }));
+    const targets = [{ url: `${SITE}/cold-brew`, query: 'cold brew coffee' }, { url: `${SITE}/tea`, query: 'iced tea latte' }];
+    const result = audit('seo.keywords.unlinked_mention', { pages: [target, page('/tea'), ...many] }, { pageTargets: targets });
+    assert.equal(result.findings.length, MENTIONS_MAX, 'the passes of the first target use up nothing');
+    assert.ok(result.findings.every((finding) => finding.selector === `${SITE}/tea`));
+    assert.equal(result.results.filter((r) => r.status === 'pass').length, 80);
+    const both = audit('seo.keywords.unlinked_mention', { pages: [target, page('/tea'), ...many.map((p) => ({ ...p, links: [] }))] }, { pageTargets: targets });
+    assert.deepEqual(['/cold-brew', '/tea'].map((path) => both.findings.filter((finding) => finding.selector === `${SITE}${path}`).length), [25, 25]);
+  });
+
+  it('passes a page that already links to the target, from its menu too', () => {
+    const menu = page('/blog/menu', { body_text: `${FILLER} Cold brew coffee is back.`, links: [makeLink({ url: `${SITE}/cold-brew`, text: 'Menu' })] });
+    const result = audit('seo.keywords.unlinked_mention', { pages: [target, menu] }, { pageTargets });
+    assert.deepEqual([result.units, result.failed], [[`${SITE}/blog/menu`], []]);
+  });
+});
+
+describe('the sentence of a mention', () => {
+  /** @param {string} text @param {string} query */
+  const around = (text, query) => {
+    const range = findPhrase(text, significantWords(query));
+    return range === null ? null : sentenceAround(text, range);
+  };
+
+  it('maps folded words back to the text as written: Turkish letters, accents and punctuation between the words', () => {
+    assert.equal(around("Menü. İSTANBUL'da soğuk-demleme, KAHVE satıyoruz! Gelin.", 'istanbul soguk demleme kahve'), "İSTANBUL'da soğuk-demleme, KAHVE satıyoruz!");
+    assert.equal(around('Bugün ılık ışık var. Işıklı Çarşı’da açığız.', 'isikli carsi'), 'Işıklı Çarşı’da açığız.');
+    assert.equal(around('We sell it. Try the café–crème: cold brew! Done', 'Cafe Creme'), 'Try the café–crème: cold brew!');
+    assert.equal(around('Cafe\u0301 latte is here. Bye.', 'café latte'), 'Cafe\u0301 latte is here.', 'a combining accent stays in its word');
+    assert.equal(around('The cold, (brew) "coffee" arrives.', 'cold brew coffee'), 'The cold, (brew) "coffee" arrives.');
+    assert.deepEqual(findPhrase('Coffee brew cold.', significantWords('cold brew coffee')), null, 'another order is no mention');
+  });
+
+  it('takes the sentence at the start and at the end of the text, without a final stop', () => {
+    assert.equal(around('Cold brew coffee is here. And more.', 'cold brew coffee'), 'Cold brew coffee is here.');
+    assert.equal(around('First things. We love cold brew coffee', 'cold brew coffee'), 'We love cold brew coffee');
+    assert.equal(around('cold brew coffee', 'cold brew coffee'), 'cold brew coffee');
+  });
+
+  it('cuts a very long sentence between words, around the mention, with "…" where it was cut', () => {
+    const before = 'lorem ipsum dolor sit amet '.repeat(20);
+    const after = ' consectetur adipiscing elit sed do'.repeat(20);
+    const shown = /** @type {string} */ (around(`Start. ${before}and then cold, brew; coffee arrives${after} end. Next.`, 'cold brew coffee'));
+    assert.ok(shown.startsWith('… ') && shown.endsWith(' …'), shown);
+    assert.ok(shown.includes('and then cold, brew; coffee arrives'));
+    assert.ok(shown.length <= SENTENCE_CHARS + 4, String(shown.length));
+    const inner = shown.slice(2, -2);
+    assert.ok(`Start. ${before}and then cold, brew; coffee arrives${after} end.`.includes(inner));
+    for (const word of inner.split(' ')) assert.ok(['lorem', 'ipsum', 'dolor', 'sit', 'amet', 'and', 'then', 'cold,', 'brew;', 'coffee', 'arrives', 'consectetur', 'adipiscing', 'elit', 'sed', 'do'].includes(word), `whole words only: ${word}`);
+    const atStart = /** @type {string} */ (around(`cold brew coffee${after}.`, 'cold brew coffee'));
+    assert.ok(atStart.startsWith('cold brew coffee consectetur') && atStart.endsWith(' …') && atStart.length <= SENTENCE_CHARS + 2, atStart);
+    const atEnd = /** @type {string} */ (around(`${before}cold brew coffee`, 'cold brew coffee'));
+    assert.ok(atEnd.startsWith('… ') && atEnd.endsWith('amet cold brew coffee') && atEnd.length <= SENTENCE_CHARS + 2, atEnd);
+    assert.equal(around(`${'x'.repeat(300)} cold brew coffee ${'y'.repeat(300)}`, 'cold brew coffee'), '… cold brew coffee …', 'a word longer than the room is left out whole');
+  });
+
+  it('shows a mention whose words stand far apart as its start and its end, never cutting the last word', () => {
+    const gap = ' and a of to in on '.repeat(30);
+    const text = `Intro here. Cold${gap}brew${gap}coffeemachinery is great. Bye.`;
+    const range = /** @type {NonNullable<ReturnType<typeof findPhrase>>} */ (findPhrase(text, significantWords('cold brew coffeemachinery')));
+    assert.ok(range.end - range.start > LONG_MENTION);
+    const shown = sentenceAround(text, range);
+    assert.ok(shown.startsWith('Cold and a of') && shown.includes(' … '), shown);
+    assert.ok(shown.endsWith('coffeemachinery …'), shown);
+    assert.ok(shown.length <= 300);
+  });
+
+  it('never cuts a character outside the Basic Multilingual Plane in two', () => {
+    const shown = /** @type {string} */ (around(`${'😀'.repeat(200)} cold brew coffee ${'😀'.repeat(200)}`, 'cold brew coffee'));
+    assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(shown), shown);
   });
 });
 

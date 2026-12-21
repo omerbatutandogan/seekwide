@@ -287,6 +287,10 @@ export {};
  * @property {number} word_count        Words in the visible body text.
  * @property {string} text_hash         sha1 of the normalized visible body text; '' when there is none.
  * @property {string} text_excerpt      First 2000 characters of the visible body text.
+ * @property {string} [body_text]       The page's own content: the visible text of `<main>` when it has any, else the visible
+ *   text outside navigation, the page's header and footer and complementary blocks (never theirs, even when nothing is
+ *   left), first 50,000 characters (`LIMITS.bodyTextChars`). Read only by seo.keywords.unlinked_mention and never put in
+ *   a tool result. Absent in records made before rule set 0.3.7.
  * @property {Indexability} indexability
  * @property {PageSecurity} [security]  Signals for the security module. Absent in records made before it existed.
  * @property {VideoRecord[]} [videos]   Every `<video>` element (media module). Absent in records made before it existed.
