@@ -2,9 +2,9 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
-## Unreleased
+## 0.25.0 (2026-12-22)
 
-Rule set 0.3.7: `seo.keywords.unlinked_mention` reads each page's own content whole, in the page's language, and shows where the search stands; it can report more pages, and no longer counts menus or footers as mentions. It is information only and never scored, so no score changes.
+Internal link suggestions: which page mentions a search without linking to its page, with the sentence, in a new part of the report and step by step in `/seekwide:plan`. Rule set 0.3.7: `seo.keywords.unlinked_mention` reads each page's own content whole, in the page's language, and shows where the search stands; it can report more pages, and no longer counts menus or footers as mentions. It is information only and never scored, so the audit still has 172 checks, 115 of them scored, and no score changes. What Claude Code sees changes: `/seekwide:plan` has a part for internal links.
 
 ### Added
 
@@ -18,6 +18,7 @@ Rule set 0.3.7: `seo.keywords.unlinked_mention` reads each page's own content wh
 - **The limit of 50 counts failing pages only, shared between the targets.** Pages that link pass without using it up, and when more than 50 fail the targets take one in turn, so the first target can no longer leave the others without suggestions.
 - **`clip` never cuts an emoji or another character outside the Basic Multilingual Plane in two.**
 - **Each finding of `unlinked_mention` shows the sentence** where the search's words stand (`evidence.observed.sentence`), or about 160 characters of it around the words, cut between words with "…" (a mention whose words stand far apart shows its start and its end), so the user knows where to put the link. Any internal link from the page to the target still counts as linked, one in a menu or footer too; the spec now says so.
+- **The npm package's README lists every command** and names the search data exports Seekwide reads; it lacked `/seekwide:start`, `/seekwide:explain` and `/seekwide:plan`. Both READMEs say that `/seekwide:plan` suggests what to write next.
 
 ## 0.24.0 (2026-12-13)
 

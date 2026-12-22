@@ -31,7 +31,7 @@ The npm package starts the same server with `npx`. It is on npm from 0.23.0; for
   "mcpServers": {
     "seekwide": {
       "command": "npx",
-      "args": ["-y", "seekwide@0.24.0"],
+      "args": ["-y", "seekwide@0.25.0"],
       "env": { "SEEKWIDE_PROJECT_DIR": "/path/to/your/site-project" }
     }
   }
