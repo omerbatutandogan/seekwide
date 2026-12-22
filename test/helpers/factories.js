@@ -78,6 +78,8 @@ export function makeSecurity(overrides = {}) {
  */
 export function makePage(overrides = {}) {
   const url = overrides.url ?? `${SITE}/`;
+  // A short page: its whole text is its excerpt, as the crawl keeps it.
+  const excerpt = overrides.text_excerpt ?? `Body text of ${url}`;
   return {
     url,
     status: 200,
@@ -110,7 +112,8 @@ export function makePage(overrides = {}) {
     mixed_content: [],
     word_count: 300,
     text_hash: `hash-of-${url}`,
-    text_excerpt: `Body text of ${url}`,
+    text_excerpt: excerpt,
+    body_text: excerpt,
     indexability: { indexable: true, reasons: [] },
     security: makeSecurity(),
     videos: [],

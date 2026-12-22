@@ -16,6 +16,10 @@ import { profileSite, siteKey } from '../util/profile-site.js';
 import { isBrandSearch, searchKey, significantWords } from '../util/search-words.js';
 import { normalizeUrl } from '../util/url.js';
 
+/** Said when the crawl was made before rule set 0.3.7, so internal link suggestions read only the start of each page. */
+export const KEYWORDS_OLD_CRAWL =
+  'This crawl was made before rule set 0.3.7, so seo.keywords.unlinked_mention read only the first 2,000 characters of each page; crawl again for complete internal link suggestions.';
+
 export const KEYWORDS_PROFILE_UNREADABLE = 'The site profile could not be read, so the keyword checks (seo.keywords.*) used none of its page targets, target queries or brand names.';
 export const KEYWORDS_OTHER_SITE =
   "The site profile names searches (page_targets or target_queries), but its site_url is not this site, so the keyword checks (seo.keywords.*) did not use them. To use them, set this site's address as site_url with /seekwide:setup in this site's folder.";
@@ -254,6 +258,8 @@ export async function collectKeywords(deps, crawl, projectDir, { requested }) {
 
   const { targets, dropped } = withImportedTargets(fromProfile.pageTargets, pageQueries, fromProfile.brands);
   if (dropped > 0) notes.push(targetsDroppedNote(dropped));
+  // A crawl made before rule set 0.3.7 kept no body_text: seo.keywords.unlinked_mention reads its excerpts.
+  if (targets.length > 0 && crawl.pages.some((page) => page.is_html && page.body_text === undefined)) notes.push(KEYWORDS_OLD_CRAWL);
   return {
     ...fromProfile,
     pageTargets: targets,

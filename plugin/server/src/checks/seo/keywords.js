@@ -1,15 +1,17 @@
 // Whether pages use the words people search for, where it matters (rule set
-// 0.3.6). Information only: weight 0, never scored. The searches come from the
+// 0.3.6; since 0.3.7 unlinked_mention reads whole pages and shows the sentence).
+// Information only: weight 0, never scored. The searches come from the
 // site profile (page_targets, target_queries), from the stored Search Console
 // imports (site-wide, and filtered to single pages) and from a Bing Keyword
 // Research import; how words are compared is in util/search-words.js. Pure.
 
 /** @import { CheckDef, CheckResult, PageRecord, PageTarget } from '../../types.js' */
 
+import { LIMITS } from '../../config.js';
 import { trendDirection } from '../../imports/keywords-data.js';
 import { firstNonEmpty } from '../page-helpers.js';
-import { hasAllWords, hasPhrase, isBrandSearch, searchKey, significantWords, words } from '../../util/search-words.js';
-import { clip } from '../../util/strings.js';
+import { findPhrase, hasAllWords, isBrandSearch, searchKey, significantWords, words } from '../../util/search-words.js';
+import { clip, collapseWhitespace } from '../../util/strings.js';
 import { DOCS, SEO } from './common.js';
 
 /** The day TITLE and SEO_STARTER were read for these checks. */
@@ -22,6 +24,10 @@ export const MIN_IMPRESSIONS = 50;
 export const SEARCHES_LISTED = 10;
 /** Results of `unlinked_mention`, at most. */
 export const MENTIONS_MAX = 50;
+/** Characters of the text around a mention that `unlinked_mention` shows, about; a longer search is shown whole, up to `SENTENCE_MAX`. */
+export const SENTENCE_CHARS = 160;
+/** Characters of the sentence of `unlinked_mention`, at most, the marks of a cut included. */
+const SENTENCE_MAX = 300;
 /** A query counts as a page's in `shared_query` with at least this many impressions on it. */
 export const SHARED_MIN_IMPRESSIONS = 10;
 /** Other pages named in the evidence of `shared_query`. */
@@ -231,15 +237,170 @@ const searchWithoutPage = {
   },
 };
 
+/**
+ * The text a mention is looked for in: the page's own content as the crawl keeps it (`body_text`), or the first 2,000
+ * characters of all its visible text (`text_excerpt`) for a page crawled before rule set 0.3.7, menus and footer included.
+ * @param {PageRecord} page
+ */
+const pageText = (page) => page.body_text ?? page.text_excerpt;
+
+/** Said in the evidence of a finding read from `text_excerpt`; the report and /seekwide:plan look for `excerpt_only`. */
+export const EXCERPT_LIMIT = 'This page was crawled before rule set 0.3.7, so only the first 2,000 characters of its text were read; crawl again for complete suggestions.';
+
+/**
+ * The primary subtag of a page's `<html lang>`, lower case ("tr" for "tr-TR"), or null when it gives none.
+ * @param {PageRecord} page
+ */
+const language = (page) => (page.html_lang ?? '').trim().split(/[-_]/)[0].toLowerCase() || null;
+
+/**
+ * Whether a link from `page` to `target` can be suggested: their languages are the same, or one of them is unknown.
+ * @param {PageRecord} page @param {PageRecord} target
+ */
+const sameLanguage = (page, target) => {
+  const a = language(page);
+  const b = language(target);
+  return a === null || b === null || a === b;
+};
+
+const SENTENCE_END = /[.!?…]/u;
+const SPACE = /\s/u;
+/** A mention whose words stand farther apart than this is shown as its start and its end. */
+export const LONG_MENTION = 280;
+/** Characters of each end of a long mention shown, about. */
+const MENTION_END_SHOWN = 120;
+
+/**
+ * Up to about `chars` characters of `text` from `from` on, cut between words, never before `atLeast`.
+ * @param {string} text @param {number} from @param {number} chars @param {number} atLeast
+ */
+function headOf(text, from, chars, atLeast) {
+  let end = Math.max(atLeast, from + chars);
+  if (end >= text.length) return text.length;
+  if (!SPACE.test(text[end])) {
+    const space = text.slice(atLeast, end).search(/\s\S*$/u);
+    end = space === -1 ? atLeast : atLeast + space;
+  }
+  return end;
+}
+
+/**
+ * Where about `chars` characters of `text` up to `to` start, cut between words, never after `atMost`.
+ * @param {string} text @param {number} to @param {number} chars @param {number} atMost
+ */
+function tailOf(text, to, chars, atMost) {
+  let start = Math.min(atMost, to - chars);
+  if (start <= 0) return 0;
+  if (!SPACE.test(text[start - 1])) {
+    const space = text.slice(start, atMost).search(SPACE);
+    start = space === -1 ? atMost : start + space + 1;
+  }
+  return start;
+}
+
+/**
+ * The sentence of `text` that holds `range`, or about `SENTENCE_CHARS` characters of it around the range, cut between
+ * words, with "…" where it was cut. A sentence ends at ".", "!", "?" or "…" followed by a space or the end of the text;
+ * block elements of the page are only spaces in the text, so a heading can run into the sentence after it. A mention
+ * longer than `LONG_MENTION` characters is shown as its start and its end joined by " … ", so its last word is never cut.
+ * @param {string} text  Visible text, whitespace already collapsed.
+ * @param {{start: number, end: number, firstEnd: number, lastStart: number}} range  As `findPhrase` gives it.
+ */
+export function sentenceAround(text, range) {
+  let from = 0;
+  for (let i = range.start - 2; i >= 0; i -= 1) {
+    if (SENTENCE_END.test(text[i]) && SPACE.test(text[i + 1])) {
+      from = i + 2;
+      break;
+    }
+  }
+  let to = text.length;
+  for (let i = range.end; i < text.length; i += 1) {
+    if (SENTENCE_END.test(text[i]) && (i + 1 === text.length || SPACE.test(text[i + 1]))) {
+      to = i + 1;
+      break;
+    }
+  }
+  /** @param {number} start @param {string} shown @param {number} end */
+  const marked = (start, shown, end) => clip(`${start > from ? '… ' : ''}${collapseWhitespace(shown)}${end < to ? ' …' : ''}`, SENTENCE_MAX);
+  if (range.end - range.start > LONG_MENTION) {
+    const headEnd = headOf(text, range.start, MENTION_END_SHOWN, range.firstEnd);
+    const tailStart = tailOf(text, range.end, MENTION_END_SHOWN, range.lastStart);
+    return marked(range.start, `${text.slice(range.start, headEnd)} … ${text.slice(tailStart, range.end)}`, range.end);
+  }
+  let start = from;
+  let end = to;
+  if (end - start > SENTENCE_CHARS) {
+    // Share what is left after the words between both sides; a side that has less gives the rest to the other.
+    const room = Math.max(0, SENTENCE_CHARS - (range.end - range.start));
+    const before = Math.min(range.start - from, Math.max(Math.ceil(room / 2), room - (to - range.end)));
+    const after = Math.min(to - range.end, room - before);
+    start = tailOf(text, range.start, before, range.start);
+    end = headOf(text, range.end, after, range.end);
+    start = Math.max(start, from);
+    end = Math.min(end, to);
+  }
+  return marked(start, text.slice(start, end), end);
+}
+
+/**
+ * Which failing pages each target keeps when there are more than `MENTIONS_MAX` in all: the targets take one in turn,
+ * in their order, so a target with many mentions never leaves another without its own.
+ * @param {number[]} counts  The failing pages of each target.
+ * @returns {number[]}  How many of each are kept.
+ */
+export function shareFails(counts) {
+  const kept = counts.map(() => 0);
+  let left = MENTIONS_MAX;
+  for (let round = 0; left > 0; round += 1) {
+    let took = false;
+    for (let i = 0; i < counts.length && left > 0; i += 1) {
+      if (round < counts[i]) {
+        kept[i] += 1;
+        left -= 1;
+        took = true;
+      }
+    }
+    if (!took) break;
+  }
+  return kept;
+}
+
+/**
+ * The positions of each significant word of a page's text, so that a search is looked for only where its first word stands.
+ * @param {string} text
+ */
+function wordIndex(text) {
+  const list = significantWords(text);
+  /** @type {Map<string, number[]>} */
+  const at = new Map();
+  list.forEach((word, i) => {
+    const positions = at.get(word);
+    if (positions === undefined) at.set(word, [i]);
+    else positions.push(i);
+  });
+  return { list, at };
+}
+
+/**
+ * Whether the wanted words stand one after another in an indexed text, as `hasPhrase` says.
+ * @param {ReturnType<typeof wordIndex>} index @param {string[]} wanted
+ */
+const mentions = (index, wanted) => (index.at.get(wanted[0]) ?? []).some((first) => wanted.every((word, i) => index.list[first + i] === word));
+
 /** @type {CheckDef} */
 const unlinkedMention = {
   ...KEYWORDS,
   id: 'seo.keywords.unlinked_mention',
   title: 'Page mentions a search without linking to its page',
   description:
-    `For each page target (${TARGETS}), checks the other indexable crawled pages whose text holds the significant words of that search one after another, in its order, for an internal link to that page. ` +
-    `Only the first 2,000 characters of a page's visible text are read. ${COMPARED} ` +
-    `At most ${MENTIONS_MAX} pages are looked at. Google's starter guide says links connect people and search engines to other parts of a site, and that anchor text tells them about the page linked to. ` +
+    `For each page target (${TARGETS}), checks the other indexable crawled pages in the same language whose own content holds the significant words of that search one after another, in its order, for an internal link to that page. ` +
+    `A page's own content is the text of its <main>, or else its visible text outside navigation, its header and footer and complementary blocks, up to ${count(LIMITS.bodyTextChars)} characters ` +
+    '(a page crawled before rule set 0.3.7 is read on the first 2,000 characters of all its visible text, and its findings say so). ' +
+    'Pages in another language (the first part of <html lang>, such as tr or en) are never told to link to each other; a page without lang is compared with all. ' +
+    `Any internal link from the page to that page counts, one in a menu or footer too. ${COMPARED} ` +
+    `At most ${MENTIONS_MAX} findings, the targets taking one in turn; each shows the sentence where the search's words stand, or about ${SENTENCE_CHARS} characters of it around them. ` +
+    'Google\'s starter guide says links connect people and search engines to other parts of a site, and that anchor text tells them about the page linked to. ' +
     'Information only: a mention does not always call for a link.',
   impact: 1,
   effort: 1,
@@ -250,23 +411,50 @@ const unlinkedMention = {
     'Where the text mentions what another page is about, link the words to that page, with anchor text that says what the reader will find there. ' +
     'The search is only an example of such text: vary the words of the links so each reads naturally in its sentence, never the same exact words on every link.',
   run(ctx) {
-    const texts = new Map(ctx.indexablePages.map((page) => [page.url, significantWords(page.text_excerpt)]));
+    const indexes = new Map(ctx.indexablePages.map((page) => [page.url, wordIndex(pageText(page))]));
+    const targets = targetedPages(ctx).map(({ page: target, target: entry, wanted }) => {
+      /** @type {{page: PageRecord, linked: boolean}[]} */
+      const found = [];
+      for (const page of ctx.indexablePages) {
+        if (page.url === target.url || !sameLanguage(page, target)) continue;
+        const index = indexes.get(page.url);
+        if (index === undefined || !mentions(index, wanted)) continue;
+        const linked = page.links.some((link) => link.internal && link.url !== null && (link.url === target.url || ctx.resolve(link.url)?.url === target.url));
+        found.push({ page, linked });
+      }
+      return { target, entry, wanted, found };
+    });
+    // Only failing pages count toward the limit, shared between the targets; a page that links passes whatever it is.
+    const kept = shareFails(targets.map(({ found }) => found.filter(({ linked }) => !linked).length));
     /** @type {CheckResult[]} */
     const results = [];
-    for (const { page: target, target: entry, wanted } of targetedPages(ctx)) {
-      for (const page of ctx.indexablePages) {
-        if (results.length >= MENTIONS_MAX) return results;
-        if (page.url === target.url || !hasPhrase(texts.get(page.url) ?? [], wanted)) continue;
-        const linked = page.links.some((link) => link.internal && link.url !== null && (link.url === target.url || ctx.resolve(link.url)?.url === target.url));
-        results.push(linked ? { status: 'pass', url: page.url, selector: target.url } : {
+    targets.forEach(({ target, entry, wanted, found }, i) => {
+      let fails = 0;
+      for (const { page, linked } of found) {
+        if (linked) {
+          results.push({ status: 'pass', url: page.url, selector: target.url });
+          continue;
+        }
+        fails += 1;
+        if (fails > kept[i]) continue;
+        const text = pageText(page);
+        const range = findPhrase(text, wanted);
+        const excerptOnly = page.body_text === undefined;
+        results.push({
           status: 'fail', url: page.url, selector: target.url,
           evidence: {
-            observed: { query: clip(entry.query, QUERY_SHOWN), ...targetSource(entry), target_url: target.url, example_anchor: clip(entry.query, QUERY_SHOWN) },
+            observed: {
+              query: clip(entry.query, QUERY_SHOWN), ...targetSource(entry), target_url: target.url, example_anchor: clip(entry.query, QUERY_SHOWN),
+              // Text of the audited page: clipped and without hidden characters; the reports show it only as code.
+              sentence: range === null ? null : sentenceAround(text, range),
+              ...(excerptOnly ? { excerpt_only: true } : {}),
+            },
             expected: 'A link to the page meant for this search where the text mentions it',
+            ...(excerptOnly ? { limit: EXCERPT_LIMIT } : {}),
           },
         });
       }
-    }
+    });
     return results;
   },
 };

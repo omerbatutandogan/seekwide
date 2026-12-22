@@ -74,6 +74,7 @@ const HEADING_LEVELS = new Map([['h1', 1], ['h2', 2], ['h3', 3], ['h4', 4], ['h5
  * @property {boolean} chrome  Inside the page's frame rather than its content: navigation, a complementary block, or the
  *   header or footer of the page (media.js, `enterLandmark`).
  * @property {boolean} sectioned  Inside `<article>`, `<main>`, `<section>`, `<aside>` or `<nav>`, where a header or footer belongs to that part.
+ * @property {boolean} main  Inside `<main>` or an element with `role="main"` (media.js, `enterLandmark`).
  * @property {boolean} nosnippet  Inside an element with a `data-nosnippet` attribute, or that element itself (ai.js).
  */
 

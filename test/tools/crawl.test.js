@@ -139,6 +139,7 @@ describe('page_get', () => {
       links,
       images: [makeImage(), makeImage({ alt: null }), makeImage({ alt: '' })],
       text_excerpt: 'x'.repeat(2000),
+      body_text: `${'x'.repeat(2000)} the rest of the page`,
       headings: Array.from({ length: 50 }, (_, i) => ({ level: /** @type {2} */ (2), text: `Heading ${i}`, line: i })),
       jsonld: [{ valid: true, types: ['Organization', 'WebSite'], error: null, line: 3 }, { valid: false, types: [], error: 'bad', line: 9 }],
     });
@@ -152,6 +153,7 @@ describe('page_get', () => {
     assert.equal(result._note, UNTRUSTED_NOTE);
     assert.equal(result.links, undefined);
     assert.equal(result.page.text_excerpt.length, 1000);
+    assert.ok(!JSON.stringify(result).includes('the rest of the page'), 'the whole text of the page is never in the result');
     assert.equal(result.page.headings.length, 30);
     assert.deepEqual(result.page.jsonld_types, ['Organization', 'WebSite']);
     assert.deepEqual(result.counts, {

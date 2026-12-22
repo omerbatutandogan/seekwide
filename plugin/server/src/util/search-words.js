@@ -56,7 +56,45 @@ export function words(text) {
  * @returns {string[]}
  */
 export function significantWords(text) {
-  return words(text).filter((word) => ([...word].length >= MIN_WORD_LENGTH || DIGIT.test(word)) && !STOP_WORDS.has(word));
+  return words(text).filter(isSignificant);
+}
+
+/** @param {string} word A folded word. */
+const isSignificant = (word) => ([...word].length >= MIN_WORD_LENGTH || DIGIT.test(word)) && !STOP_WORDS.has(word);
+
+/** A run of letters, combining marks and digits as written, before folding: folding drops the marks, so they never split a word. */
+const WRITTEN_WORD = /[\p{L}\p{M}\p{N}]+/gu;
+
+/** Greek small sigma: lower-casing a whole text writes ς or σ by the letters around it, so the two are compared as one. */
+const oneSigma = (/** @type {string} */ word) => word.replace(/ς/g, 'σ');
+
+/**
+ * Where the wanted words first stand one after another, in their order, among the significant words of a text, as
+ * `hasPhrase` compares them: in the text as written, the start and end of the first word and of the last, so a caller can
+ * show the words with what surrounds them. Each run of letters, marks and digits is folded on its own, so the final
+ * sigma, which lower-casing writes by context, is compared as σ. Null when they do not stand there, or for no wanted word.
+ * @param {string} text
+ * @param {string[]} wanted  The query's significant words.
+ * @returns {{start: number, end: number, firstEnd: number, lastStart: number}|null}
+ */
+export function findPhrase(text, wanted) {
+  if (wanted.length === 0) return null;
+  const want = wanted.map(oneSigma);
+  /** @type {{word: string, start: number, end: number}[]} */
+  const have = [];
+  for (const match of text.matchAll(WRITTEN_WORD)) {
+    const start = /** @type {number} */ (match.index);
+    for (const word of words(match[0])) {
+      if (isSignificant(word)) have.push({ word: oneSigma(word), start, end: start + match[0].length });
+    }
+  }
+  for (let first = 0; first + want.length <= have.length; first += 1) {
+    if (want.every((word, i) => have[first + i].word === word)) {
+      const last = have[first + want.length - 1];
+      return { start: have[first].start, end: last.end, firstEnd: have[first].end, lastStart: last.start };
+    }
+  }
+  return null;
 }
 
 /**

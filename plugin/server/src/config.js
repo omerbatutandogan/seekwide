@@ -10,7 +10,7 @@ const pkg = JSON.parse(readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf
 export const VERSION = /** @type {string} */ (pkg.version);
 
 /** Version of the rule set. Bump it whenever a check changes what it reports. */
-export const RULES_VERSION = '0.3.6';
+export const RULES_VERSION = '0.3.7';
 
 /** Version of the JSON written under `.seekwide/`. */
 export const SCHEMA_VERSION = 1;
@@ -50,6 +50,10 @@ export const LIMITS = Object.freeze({
   maxOutboundChecks: 50,
   outboundConcurrency: 4,
   textExcerptChars: 2000,
+  // A page's own content, without its menus, header, footer and side blocks, which one check reads whole
+  // (seo.keywords.unlinked_mention): enough for a long article (about 8,000 words). It is kept only in the crawl file, never in a run or a tool result: 200 pages add at most 10 million
+  // characters to it, and a page shorter than this adds its own length.
+  bodyTextChars: 50_000,
   maxStringLength: 300,
   // A check that lists several searches or pages writes them as one observed text; it is clipped later, so the
   // first five of a list of long searches still fit.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { isBrandSearch, mentionsQuery, namesBrand, significantWords, usesQuery, words } from '../../plugin/server/src/util/search-words.js';
+import { findPhrase, hasPhrase, isBrandSearch, mentionsQuery, namesBrand, significantWords, usesQuery, words } from '../../plugin/server/src/util/search-words.js';
 
 test('words are folded: lower case, accents removed, the Turkish İ and ı read as i', () => {
   assert.deepEqual(words('Café CRÈME'), ['cafe', 'creme']);
@@ -63,4 +63,17 @@ test('a brand search is split on anything but letters and digits, and a possessi
   assert.equal(isBrandSearch('harbor/coffee', ['harbor coffee']), true);
   assert.equal(isBrandSearch('coffee harbor', ['Harbor Coffee']), false, 'the words of the name in their order');
   assert.equal(isBrandSearch('harbors coffee', ['Harbor Coffee']), false);
+});
+
+test('findPhrase places a phrase wherever hasPhrase finds it, the Greek final sigma included', () => {
+  // Lower-casing the whole text writes σ before ".Β" (a letter follows) and ς at the end; one word alone always ends in ς.
+  const texts = ['ΚΑΦΕΣ.ΒΑΡΚΑ ΚΑΛΟΣ', 'Ο ΚΑΦΕΣ ΚΑΛΟΣ.', 'καφες καλος', 'ΚΑΦΕΣ.Β ΚΑΛΟΣ.Α'];
+  for (const text of texts) {
+    for (const query of ['καφες', 'ΚΑΦΕΣ', 'καλος', 'καφεσ']) {
+      const wanted = significantWords(query);
+      if (hasPhrase(significantWords(text), wanted)) assert.notEqual(findPhrase(text, wanted), null, `${text} / ${query}`);
+    }
+  }
+  const at = findPhrase('Ο ΚΑΦΕΣ.ΚΑΛΟΣ τέλος', significantWords('καφες καλος'));
+  assert.deepEqual(at, { start: 2, end: 13, firstEnd: 7, lastStart: 8 });
 });

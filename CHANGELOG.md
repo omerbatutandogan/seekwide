@@ -2,6 +2,23 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+Rule set 0.3.7: `seo.keywords.unlinked_mention` reads each page's own content whole, in the page's language, and shows where the search stands; it can report more pages, and no longer counts menus or footers as mentions. It is information only and never scored, so no score changes.
+
+### Added
+
+- **Internal link suggestions in the report.** When an audit ran `seo.keywords.unlinked_mention` (the site profile names page targets, or a Search Console export of one page was imported), the Markdown and HTML reports get an "Internal link suggestions" part after the keyword parts: the page to edit, the page to link to, the search and the sentence where the page mentions it, the profile's targets first, then the most impressions, at most 25 rows and "And N more". It says in one line when nothing was found, and is left out when the check did not run. A note says that a mention does not always call for a link and to vary the link text. The search and the sentence are text of the profile, an export and the audited pages, shown only as code.
+- **`/seekwide:plan` walks through the suggestions one at a time**: which page to edit, the sentence, the link to add and link text in other words, read with `findings_query`.
+
+### Changed
+
+- **`seo.keywords.unlinked_mention` reads the page's own content, whole** (rule set 0.3.7): the text of `<main>`, or else the visible text outside navigation, the page's header and footer and side blocks, up to 50,000 characters instead of the first 2,000 characters of all the text. It is kept in the crawl as the new page field `body_text`, which no tool result shows (`page_get` still shows the excerpt). A footer list of links or a menu no longer makes a mention. A page crawled by an earlier version has no `body_text` and is read as before, from `text_excerpt`; its findings, the audit's notes and the report say so, and to crawl again. `text_excerpt` and the checks that read it, `seo.content.template_near_duplicate` among them, are unchanged.
+- **Only pages in the same language.** `unlinked_mention` no longer suggests a link from a page to a target whose `<html lang>` has another language (`tr` and `en`); a page without `lang` is compared with all.
+- **The limit of 50 counts failing pages only, shared between the targets.** Pages that link pass without using it up, and when more than 50 fail the targets take one in turn, so the first target can no longer leave the others without suggestions.
+- **`clip` never cuts an emoji or another character outside the Basic Multilingual Plane in two.**
+- **Each finding of `unlinked_mention` shows the sentence** where the search's words stand (`evidence.observed.sentence`), or about 160 characters of it around the words, cut between words with "…" (a mention whose words stand far apart shows its start and its end), so the user knows where to put the link. Any internal link from the page to the target still counts as linked, one in a menu or footer too; the spec now says so.
+
 ## 0.24.0 (2026-12-13)
 
 Keyword features: the searches people made, from Search Console exports of the whole site or of one page; whether each page uses the words of its searches; keyword research read from free exports of Bing Webmaster Tools and Google Trends; and what to write next. Rule set 0.3.6: seven information checks, `seo.keywords.*`, are added and never scored, so the audit has 172 checks, still 115 of them scored, and no score changes. What Claude Code sees changes: the skills ask one thing at a time, and the tools describe the new imports.
