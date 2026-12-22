@@ -25,11 +25,12 @@ const CHROME_ROLES = new Set(['banner', 'navigation', 'contentinfo', 'complement
 /**
  * Where an element puts what it contains: in the page's frame (`chrome`:
  * navigation, a complementary block, the page's own header or footer, or an
- * element with one of their roles), and inside a sectioning element, which
- * makes a header or footer below it that part's own.
+ * element with one of their roles), inside a sectioning element, which
+ * makes a header or footer below it that part's own, and inside the page's
+ * main content (`main`: a `<main>` element or `role="main"`).
  * @param {DomNode} node  An HTML element.
- * @param {{chrome: boolean, sectioned: boolean}} parent
- * @returns {{chrome: boolean, sectioned: boolean}}
+ * @param {{chrome: boolean, sectioned: boolean, main: boolean}} parent
+ * @returns {{chrome: boolean, sectioned: boolean, main: boolean}}
  */
 export function enterLandmark(node, parent) {
   const tag = node.tagName ?? '';
@@ -38,6 +39,7 @@ export function enterLandmark(node, parent) {
   return {
     chrome: parent.chrome || tag === 'nav' || tag === 'aside' || pageEdge || CHROME_ROLES.has(role),
     sectioned: parent.sectioned || SECTIONING.has(tag),
+    main: parent.main || tag === 'main' || role === 'main',
   };
 }
 

@@ -43,7 +43,7 @@ export function collapseWhitespace(value) {
 
 /**
  * Cut a string to at most `max` characters, marking the cut with an ellipsis,
- * and remove what `stripHidden` removes. Page-derived strings are clipped
+ * never inside a surrogate pair, and remove what `stripHidden` removes. Page-derived strings are clipped
  * before they are stored or returned so one oversized attribute cannot bloat a
  * report or a tool result, or hide text in it.
  * @param {string} value
@@ -52,5 +52,8 @@ export function collapseWhitespace(value) {
  */
 export function clip(value, max = 300) {
   if (value.length <= max) return stripHidden(value);
-  return `${stripHidden(value.slice(0, Math.max(0, max - 1)))}…`;
+  let end = Math.max(0, max - 1);
+  // Never between the two halves of a character outside the Basic Multilingual Plane (an emoji, a rare CJK character).
+  if (end > 0 && /[\uD800-\uDBFF]/.test(value[end - 1])) end -= 1;
+  return `${stripHidden(value.slice(0, end))}…`;
 }

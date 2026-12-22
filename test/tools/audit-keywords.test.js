@@ -12,7 +12,7 @@ import { allChecks } from '../../plugin/server/src/checks/registry.js';
 import { importExport } from '../../plugin/server/src/imports/parse.js';
 import { saveSearchImport } from '../../plugin/server/src/store/imports.js';
 import {
-  KEYWORDS_OTHER_SITE, KEYWORDS_PROFILE_UNREADABLE, KEYWORD_IMPORT_UNREADABLE, PAGE_IMPORTS_UNREADABLE, SEARCH_IMPORT_NO_QUERIES, SEARCH_IMPORT_OTHER_SITE, SEARCH_IMPORT_UNREADABLE,
+  KEYWORDS_OLD_CRAWL, KEYWORDS_OTHER_SITE, KEYWORDS_PROFILE_UNREADABLE, KEYWORD_IMPORT_UNREADABLE, PAGE_IMPORTS_UNREADABLE, SEARCH_IMPORT_NO_QUERIES, SEARCH_IMPORT_OTHER_SITE, SEARCH_IMPORT_UNREADABLE,
   auditUrl, keywordsFor, pageQueriesFor, targetsDroppedNote, targetsNotCrawledNote, withImportedTargets,
 } from '../../plugin/server/src/tools/audit-keywords.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
@@ -140,6 +140,25 @@ describe('audit_run with the keyword checks', () => {
     const second = await unreadable.run(await project('unreadable', null));
     assert.ok(second.notes.includes(KEYWORDS_PROFILE_UNREADABLE));
     assert.equal(stat(second.skipped_checks, 'seo.keywords.target_not_in_title')?.reason, KEYWORDS_PROFILE_UNREADABLE);
+  });
+
+  it('notes a crawl made before rule set 0.3.7, whose pages have no body_text, when there are page targets', async () => {
+    const dir = await project('old-crawl', null);
+    const pages = [
+      makePage({ url: `${SITE}/`, titles: ['Acme coffee'], text_excerpt: 'See our pricing plans for teams.' }),
+      makePage({ url: `${SITE}/pricing`, titles: ['Prices'], headings: [{ level: 1, text: 'Pricing plans', line: 4 }] }),
+    ];
+    for (const page of pages) delete page.body_text;
+    const crawl = makeCrawl({ id: 'c-1', pages });
+    const fake = makeDeps({ jobs: [jobFor(crawl)], results: [crawl], profile: PROFILE });
+    fake.deps.checks = allChecks();
+    const result = await toolNamed(createTools(fake.deps), 'audit_run').handler({ job_id: 'c-1', project_dir: dir, modules: ['seo'], check_core_web_vitals: false });
+    assert.ok(result.notes.includes(KEYWORDS_OLD_CRAWL));
+    const mention = fake.runs[0].findings.find((f) => f.check_id === 'seo.keywords.unlinked_mention');
+    assert.equal(/** @type {any} */ (mention?.evidence.observed).excerpt_only, true);
+    const fresh = setup();
+    const again = await fresh.run(await project('new-crawl', null));
+    assert.ok(!again.notes.includes(KEYWORDS_OLD_CRAWL));
   });
 
   it('reads nothing when the seo module does not run', async () => {

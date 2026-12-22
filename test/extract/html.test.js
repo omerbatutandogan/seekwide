@@ -307,6 +307,8 @@ test('clipping: titles and descriptions at 1000 characters, other strings at 300
   assert.equal(record.links[0].aria_label?.length, 300);
   assert.equal(record.images[0].alt?.length, 300);
   assert.equal(record.text_excerpt.length, 2000);
+  assert.ok(record.body_text.startsWith(record.text_excerpt) && record.body_text.endsWith(' word word') && record.body_text.length > 7000, 'the whole visible text, past the excerpt');
+  assert.equal(page(`<body><p>${'word '.repeat(12_000)}</p></body>`).body_text.length, 50_000);
   const short = page('<head><title>Short</title></head>');
   assert.deepEqual(short.titles, ['Short']);
 });
@@ -412,4 +414,26 @@ test('mixed content is empty when the page upgrades insecure requests', () => {
   // Report-only policies change nothing.
   const reportOnly = extractPage(makeInput(makeFetch({ html, headerLines: { 'content-security-policy-report-only': ['upgrade-insecure-requests'] } })));
   assert.deepEqual(reportOnly.mixed_content, ['http://cdn.test/i.png']);
+});
+
+test('body_text is the page\'s own content: never its menus, header, footer or side blocks', () => {
+  const framed = page(`<body><header><a href="/">Home</a> <a href="/blog">Blog</a></header>
+    <nav><a href="/about">About us</a></nav>
+    <div role="banner">Banner words</div>
+    <p>Our cold brew coffee is steeped overnight.</p>
+    <article><header><h2>Article heading stays</h2></header><p>Article text.</p><footer>Article footer stays</footer></article>
+    <aside>Related posts</aside><div role="complementary">Sidebar</div><div role="navigation">Breadcrumbs</div>
+    <footer><ul><li>Hugging Face</li><li>Crunchbase</li><li>Quora</li></ul></footer><div role="contentinfo">Copyright</div></body>`);
+  assert.equal(framed.body_text, 'Our cold brew coffee is steeped overnight. Article heading stays Article text. Article footer stays');
+  assert.ok(framed.text_excerpt.includes('Hugging Face') && framed.text_excerpt.includes('Home'), 'the excerpt still holds all the visible text');
+});
+
+test('body_text is the text of <main> when the page has one, and all the text outside the frame when it has no landmark', () => {
+  const withMain = page('<body><div>Cookie banner text</div><main><h1>Title</h1><p>Main words.</p><nav>Pager</nav></main><div>After main</div><footer>Foot</footer></body>');
+  assert.equal(withMain.body_text, 'Title Main words.');
+  assert.equal(page('<body><div role="main"><p>Role main words.</p></div><p>Outside.</p></body>').body_text, 'Role main words.');
+  assert.equal(page('<body><main> </main><p>Only outside.</p><footer>Foot</footer></body>').body_text, 'Only outside.', 'an empty <main> leaves the text outside the frame');
+  assert.equal(page('<body><div><p>Plain page.</p><div>More text.</div></div></body>').body_text, 'Plain page. More text.');
+  assert.equal(page('<body><header><p>Everything in the header.</p></header><footer>Foot</footer></body>').body_text, '', 'the frame is never read, even when nothing is left');
+  assert.equal(page(`<body><main><p>${'word '.repeat(12_000)}</p></main><footer>Foot</footer></body>`).body_text.length, 50_000, 'the cap counts content only');
 });

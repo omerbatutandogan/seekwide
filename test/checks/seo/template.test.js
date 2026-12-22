@@ -50,3 +50,11 @@ test('a menu the whole site shares does not make different pages similar', () =>
   const site = others.map((other) => ({ ...other, text_excerpt: `${menu} ${other.text_excerpt}` }));
   assert.equal(audit(ID, { pages: [...pages, ...site] }).stat.failed, 0);
 });
+
+test('reads only the excerpt, never the whole text a page keeps for internal link suggestions', () => {
+  const excerptOnly = audit(ID, { pages: [...CITIES.map(cityPage), ...others] });
+  const whole = CITIES.map((city, i) => ({ ...cityPage(city), body_text: `${cityPage(city).text_excerpt} ${`${city} story ${i} with words of its own `.repeat(200)}` }));
+  const withWhole = audit(ID, { pages: [...whole, ...others] });
+  assert.deepEqual(withWhole.findings.map((finding) => finding.evidence), excerptOnly.findings.map((finding) => finding.evidence));
+  assert.deepEqual([withWhole.stat.applicable, withWhole.stat.failed], [1, 1]);
+});

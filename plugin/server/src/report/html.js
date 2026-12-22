@@ -628,6 +628,15 @@ ${notes(list.notes)}</div>`);
 }
 
 /** @param {Report} r */
+function internalLinksSection(r) {
+  const l = r.internalLinks;
+  if (l === null) return '';
+  // The search and the sentence are text of the profile, an export and the audited pages: shown as code, escaped, never a link.
+  const rows = l.rows.length === 0 ? '' : tw(html`<table><thead><tr><th scope="col">Page to edit</th><th scope="col">Link to</th><th scope="col">Search</th><th scope="col">Where the page mentions it</th></tr></thead><tbody>${l.rows.map((row) => html`<tr><td>${urlHtml(row.from)}</td><td>${urlHtml(row.to)}</td><td><code>${row.query}</code></td><td>${row.sentence === '—' ? '—' : html`<code>${row.sentence}</code>`}</td></tr>`)}</tbody></table>`);
+  return html`<section id="internal-link-suggestions"><h2>Internal link suggestions</h2><p class="note">${l.supplied}</p>${rows}${notes(l.notes)}</section>`;
+}
+
+/** @param {Report} r */
 function suggestions(r) {
   if (r.recommendations.length === 0) return '';
   return html`<section id="suggestions"><h2>Suggestions (not scored)</h2><div class="panel pad"><p class="tag">${SUGGESTIONS_NOTE}</p>
@@ -747,6 +756,7 @@ export function renderHtml(run, options) {
     { id: 'search-performance', label: 'Search performance', body: search(r) },
     { id: 'keyword-research', label: 'Keyword research', body: keywordsSection(r) },
     { id: 'related-searches', label: 'Related searches', body: trendsSection(r) },
+    { id: 'internal-link-suggestions', label: 'Internal link suggestions', body: internalLinksSection(r) },
     { id: 'links-from-other-sites', label: 'Links from other sites', body: linksSection(r) },
     { id: 'play-reviews', label: 'Google Play reviews', body: reviewsSection(r) },
     { id: 'search-on-youtube', label: 'Search on YouTube', body: youtubeSection(r) },

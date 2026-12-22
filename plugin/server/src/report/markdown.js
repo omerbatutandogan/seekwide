@@ -235,6 +235,21 @@ function trendsSection(r) {
 }
 
 /** @param {Report} r */
+function internalLinksSection(r) {
+  const l = r.internalLinks;
+  if (l === null) return [];
+  const lines = ['## Internal link suggestions', '', `*${mdText(l.supplied)}*`, ''];
+  // Code spans in table cells: the search and the sentence are text of the profile, an export and the audited pages,
+  // so they never become a link or markup (GitHub links a bare www. or https:// in text), and a pipe cannot end the cell.
+  if (l.rows.length > 0) {
+    lines.push(...table(['Page to edit', 'Link to', 'Search', 'Where the page mentions it'],
+      l.rows.map((row) => [mdUrl(row.from, true), mdUrl(row.to, true), mdCode(row.query, true), row.sentence === '—' ? '—' : mdCode(row.sentence, true)])), '');
+  }
+  lines.push(...l.notes.map((note) => `- ${mdText(note)}`), '');
+  return lines;
+}
+
+/** @param {Report} r */
 function linksSection(r) {
   const l = r.links;
   if (l === null) return [];
@@ -522,7 +537,7 @@ function method(r) {
 export function renderMarkdown(run, options) {
   const r = buildReport(run, options);
   const lines = [
-    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...keywordsSection(r), ...trendsSection(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
+    ...header(r), ...summary(r), ...scope(r), ...fixes(r), ...layers(r), ...scores(r), ...vitals(r), ...search(r), ...keywordsSection(r), ...trendsSection(r), ...internalLinksSection(r), ...linksSection(r), ...reviewsSection(r), ...youtubeSection(r), ...socialSection(r), ...reachSection(r), ...aiVisibilitySection(r), ...aiSection(r), ...logsSection(r), ...observed(r), ...topFixes(r),
     ...allFindings(r), ...suggestions(r), ...notRun(r), ...changes(r), ...progress(r), ...method(r),
   ];
   return `${lines.join('\n').trimEnd()}\n`;

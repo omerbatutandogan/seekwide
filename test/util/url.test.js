@@ -118,4 +118,6 @@ test('hidden characters: controls, direction overrides and tag characters are re
   assert.equal(clip(`a\tb\nc${esc}${tag}`), 'a\tb\nc');
   assert.equal(stripHidden(`family 👨${zwj}👩${zwj}👧`), `family 👨${zwj}👩${zwj}👧`, 'a zero-width joiner in an emoji stays');
   assert.equal(clip('x'.repeat(10) + rlo, 5), 'xxxx…');
+  assert.equal(clip('abc😀def', 5), 'abc…', 'never half of a character outside the Basic Multilingual Plane');
+  assert.equal(clip('ab😀def', 5), 'ab😀…');
 });
