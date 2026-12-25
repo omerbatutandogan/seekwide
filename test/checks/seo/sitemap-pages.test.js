@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 
+import { buildContext, runChecks } from '../../../plugin/server/src/checks/engine.js';
+import { allChecks } from '../../../plugin/server/src/checks/registry.js';
+import { crawl, removeTempDirs } from '../../crawl/harness.js';
 import { SITE, makePage, makeRedirect } from '../../helpers/factories.js';
+import { fakeFetch } from '../../net/fake-fetch.js';
 import { audit } from './helpers.js';
+
+after(removeTempDirs);
 
 /**
  * A record for a URL the crawler was refused on.
@@ -99,4 +105,29 @@ test('seo.sitemap.file_error passes for a valid text (.txt) sitemap', () => {
   });
   assert.deepEqual(units, [`${SITE}/sitemap.txt`]);
   assert.deepEqual(failed, []);
+});
+
+test('the feed of a link blog, the only sitemap, accuses no page and leads the crawl to no other host', async () => {
+  const html = (/** @type {string} */ body) => ({ headers: { 'content-type': 'text/html' }, text: body });
+  const feed = `<rss version="2.0"><channel><link>${SITE}/</link>
+    <item><link>${SITE}/posts/newest</link></item><item><link>https://elsewhere.test/article</link></item></channel></rss>`;
+  const { fetch, calls } = fakeFetch({
+    [`${SITE}/robots.txt`]: { headers: { 'content-type': 'text/plain' }, text: `Sitemap: ${SITE}/feed/\n` },
+    [`${SITE}/feed/`]: { headers: { 'content-type': 'application/rss+xml' }, text: feed },
+    [`${SITE}/`]: html('<a href="/posts/newest">New</a> <a href="/posts/older">Older</a>'),
+    [`${SITE}/posts/newest`]: html('<a href="/">Home</a>'),
+    [`${SITE}/posts/older`]: html('<a href="/">Home</a>'),
+  });
+  const { result } = await crawl({ url: `${SITE}/` }, { fetch });
+  assert.ok(result);
+  assert.deepEqual(result.sitemap.files.map(({ type, count }) => [type, count]), [['urlset', 2]]);
+  assert.deepEqual(calls.filter(({ url }) => new URL(url).host !== new URL(SITE).host), []);
+
+  const ids = /^(?:seo\.sitemap\..*|seo\.indexing\.noindex_in_sitemap|links\.orphan\.sitemap_only)$/;
+  const { checks, findings } = runChecks(allChecks().filter(({ id }) => ids.test(id)), buildContext(result, {}), { detectedAt: '2026-12-25T00:00:00.000Z' });
+  assert.deepEqual(checks.map(({ id, applicable }) => [id, applicable]).sort(), [
+    ['links.orphan.sitemap_only', 1], ['seo.indexing.noindex_in_sitemap', 1], ['seo.sitemap.file_error', 1], ['seo.sitemap.missing', 1],
+    ['seo.sitemap.url_canonicalized', 1], ['seo.sitemap.url_not_ok', 1],
+  ], 'each has the newest post or the feed itself to judge, and nothing else');
+  assert.deepEqual(findings, []);
 });

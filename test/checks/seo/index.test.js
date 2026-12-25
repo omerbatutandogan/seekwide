@@ -180,7 +180,7 @@ test('severity, weight, confidence, scope and requirements match the spec', () =
       check.id,
     );
     assert.equal(check.module, 'seo');
-    const verified = /^seo\.(?:canonical\.missing|(?:title|meta_description)\.duplicate|local\.inconsistent|content\.template_near_duplicate)$/.test(check.id) ? '2026-12-25'
+    const verified = /^seo\.(?:canonical\.missing|(?:title|meta_description)\.duplicate|sitemap\.(?:missing|file_error)|local\.(?:inconsistent|required_missing|geo_imprecise)|article\.author_(?:missing|unlinked)|content\.template_near_duplicate)$/.test(check.id) ? '2026-12-25'
       : /^seo\.keywords\./.test(check.id) ? '2026-12-13' : /^seo\.product\./.test(check.id) ? '2026-12-04'
       : /^seo\.(?:hreflang|local|article)\.|^seo\.content\.template_/.test(check.id) ? '2026-11-24' : '2026-11-11';
     assert.equal(check.last_verified, verified, check.id);

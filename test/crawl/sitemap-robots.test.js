@@ -5,6 +5,7 @@ import { after, test } from 'node:test';
 
 import { buildContext, runChecks } from '../../plugin/server/src/checks/engine.js';
 import { checks as seoChecks } from '../../plugin/server/src/checks/seo/index.js';
+import { loadSitemaps } from '../../plugin/server/src/net/sitemap.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
 import { SITE, makeCrawl } from '../helpers/factories.js';
 import { startServer } from '../helpers/http-server.js';
@@ -61,6 +62,36 @@ test('an allowed Sitemap: line is read', async () => {
     assert.equal(result?.sitemap.files[0].type, 'urlset');
   } finally {
     await server.close();
+  }
+});
+
+test('an index and the eight files it names are read, a tenth file is not, and robots.txt is asked before each request', async () => {
+  const S = 'https://site.test';
+  const parts = Array.from({ length: 9 }, (_, i) => `${S}/part-${i + 1}.xml`);
+  const xml = { 'content-type': 'application/xml' };
+  for (const [named, truncated] of /** @type {[number, boolean][]} */ ([[8, false], [9, true]])) {
+    const table = {
+      [`${S}/robots.txt`]: { headers: text, text: `Sitemap: ${S}/index.xml\n` },
+      [`${S}/`]: { headers: { 'content-type': 'text/html' }, text: '' },
+      [`${S}/index.xml`]: { headers: xml, text: `<sitemapindex>${parts.slice(0, named).map((url) => `<sitemap><loc>${url}</loc></sitemap>`).join('')}</sitemapindex>` },
+      ...Object.fromEntries(parts.map((url, i) => [url, { headers: xml, text: `<urlset><url><loc>${S}/page-${i + 1}</loc></url></urlset>` }])),
+    };
+    const { result } = await crawl({ url: `${S}/` }, { fetch: fakeFetch(table).fetch });
+    assert.deepEqual(result?.sitemap.files.map((file) => file.url), [`${S}/index.xml`, ...parts.slice(0, 8)], `an index of ${named}`);
+    assert.deepEqual([result?.sitemap.urls.length, result?.sitemap.truncated], [8, truncated]);
+
+    /** @type {string[]} */
+    const log = [];
+    const { fetch } = fakeFetch(table);
+    await loadSitemaps([`${S}/index.xml`], {
+      siteHost: 'site.test',
+      isAllowed: (url) => log.push(`ask ${url}`) > 0,
+      fetch: async (url, options) => {
+        log.push(`read ${url}`);
+        return fetch(url, options);
+      },
+    });
+    assert.deepEqual(log, [`${S}/index.xml`, ...parts.slice(0, 8)].flatMap((url) => [`ask ${url}`, `read ${url}`]));
   }
 });
 

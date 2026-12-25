@@ -2,9 +2,9 @@
 //
 // Up to version 0.1.0 the robots-parser package read the file. This parser
 // reads it the same way, line by line, with one difference that RFC 9309
-// 2.2.4 requires: a line that is not part of a group (`Sitemap:`, `Host:`, or a
-// record the crawler does not know) no longer ends the run of `User-agent`
-// lines that starts a group. With robots-parser,
+// 2.2.4 requires: a line that is not a rule (`Sitemap:`, `Crawl-delay:`,
+// `Host:`, or a record the crawler does not know) no longer ends the run of
+// `User-agent` lines that starts a group. With robots-parser,
 //
 //   User-agent: seekwide
 //   Sitemap: https://example.com/sitemap.xml
@@ -23,7 +23,7 @@
 /**
  * @typedef {Object} RobotsGroup
  * @property {StoredRule[]} rules
- * @property {number} [crawlDelay]  The last `Crawl-delay` of the group that is a number.
+ * @property {number} [crawlDelay]  The agent's last `Crawl-delay` that is a number.
  */
 
 /**
@@ -73,22 +73,21 @@ function storedPattern(pattern) {
   return encoded.replace(/%[0-9a-fA-F]{2}/g, (escape) => escape.toUpperCase());
 }
 
-/** Records that belong to the group above them and end its run of `User-agent` lines. */
-const GROUP_RECORDS = new Set(['allow', 'disallow', 'crawl-delay']);
-
 /**
  * Read a robots.txt file.
  *
  * Guarantees, line by line: lines end at CR, LF or CRLF; a `#` starts a
  * comment; a line without a `:` or with an empty name is ignored; names are
- * case-insensitive and values trimmed. A `User-agent` line that follows a
- * group record (`Allow`, `Disallow`, `Crawl-delay`) starts a new group; one
- * that follows another `User-agent` line, or only lines of other records,
- * adds its agent to the group being started. An `Allow` or `Disallow` with an
- * empty value creates the group without adding a rule. A `Crawl-delay` that is
- * not a number is ignored (an empty one is 0). `Sitemap` values are kept
- * wherever they appear, and so are the first `Content-Usage` and
- * `Content-Signal` values (`preferences`), clipped.
+ * case-insensitive and values trimmed. A `User-agent` line that follows a rule
+ * (`Allow` or `Disallow`) starts a new group; one that follows another
+ * `User-agent` line, or only lines of other records, adds its agent to the
+ * group being started. An `Allow` or `Disallow` with an empty value creates the
+ * group without adding a rule. A `Crawl-delay`, which RFC 9309 does not define,
+ * is for the agents named since the last rule or `Crawl-delay`: an agent that
+ * joins the group after it changes nobody's delay. One that is not a number is
+ * ignored (an empty one is 0). `Sitemap` values are kept wherever they appear,
+ * and so are the first `Content-Usage` and `Content-Signal` values
+ * (`preferences`), clipped.
  * @param {string} text
  * @returns {ParsedRobots}
  */
@@ -103,9 +102,12 @@ export function parseRobotsTxt(text) {
   const ruled = new Set();
   /** @type {ParsedRobots['preferences']} */
   const preferences = { content_usage: [], content_signal: [], lines: 0 };
-  /** @type {string[]} */
+  /** @type {string[]} The agents the next rule is for. */
   let agents = [];
-  let startsGroup = true;
+  /** @type {string[]} The agents the next `Crawl-delay` is for. */
+  let paced = [];
+  let afterRule = false;
+  let afterDelay = false;
 
   /** @param {string} agent @returns {RobotsGroup} */
   const groupOf = (agent) => {
@@ -127,24 +129,31 @@ export function parseRobotsTxt(text) {
     const value = line.slice(colon + 1).trim();
 
     if (name === 'user-agent') {
-      if (startsGroup) agents = [];
+      if (afterRule) agents = [];
+      if (afterRule || afterDelay) paced = [];
       if (value !== '') {
         const token = agentToken(value);
         agents.push(token);
+        paced.push(token);
         named.add(token);
       }
-      startsGroup = false;
+      afterRule = false;
+      afterDelay = false;
       continue;
     }
     if (name === 'allow' || name === 'disallow') {
+      afterRule = true;
+      // Built once, not for each agent: a group can name thousands.
+      const rule = { pattern: storedPattern(value), allow: name === 'allow' };
       for (const agent of agents) {
         const group = groupOf(agent);
         ruled.add(agent);
-        if (value !== '') group.rules.push({ pattern: storedPattern(value), allow: name === 'allow' });
+        if (value !== '') group.rules.push(rule);
       }
     } else if (name === 'crawl-delay') {
+      afterDelay = true;
       const delay = Number(value);
-      for (const agent of agents) {
+      for (const agent of paced) {
         const group = groupOf(agent);
         if (!Number.isNaN(delay)) group.crawlDelay = delay;
       }
@@ -155,7 +164,6 @@ export function parseRobotsTxt(text) {
       const list = name === 'content-usage' ? preferences.content_usage : preferences.content_signal;
       if (list.length < MAX_PREFERENCE_LINES) list.push(value.slice(0, MAX_PREFERENCE_CHARS));
     }
-    if (GROUP_RECORDS.has(name)) startsGroup = true;
   }
   return { groups, named, sitemaps, ruled, preferences };
 }

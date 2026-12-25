@@ -101,7 +101,7 @@ test('unrecognized or malformed content is invalid with a short error', async ()
   const cases = {
     html: '<!doctype html><html><body>Hello</body></html>',
     text: 'https://site.test/a\nhttps://site.test/b\n',
-    rss: '<?xml version="1.0"?><rss version="2.0"><channel><item><link>https://site.test/a</link></item></channel></rss>',
+    rss1: '<?xml version="1.0"?><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"><item><link>https://site.test/a</link></item></rdf:RDF>',
     mismatched: '<urlset><url><loc>https://site.test/a</url></loc></urlset>',
     unclosed: '<urlset><url><loc>https://site.test/a</loc></url>',
     comment: '<urlset><!-- never ends',
@@ -115,6 +115,123 @@ test('unrecognized or malformed content is invalid with a short error', async ()
     assert.ok(String(result.files[0].error).length < 120, name);
     assert.deepEqual(result.urls, [], name);
   }
+});
+
+/** What a sitemap file gives. @param {string} text @param {{url?: string, truncated?: boolean, probe?: boolean}} [options] */
+async function read(text, { url = `${S}/s.xml`, truncated = false, probe = false } = {}) {
+  const summary = await loadSitemaps([url], { fetch: fakeFetch({ [url]: { text, truncated } }).fetch, probe, siteHost: 'site.test' });
+  return { ...summary, file: summary.files[0] };
+}
+
+test('a download cut before the root element is no sitemap', async () => {
+  for (const [text, part] of [['<!-- the licence', 'comment'], ['<?xml version="1.0"', 'declaration'], ['<urlset', 'tag']]) {
+    const { file } = await read(text, { truncated: true });
+    assert.deepEqual([file.type, file.error], ['invalid', `not a valid XML sitemap: unterminated ${part}`]);
+    assert.deepEqual((await read(text, { truncated: true, probe: true })).files, [], 'nor is a guess');
+  }
+});
+
+/** An RSS 2.0 feed as a blog writes it, with links of its own. @param {string} items */
+const rss = (items) => `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:g="http://base.google.com/ns/1.0"><channel>
+  <title>Tea &amp; cake</title><link>${S}/</link><atom:link href="${S}/feed/" rel="self" type="application/rss+xml"/>
+  <image><url>${S}/logo.png</url><link>${S}/about</link></image>
+  ${items}
+</channel></rss>`;
+/** An Atom 1.0 feed with links of its own. @param {string} entries */
+const atom = (entries) => `<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Tea</title><link href="${S}/"/><link rel="self" href="${S}/feed.atom"/>${entries}</feed>`;
+
+test('an RSS 2.0 or Atom 1.0 feed is a sitemap of the pages its entries link to', async () => {
+  const P = `${S}/p`;
+  /** @type {[string, string, string[], number?][]} the file, its addresses for the crawl, and how many it lists when that differs */
+  const feeds = [
+    ['an RSS item', rss(`<item><title>T</title><link>${P}?utm_source=rss</link><guid isPermaLink="false">${S}/?p=7</guid><description><![CDATA[Tea & <b>cake</b>]]></description></item>`), [P]],
+    ['an RSS link in CDATA', rss(`<item><link><![CDATA[${P}?a=1&b=2]]></link></item>`), [`${P}?a=1&b=2`]],
+    ['a > in an RSS enclosure', rss(`<item><enclosure url="${S}/a.mp3" title="one > two" length="9" type="audio/mpeg"/><link>${P}</link></item>`), [P]],
+    ['a product feed, with its addresses in g:link', rss(`<item><g:link>${P}</g:link></item>`), []],
+    ['the other links of an Atom entry', atom(`<entry><link rel="replies" href="${S}/r"/><link rel="edit" href="${S}/e"/><link rel="alternate" type="text/html" href="${P}"/><link rel="alternate" type="application/json" href="${P}.json"/></entry>`), [P]],
+    ['the media types of a web page', atom(`<entry><link type="application/xhtml+xml" href="${P}/1"/><link type=" Text/HTML; charset=utf-8" href="${P}/2"/></entry>`), [`${P}/1`, `${P}/2`]],
+    ['an Atom link in two languages', atom(`<entry><link hreflang="en" href="${P}"/><link hreflang="de" href="${S}/de/p"/></entry>`), [P, `${S}/de/p`]],
+    ['an Atom link in single quotes with a closing tag', atom(`<entry><link href=' ${P}?a=1&amp;b=2 '></link></entry>`), [`${P}?a=1&b=2`]],
+    ['a namespace prefix', `<a:feed xmlns:a="http://www.w3.org/2005/Atom"><a:entry><a:link href="${P}"/><link href="${S}/no"/></a:entry></a:feed>`, [P]],
+    ['what looks like an attribute in the text of another', atom(`<entry><link title="x href='${S}/no'" href="${P}"/></entry>`), [P]],
+    ['a > in Atom attributes', atom(`<entry><category term="Home > Garden"/><link title='A > "B"' href="${P}"/></entry>`), [P]],
+    ['the link of the feed a post was taken from', atom(`<entry><source><link href="${S}/other"/></source></entry>`), []],
+    ['links without an address', atom('<entry><link rel="alternate"/><link href=""/></entry>'), []],
+    ['a post with its nested HTML', atom(`<entry><content type="xhtml">${'<div>'.repeat(20)}<a href="${S}/no">x</a>${'</div>'.repeat(20)}</content><link href="${P}"/></entry>`), [P]],
+    ['an address relative to xml:base, which is not resolved', `<feed xmlns="http://www.w3.org/2005/Atom" xml:base="${S}/blog/"><entry><link href="post-1"/></entry></feed>`, [], 1],
+  ];
+  for (const [what, text, urls, count = urls.length] of feeds) {
+    const result = await read(text);
+    assert.deepEqual([result.file.type, result.file.error, result.file.count, result.urls], ['urlset', null, count, urls], what);
+  }
+  const guess = await read(rss(`<item><link>${P}</link></item>`), { url: `${S}/sitemap.xml`, probe: true });
+  assert.deepEqual([guess.loaded, guess.file.type, guess.urls], [true, 'urlset', [P]], 'a feed at /sitemap.xml');
+});
+
+const PAGE = `<loc>${S}/a</loc>`;
+/** A urlset with one page and what else its entry holds. @param {string} more */
+const withPage = (more) => `<urlset xmlns:image="i" xmlns:x="h"><url>${PAGE}${more}</url></urlset>`;
+
+test('an & that XML does not allow makes the file invalid, and its addresses are still used', async () => {
+  /** @type {[string, string, number, string][]} the file, the line of the & and the address */
+  const files = [
+    ['in an address', urlset([`${S}/a?x=1&y=2`]), 2, `${S}/a?x=1&y=2`],
+    ['in the address of an image', withPage('<image:image><image:loc>https://cdn.test/i?w=1&h=2</image:loc></image:image>'), 1, `${S}/a`],
+    ['in an attribute', withPage(`<x:link rel="alternate" hreflang="de" href="${S}/de?a=1&b=2"/>`), 1, `${S}/a`],
+    ['a name that only HTML knows', withPage('\n<image:title>Caf&eacute;</image:title>'), 2, `${S}/a`],
+    ['a name in capitals', urlset([`${S}/a?x=1&AMP;y=2`]), 2, `${S}/a?x=1&AMP;y=2`],
+    ['after one in a comment and one in CDATA', `<urlset>\n<!-- a & b -->\n<url><loc><![CDATA[${S}/a?x=1&y=2]]></loc>\n<lastmod>&</lastmod></url></urlset>`, 4, `${S}/a?x=1&y=2`],
+  ];
+  for (const [what, text, line, url] of files) {
+    const { file, urls, truncated } = await read(text);
+    assert.deepEqual([file.type, file.error, file.count, urls, truncated], ['invalid', `not a valid XML sitemap: line ${line} has a bare & or an entity XML does not know`, 1, [url], false], what);
+  }
+  const cut = await read(`<urlset><url><loc>${S}/a?x=1&y=2</loc></url><url><loc>${S}/b`, { truncated: true });
+  assert.deepEqual([cut.file.type, cut.urls, cut.truncated], ['invalid', [`${S}/a?x=1&y=2`], true], 'a file that was cut as well');
+  assert.match(String(cut.file.error), /line 1 has a bare &/);
+});
+
+test('an & that XML allows leaves the file valid', async () => {
+  const files = {
+    'in CDATA': urlset([`<![CDATA[${S}/a?x=1&y=2]]>`]),
+    'as a number': urlset([`${S}/a?x=1&#38;y=2&#x26;z=3`]),
+    'escaped twice': urlset([`${S}/a?x=1&amp;amp;y=2`]),
+    'the other four names': withPage('<image:title>&lt;&gt;&quot;&apos;</image:title>'),
+    'in an instruction and a comment': `<?xml-stylesheet href="/s.xsl?a=1&b=2"?><!-- a & b -->${urlset([`${S}/a`]).replace(/^<\?xml.*\n/, '')}`,
+  };
+  for (const [what, text] of Object.entries(files)) {
+    const { file, urls } = await read(text);
+    assert.deepEqual([file.type, file.error, urls.length], ['urlset', null, 1], what);
+  }
+  const text = await read(`${S}/a?x=1&y=2\n`, { url: `${S}/pages.txt` });
+  assert.deepEqual([text.file.type, text.urls], ['urlset', [`${S}/a?x=1&y=2`]], 'a text sitemap is not XML');
+  for (const end of ['?x=1&am', '"><x:link href="?x=1&am']) {
+    const cut = await read(`${withPage('').replace('</url></urlset>', '')}</url><url><loc>${S}/b${end}`, { truncated: true });
+    assert.deepEqual([cut.file.type, cut.file.error, cut.urls], ['urlset', 'file larger than the download limit; only the first part was read', [`${S}/a`]], 'a download cut inside a reference');
+  }
+});
+
+test('an index with a bare & is invalid and still leads to its files', async () => {
+  const { fetch } = fakeFetch({ [`${S}/s.xml`]: { text: index([`${S}/map.php?part=1&lang=2`]) }, [`${S}/map.php?part=1&lang=2`]: { text: urlset([`${S}/a`]) } });
+  const result = await loadSitemaps([`${S}/s.xml`], { fetch });
+  assert.deepEqual(result.files.map(({ type, count }) => [type, count]), [['invalid', 1], ['urlset', 1]]);
+  assert.deepEqual(result.urls, [`${S}/a`]);
+});
+
+test('a /sitemap.xml guess with a bare & is a file with an error, not a missing sitemap', async () => {
+  const result = await read(urlset([`${S}/a?x=1&y=2`]), { url: `${S}/sitemap.xml`, probe: true });
+  assert.deepEqual([result.loaded, result.files.length, result.file.type, result.urls], [true, 1, 'invalid', [`${S}/a?x=1&y=2`]]);
+});
+
+test('a > in a quoted attribute does not end the tag, and a quote that is never closed leaves it open', async () => {
+  const { file, urls } = await read(withPage('<x:link title="a > b" href=\'z\'/><x:meta note=\'"\' name="it\'s > that"></x:meta>'));
+  assert.deepEqual([file.type, file.error, urls], ['urlset', null, [`${S}/a`]]);
+  const open = `<urlset><url>${PAGE}</url><url><x:link title="a > b/><loc>${S}/b</loc></url></urlset>`;
+  assert.equal((await read(open)).file.error, 'not a valid XML sitemap: unterminated tag');
+  const cut = await read(open, { truncated: true });
+  assert.deepEqual([cut.file.type, cut.urls], ['urlset', [`${S}/a`]], 'a download may be cut inside a value');
 });
 
 test('a non-200 answer or a network error is unreachable', async () => {
@@ -248,7 +365,7 @@ test('invalid arguments throw TypeError', async () => {
 
 test('scanSitemap reports the document type and locs', () => {
   assert.deepEqual(scanSitemap(index(['https://x.test/1.xml'])), { type: 'index', locs: ['https://x.test/1.xml'], error: null });
-  assert.equal(scanSitemap('<feed></feed>').type, null);
+  assert.equal(scanSitemap('<feed></feed>').type, 'urlset');
 });
 
 test('works end to end with safeFetch against a local server', async () => {

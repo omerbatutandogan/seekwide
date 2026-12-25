@@ -45,7 +45,9 @@ export const LIMITS = Object.freeze({
   // A crawl that is still going after this long stops as truncated. 500 pages at
   // one request a second take about 9 minutes; a long crawl-delay can make it hours.
   crawlMaxMs: 30 * 60_000,
-  maxSitemapFiles: 5,
+  // Enough for the index of a WordPress shop and the eight files it names (posts, pages, products, categories, tags,
+  // product categories, product tags, users). Each file is one more request, with the usual pause before it.
+  maxSitemapFiles: 9,
   maxSitemapUrls: 5000,
   maxOutboundChecks: 50,
   outboundConcurrency: 4,

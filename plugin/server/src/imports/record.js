@@ -60,7 +60,7 @@ export const isFilledList = (value, max) => Array.isArray(value) && value.length
 export function isFileEntry(file, isPath) {
   if (!hasKeys(file, ['path', 'format', 'bytes', 'sha256'])) return false;
   const { path, format, bytes, sha256 } = /** @type {Record<string, any>} */ (file);
-  return isPath(path, PATH_CHARS) && ['csv', 'zip', 'xlsx'].includes(format) && isCount(bytes) && bytes <= IMPORT_MAX_BYTES && SHA256.test(String(sha256));
+  return isPath(path, PATH_CHARS) && ['csv', 'zip', 'xlsx'].includes(format) && isCount(bytes) && bytes <= IMPORT_MAX_BYTES && typeof sha256 === 'string' && SHA256.test(sha256);
 }
 
 /**

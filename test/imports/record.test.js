@@ -43,7 +43,7 @@ describe('isFileEntry and headProblem', () => {
     assert.equal(isFileEntry(FILE, isText), true);
     assert.equal(isFileEntry({ ...FILE, bytes: IMPORT_MAX_BYTES }, isText), true);
     assert.equal(isFileEntry(FILE, () => false), false);
-    for (const wrong of [{ format: 'pdf' }, { bytes: -1 }, { bytes: IMPORT_MAX_BYTES + 1 }, { sha256: 'A'.repeat(64) }, { path: 'a'.repeat(301) }, { note: 'x' }]) assert.equal(isFileEntry({ ...FILE, ...wrong }, isText), false, JSON.stringify(wrong).slice(0, 40));
+    for (const wrong of [{ format: 'pdf' }, { bytes: -1 }, { bytes: IMPORT_MAX_BYTES + 1 }, { sha256: 'A'.repeat(64) }, { sha256: ['a'.repeat(64)] }, { sha256: { toString: 1 } }, { path: 'a'.repeat(301) }, { note: 'x' }]) assert.equal(isFileEntry({ ...FILE, ...wrong }, isText), false, JSON.stringify(wrong).slice(0, 40));
   });
 
   it('name the first field that is wrong, in the order of the record', () => {

@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { inspect } from 'node:util';
 import { TABLE_LIMITS } from '../../plugin/server/src/imports/csv.js';
 import { LOGGED_BOTS } from '../../plugin/server/src/logs/bots.js';
 import { LOG_MAX_BYTES } from '../../plugin/server/src/logs/read.js';
@@ -80,6 +81,11 @@ const KINDS = [
       [{ period: { ...PERIOD, from: 'user', note: 'x' } }, 'period is not a valid range of dates'],
       [{ filters: Array(21).fill(FILTER) }, 'filters is not a list of short texts'],
       [{ counts: TABLES }, 'counts does not hold valid numbers'],
+      [{ schema_version: 9 }, 'schema_version is not one this version reads'],
+      [{ pages: [{ url: URL_A, clicks: 2, impressions: 9, position: 0 }] }, 'pages has a row without valid numbers'],
+      [{ pages: 'text' }, 'pages is not a list of rows'],
+      [{ file: { ...FILE, sha256: ['a'.repeat(64)] } }, 'file is not a valid description of the imported file'],
+      [{ file: { ...FILE, sha256: { toString: 1 } } }, 'file is not a valid description of the imported file'],
     ],
   },
   {
@@ -100,6 +106,10 @@ const KINDS = [
       [{ counts: { ...LINES, truncated: 0 } }, 'counts does not hold valid numbers'],
       [{ counts: { ...LINES, lines: 9 } }, 'counts do not agree'],
       [{ bots_verified: null }, 'bots_verified is not a date'],
+      [{ bots_verified: '2026-13-01' }, 'bots_verified is not a date'],
+      [{ bots_verified: '2026-02-30' }, 'bots_verified is not a date'],
+      [{ bots_verified: '+010000-01-01' }, 'bots_verified is not a date'],
+      [{ period: { ...PERIOD, end: '2026-01-32' } }, 'period is not a valid range of days'],
       [{ bots: null }, 'bots is not a list of crawlers'],
       [{ bots: [BOT_2, BOT] }, 'bots are not in the data file\'s order or name a crawler twice'],
       [{ period: null }, 'period does not match the lines read'],
@@ -109,6 +119,7 @@ const KINDS = [
       [bot({ statuses: { ...BOT.statuses, '2xx': -1 } }), 'bots has a crawler without valid status counts'],
       [bot({ robots_txt: 5 }), 'bots has a crawler whose counts do not agree'],
       [bot({ first_seen: '2026-01-03' }), 'bots has a crawler without valid days'],
+      [bot({ last_seen: '2026-00-10' }), 'bots has a crawler without valid days'],
       [bot({ paths: 1 }), 'bots has a crawler with too many paths'],
       [bot({ top_paths: [{ path: '', requests: 1 }] }), 'bots has a crawler with a path that is not valid'],
       [bot({ top_paths: [{ path: '/a\u202eb', requests: 1 }] }), 'bots has a crawler with a path that is not valid'],
@@ -202,6 +213,7 @@ const KINDS = [
       [app({ months: [{ ...MONTH, note: 'x' }] }), 'months are not valid or not in order'],
       [app({ months: [{ ...MONTH, stars: [7] }] }), 'months has counts that are not valid'],
       [app({ months: [{ ...MONTH, replied: 8 }] }), 'months has counts that do not add up'],
+      [app({ months: [{ month: '2025-12', reviews: 0, stars: [0, 0, 0, 0, 0], replied: 0 }, MONTH] }), 'months has counts that do not add up'],
       [app({ unanswered_total: 4 }), 'unanswered_total is not valid'],
       [app({ unanswered_total: -1 }), 'unanswered_total is not valid'],
       [app({ unanswered: null }), 'unanswered is not a list of the kept reviews'],
@@ -218,6 +230,7 @@ const KINDS = [
       [review({ version_code: 12 }), 'unanswered has a version code that is not valid'],
       [review({ version_code: 'v1' }), 'unanswered has a version code that is not valid'],
       [review({ link: 'https://evil.example/' }), 'unanswered has a link that is not a Play Console address'],
+      [review({ link: `https://play.google.com/${'x'.repeat(500)}` }), 'unanswered has a link that is not a Play Console address'],
       [review({ link: 'no address' }), 'unanswered has a link that is not a Play Console address'],
       [review({ link: 5 }), 'unanswered has a link that is not a Play Console address'],
       [{ counts: { ...TABLES, reviews: 7, duplicates: 0 } }, 'counts does not hold valid numbers'],
@@ -348,10 +361,9 @@ before(async () => {
 });
 after(() => rm(project, { recursive: true, force: true }));
 
-/** @param {string} code @param {string} message */
-const coded = (code, message) => (/** @type {any} */ error) => {
-  assert.equal(error?.code, code, error?.message);
-  assert.equal(error.message, message);
+/** @param {string} code @param {string} message @param {string} [row]  Printed when the error is another one. */
+const coded = (code, message, row) => (/** @type {any} */ error) => {
+  assert.deepEqual([error?.code, error?.message], [code, message], row);
   return true;
 };
 
@@ -374,12 +386,23 @@ describe('every kind of stored import', () => {
       await mkdir(path.join(project, '.seekwide', 'imports'), { recursive: true });
       for (const [change, problem] of damaged) {
         const value = { ...valid, ...change };
-        await assert.rejects(saveIt(project, value), coded('IMPORT_INVALID', `The ${log ? 'log import' : 'import'} could not be saved: ${problem}.`), problem);
+        const row = inspect(change, { depth: null, maxArrayLength: 5, maxStringLength: 40 });
+        await assert.rejects(saveIt(project, value), coded('IMPORT_INVALID', `The ${log ? 'log import' : 'import'} could not be saved: ${problem}.`, row), row);
         await writeFile(path.join(project, relative), JSON.stringify(value));
-        await assert.rejects(loadIt(project, source), coded('IMPORT_CORRUPT', `The ${log ? 'log import' : 'imported search data'} in ${relative} is damaged or was not written by Seekwide: ${problem}.`), problem);
+        await assert.rejects(loadIt(project, source), coded('IMPORT_CORRUPT', `The ${log ? 'log import' : 'imported search data'} in ${relative} is damaged or was not written by Seekwide: ${problem}.`, row), row);
       }
     });
   }
+
+  it('a file that is not JSON, or is JSON but no record, is refused as damaged, whatever its kind', async () => {
+    await mkdir(path.join(project, '.seekwide', 'imports'), { recursive: true });
+    for (const { load, valid } of KINDS) {
+      for (const text of ['[]', 'null', '"text"', '{']) {
+        await writeFile(path.join(project, '.seekwide', 'imports', `${valid.source}.json`), text);
+        await assert.rejects(/** @type {any} */ (store[load])(project, valid.source), { code: 'IMPORT_CORRUPT' }, `${valid.source}: ${text}`);
+      }
+    }
+  });
 
   it('a record too large to be read back is not written, with the size its kind may have', async () => {
     /** @type {[any, any, string][]} */
