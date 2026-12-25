@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { MIN_PAGES_FOR_RARE } from '../../../plugin/server/src/checks/security/embeds.js';
+import { MIN_PAGES_FOR_RARE, embedChecks } from '../../../plugin/server/src/checks/security/embeds.js';
 import { SITE, makePage, makeSecurity } from '../../helpers/factories.js';
 import { audit, findingsFor, statFor } from './support.js';
 
@@ -103,4 +103,8 @@ test(`${FRAME} and ${RARE} leave out frames and scripts from the deployed site o
   assert.equal(statFor(result, FRAME).applicable, 0);
   assert.equal(statFor(result, RARE).applicable, 0);
   assert.equal(findingsFor(audit(pages, { ...crawl, options: { ...crawl.options, deployed_origin: undefined } }), FRAME).length, 1);
+});
+
+test('each check of the embeds says when its rule was last read against its page', () => {
+  assert.deepEqual(embedChecks.map((check) => [check.id, check.last_verified]), [[FRAME, '2026-12-25'], [RARE, '2026-11-12']]);
 });

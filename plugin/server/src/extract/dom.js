@@ -3,7 +3,7 @@
 import { LIMITS } from '../config.js';
 import { clip } from '../util/strings.js';
 import { UNSPACED } from '../util/words.js';
-import { parseStyle } from './concealment.js';
+import { parseStyle } from './inline-style.js';
 
 export const HTML_NS = 'http://www.w3.org/1999/xhtml';
 export const SVG_NS = 'http://www.w3.org/2000/svg';

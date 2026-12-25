@@ -404,6 +404,8 @@ test('a line break or a block divides the words of a heading and of a link, an i
     // The letters of an animated heading, and a class, which says nothing here.
     ['<div style="display:inline-block">Win</div><div style="DISPLAY: inline-block">ter</div>', 'Winter'], ['<div style="display: contents">Win</div><p style="display:contents">ter</p>', 'Winter'],
     ['<span class="block">Winter</span><span class="block">Plan</span>', 'WinterPlan'],
+    // An important display wins over a later one that is not (rule set 0.3.10).
+    ['Win<div style="display:inline-block!important;display:block">ter</div>', 'Winter'], ['Win<div style="display:block!important;display:inline">ter</div>', 'Win ter'],
     ['<br>', ''],
     // Breaks and blocks take nothing from the part of a large card that is read.
     [`${'<div></div>'.repeat(2000)}<h3>Our boats</h3>`, 'Our boats'],

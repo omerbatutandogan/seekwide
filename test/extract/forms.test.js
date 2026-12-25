@@ -50,6 +50,24 @@ test('controls the markup hides, and inputs that are not filled in, are left out
   assert.equal(record.hidden_controls, 5, 'the trap, three hidden by themselves and one in a hidden block; a template is never read');
 });
 
+test('a field and a button are judged when a visitor sees them, whatever way the style says it (rule set 0.3.10)', () => {
+  const [seen, hidden] = [[1, 0, 1], [0, 1, 0]];
+  const rows = {
+    'margin:0 0 0 -4000px': hidden, 'position:absolute;inset:0 auto auto -4000px': hidden, 'display:none!important;display:block': hidden,
+    'display:block!important;display:none': seen, 'margin-left:-4000px;padding-left:4000px': seen, 'position:absolute;top:0;bottom:1200px': seen,
+    'position:absolute;inset:0 auto auto -100%': seen, 'font:0/0 a': seen,
+  };
+  for (const [style, expected] of Object.entries(rows)) {
+    const record = read(`<form><p style="${style}"><input name="q"><button></button></p></form>`);
+    assert.deepEqual([record.controls.length, record.hidden_controls, record.buttons?.unnamed], expected, style);
+  }
+  assert.deepEqual(names([
+    '<label for="a"><span style="display:none!important;display:block">E-mail</span></label><input id="a" name="a">',
+    // Text off the page is read by screen readers.
+    '<label for="b"><span style="margin:0 0 0 -4000px">E-mail</span></label><input id="b" name="b">',
+  ].join('')), { a: 'none', b: 'label' });
+});
+
 test('a control belongs to the form around it or to the form its form attribute names, and forms count their fields', () => {
   const record = read([
     '<form id="f1" action="/send" method="POST"><input name="a"><input name="b"></form>',

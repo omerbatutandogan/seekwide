@@ -1,7 +1,7 @@
 /** @import { CheckDef, CheckResult } from '../../types.js' */
 
 import { clip } from '../../util/strings.js';
-import { VERIFIED, attributeSelector, compareText, securedPages } from './helpers.js';
+import { attributeSelector, compareText, securedPages } from './helpers.js';
 
 const MAX_LISTED = 5;
 /** Caps after which part of a page went unread by the scan: the document cut at its 200,000th tag, the hosts it followed. */
@@ -23,7 +23,7 @@ const hiddenExternalLink = {
   scope: 'page',
   requires: [],
   doc_ref: 'https://developers.google.com/search/docs/essentials/spam-policies',
-  last_verified: VERIFIED,
+  last_verified: '2026-12-25',
   recommendation:
     "Open the page source and find the element shown in the evidence. If the links are yours (a partner's logo, an old menu), show them to visitors or remove them. If nobody on your side put them there, the site may have been hacked: follow Google's help for hacked sites, clean the files or database that add them, and check Search Console's Security issues report.",
   run(ctx) {
