@@ -349,6 +349,14 @@ test('nested headings extract in linear time', () => {
   assertWithin(timed(nested('h2', '')).ms, 4 * withoutEmpty + 300, `48,000 nested headings without text (${Math.round(withoutEmpty)} ms as sections)`);
 });
 
+test('nested headings parse the long style of each element once', () => {
+  // Parsing it again for each heading around it took about 6 s of CPU, thirty times the time of the same markup in <section>s.
+  const nested = (/** @type {string} */ tag) => `<body>${`<${tag}><div style="${'color:red;margin:0;'.repeat(60)}">`.repeat(800)}</body>`;
+  page(nested('section'));
+  const without = cpuMs(() => page(nested('section')));
+  assertWithin(cpuMs(() => page(nested('h2'))), 4 * without + 300, `800 nested headings with a long style on each block (${Math.round(without)} ms as sections)`);
+});
+
 test('a heading reads a bounded part of a large subtree', () => {
   // 500 nested headings around 30,000 text elements: reading every subtree whole would visit 15 million elements and
   // took about 3.5 s of CPU, twenty times the time of the same markup in <section>s, which is timed first on the same
@@ -385,7 +393,7 @@ test('a line break or a block divides the words of a heading and of a link, an i
     ['Preise 2025<br>2026', 'Preise 2025 2026', 'Preise 20252026'],
     // The page shows two words, so a word that a break cuts is two, with a soft hyphen before the break too.
     ['Fahr<br>plan', 'Fahr plan', 'Fahrplan'],
-    ['Donau&shy;<br>dampf', 'Donau\u00AD dampf', 'Donau\u00ADdampf'],
+    ['Donau&shy;<br>dampf', 'Donau\u00AD dampf', 'Donau\u00ADdampf'], ['문의<br>하기', '문의 하기', '문의하기'],
     // In a writing system without spaces between words, a break is no sign that a word ends. ー belongs to two of them, 𠮷 is a rare character.
     ['東京の<br>歯医者', '東京の歯医者'], ['冬の<br>時刻表', '冬の時刻表'], ['会社<br>概要', '会社概要'], ['日本<div>料理</div>', '日本料理'],
     ['お問い<br>合わせ', 'お問い合わせ'], ['ตาราง<br>เวลา', 'ตารางเวลา'], ['サーバー<br>構築', 'サーバー構築'], ['<div>𠮷</div><div>𠮷野家</div>', '𠮷𠮷野家'],
@@ -394,7 +402,7 @@ test('a line break or a block divides the words of a heading and of a link, an i
     ['<span>Win</span>ter', 'Winter'], ['Win<wbr>ter', 'Winter'], ['<big>W</big>inter', 'Winter'], ['<x-letter>W</x-letter>inter', 'Winter'], ['H<sub>2</sub>O', 'H2O'],
     ['Win&shy;ter', 'Win\u00ADter'], ['Win\0ter', 'Winter'],
     // The letters of an animated heading, and a class, which says nothing here.
-    ['<div style="display:inline-block">Win</div><div style="DISPLAY: inline-block">ter</div>', 'Winter'],
+    ['<div style="display:inline-block">Win</div><div style="DISPLAY: inline-block">ter</div>', 'Winter'], ['<div style="display: contents">Win</div><p style="display:contents">ter</p>', 'Winter'],
     ['<span class="block">Winter</span><span class="block">Plan</span>', 'WinterPlan'],
     ['<br>', ''],
     // Breaks and blocks take nothing from the part of a large card that is read.

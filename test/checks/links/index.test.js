@@ -76,9 +76,9 @@ test('each check points at the documentation page that was verified for it', () 
 
 test('every definition carries a verified documentation reference and plain user-facing text', () => {
   for (const check of checks) {
-    // The day each rule was last read against its page: links.anchor.empty was read again for rule set 0.3.9.
-    const verified = ['links.anchor.uncrawlable', 'links.anchor.generic', 'links.internal.nofollow'].includes(check.id) ? '2026-12-25'
-      : check.id === 'links.anchor.empty' ? '2026-12-25' : check.id === 'links.internal.redirect' ? '2026-11-12' : '2026-11-11';
+    // The day each rule was last read against its page: three were read again for rule set 0.3.8 and links.anchor.empty for 0.3.9.
+    const verified = ['links.anchor.uncrawlable', 'links.anchor.empty', 'links.anchor.generic', 'links.internal.nofollow'].includes(check.id) ? '2026-12-25'
+      : check.id === 'links.internal.redirect' ? '2026-11-12' : '2026-11-11';
     assert.equal(check.last_verified, verified, check.id);
     assert.match(check.doc_ref, /^https:\/\/(developers\.google\.com|web\.dev)\//, check.id);
     assert.match(check.title, /^[A-Z][^.]*$/, check.id);

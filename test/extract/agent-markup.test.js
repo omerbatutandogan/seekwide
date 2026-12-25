@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { extractHtml } from '../../plugin/server/src/extract/html.js';
+import { assertWithin, cpuMs } from '../helpers/timing.js';
 import { MAX_BUTTON_EXAMPLES, MAX_IDS, emptyForms } from '../../plugin/server/src/extract/forms.js';
 
 /** @param {string} body */
@@ -53,7 +54,7 @@ test('a button is named by its label and by the content that screen readers read
     'no name, although rule set 0.3.8 found one': { unnamed: true, buttons: [
       '<button><span aria-hidden="true">×</span></button>', '<button><span hidden>0</span></button>',
       '<button><span style="display:none">Close</span></button>', '<button><span style="visibility:hidden">Close</span></button>',
-      '<button><svg aria-hidden="true"><title>Close</title></svg></button>',
+      '<button><svg aria-hidden="true"><title>Close</title></svg></button>', '<button><i title="Close" aria-hidden="true">&#xE5CD;</i></button>',
       '<button>&#8203;</button>', '<button aria-label="&#8203;"></button>', '<input type="button" value="&#8203;">',
       '<span id="t"><b aria-hidden="true">x</b></span><button aria-labelledby="t"></button>',
       '<img id="i" src="x.png" alt="" title="Close"><button aria-labelledby="i"></button>',
@@ -63,17 +64,22 @@ test('a button is named by its label and by the content that screen readers read
       '<label for="b" hidden>Play</label><button id="b"></button>', '<label for="b" hidden><b hidden>Play</b></label><button id="b"></button>',
       '<label>Play<button></button></label>', '<label for="b">Play<button id="b"></button></label>',
       '<label for="b">Send</label><input type="image" id="b" src="x.png">',
-      '<button><i title="Close"></i></button>', '<button><img src="x.png" title="Close"></button>',
+      '<button><img src="x.png" title="Close"></button>',
     ] },
     'a name, as before': { unnamed: false, buttons: [
       '<button><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>',
       '<button><span style="position:absolute;left:-9999px">Close</span></button>', '<button><span hidden="until-found">Close</span></button>',
       '<span id="t" hidden>Close</span><button aria-labelledby="t"></button>', '<span id="t" hidden><b hidden>Close</b></span><button aria-labelledby="t"></button>',
-      '<button>&#xE5CD;</button>', '<button><svg><title>Close</title></svg></button>',
+      // All that a hidden element holds counts when a reference leads to it, also when it is hidden by an element around it.
+      '<div hidden><span id="t"><b aria-hidden="true">Close</b></span></div><button aria-labelledby="t"></button>',
+      '<div style="display:none"><p><span id="t"><b hidden>Close</b></span></p></div><button aria-labelledby="t"></button>',
+      '<button>&#xE5CD;</button>', '<button><i title="Close">&#xE5CD;</i></button>', '<button><svg><title>Close</title></svg></button>',
       `<button>${'<i></i>'.repeat(700)}Close</button>`,
     ] },
     'no name, as before': { unnamed: true, buttons: [
       '<button><img src="x.png" alt="" title="Close"></button>',
+      // Chrome has no name for a button with a titled icon, whether a style sheet draws a sign in it or not.
+      '<button><i class="fa fa-close" title="Close"></i></button>', '<button><i title="Close"></i></button>', '<i id="t"><i title="Close"></i></i><button aria-labelledby="t"></button>',
       // A label labels the first control in it, and only the first element with the id its `for` gives, letter for letter.
       '<label><input type="checkbox">Accept<button></button></label>', '<label for="b">Play</label><div id="b"></div><button id="b"></button>',
       '<label for="B">Play</label><button id="b"></button>', '<label for="b"><i></i></label><button id="b"></button>',
@@ -93,4 +99,14 @@ test('a button that a label or a reference could name through an id past the rem
   const ids = Array.from({ length: MAX_IDS + 5 }, (_, i) => `<i id="i${i}"></i>`).join('');
   const { buttons } = read(`${ids}<label for="late">Play</label><button id="late"></button><button aria-labelledby="gone"></button><button id="other"></button><button>Go</button>`);
   assert.deepEqual([buttons?.visible, buttons?.unnamed], [2, 1], 'an id without a label leaves nothing open, and a button with a name of its own is judged');
+});
+
+test('naming buttons, fields and links by nested elements parses the long style of each element once', () => {
+  // Parsing it again for each named element around it took about 13 s of CPU, forty times the time without the references.
+  const each = (/** @type {(i: number) => string} */ markup) => Array.from({ length: 800 }, (_, i) => markup(i)).join('');
+  const nested = `${each((i) => `<div id="b${i}" style="${'color:red;margin:0;'.repeat(60)}">`)}${'</div>'.repeat(800)}`;
+  const body = (/** @type {string} */ attribute) => `${nested}${each((i) => `<button ${attribute}="b${i}"></button><input name="n" ${attribute}="b${i}"><a href="/x" ${attribute}="b${i}"></a>`)}`;
+  read(body('data-by'));
+  const without = cpuMs(() => read(body('data-by')));
+  assertWithin(cpuMs(() => read(body('aria-labelledby'))), 4 * without + 300, `800 nested elements that give names (${Math.round(without)} ms without the references)`);
 });

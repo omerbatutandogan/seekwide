@@ -46,28 +46,37 @@ const DIVISION_END = { nodeName: '#division' };
  * it belongs to: two of them share the sound mark ー, which ends many Japanese words, so it belongs to neither.
  */
 const UNSPACED_USE = UNSPACED.source.replaceAll('Script=', 'Script_Extensions=');
-/** A division between two of them. */
-const UNSPACED_DIVISION = new RegExp(`${UNSPACED_USE}${DIVIDER}+${UNSPACED_USE}`, 'u');
+/** A divider between two of them, where it is no sign that a word ends (東京の<br>歯医者). The divider comes first, so that other text is passed over quickly. */
+const WITHIN_UNSPACED = new RegExp(`${DIVIDER}(?<=${UNSPACED_USE}${DIVIDER})(?=${UNSPACED_USE})`, 'gu');
+
+/** The style of each element that has one and was asked for it. @type {WeakMap<DomNode, Map<string, string>>} */
+const styles = new WeakMap();
+/** @type {Map<string, string>} */
+const NO_STYLE = new Map();
 
 /**
- * True when a browser shows what stands before, in and after the element apart. One that its own style lays out in the
- * line (`display: inline-block`, as scripts write around each letter of an animated heading) divides nothing.
+ * The declarations of an element's own `style`, parsed once: an element is asked again for each heading, label or
+ * element that gives a name around it, and a page may nest thousands of them.
  * @param {DomNode} node
  */
-function dividesWords(node) {
-  return DIVIDES_WORDS.has(node.tagName ?? '') && !parseStyle(attr(node, 'style')).get('display')?.startsWith('inline');
+export function styleOf(node) {
+  const written = attr(node, 'style');
+  if (written === null) return NO_STYLE;
+  let style = styles.get(node);
+  if (style === undefined) {
+    style = parseStyle(written);
+    styles.set(node, style);
+  }
+  return style;
 }
 
 /**
- * The text with a space for each run of dividers, and with nothing for one between two characters of writing systems
- * that put no space between words: a line break there is no sign that a word ends (東京の<br>歯医者).
- * @param {string} text
+ * True when a browser shows what stands before, in and after the element apart. One that its own style lays out in the
+ * line (`display: inline-block`, as scripts write around each letter of an animated heading) or gives no box
+ * (`display: contents`) divides nothing.
+ * @param {DomNode} node
  */
-const spaceDivisions = (text) => text.replace(/\0+/g, (run, at) => {
-  // Two code units on each side hold a whole character, a rare one outside the Basic Multilingual Plane too.
-  const sides = text.slice(Math.max(0, at - 2), at + run.length + 2);
-  return UNSPACED_DIVISION.test(sides) ? '' : ' ';
-});
+const dividesWords = (node) => DIVIDES_WORDS.has(node.tagName ?? '') && !/^(?:inline|contents)/.test(styleOf(node).get('display') ?? '');
 
 /**
  * @param {DomNode} node
@@ -123,12 +132,14 @@ export function tokens(value) {
  * `<svg role="img">` logo, an icon, an image) stands in for that element's
  * content, unless the element says `aria-hidden="true"`. The root's own
  * `aria-label` is never read.
- * Where a line break or a block divides words (`dividesWords`), a space stands between them (`spaceDivisions`).
+ * Where a line break or a block divides words (`dividesWords`), a space stands between them, except between two
+ * characters of writing systems without spaces (`WITHIN_UNSPACED`).
  * Returned raw: callers collapse whitespace and clip.
  *
  * The walk stops once about `2 * clipLength` characters of collapsed text are
  * collected, or after visiting `8 * clipLength` nodes, and reads at most
- * `2 * clipLength` characters of any one text node, `alt` or label. So the cost of one call is
+ * `2 * clipLength` characters of any one text node, `alt` or label. A style, which may be long, is
+ * parsed once for all calls (`styleOf`). So the cost of one call is
  * bounded whatever the subtree size, and nested headings stay linear.
  * The returned text is complete up to at least `clipLength` collapsed
  * characters unless a single text node holds more than that much whitespace.
@@ -150,12 +161,16 @@ export function textOf(root, withAlt, clipLength, withLabels = false) {
     parts.push(piece);
     collected += piece.replace(/\s+/g, ' ').length;
   };
+  // One divider for a run of them.
+  const divide = () => {
+    if (parts.at(-1) !== DIVIDER) parts.push(DIVIDER);
+  };
   /** @type {DomNode[]} */
   const stack = [...(root.childNodes ?? [])].reverse();
   while (stack.length > 0 && collected < wanted && nodeBudget > 0) {
     const node = /** @type {DomNode} */ (stack.pop());
     if (node === DIVISION_END) {
-      parts.push(DIVIDER);
+      divide();
       continue;
     }
     nodeBudget -= 1;
@@ -177,13 +192,13 @@ export function textOf(root, withAlt, clipLength, withLabels = false) {
       continue;
     }
     if (dividesWords(node)) {
-      parts.push(DIVIDER);
+      divide();
       stack.push(DIVISION_END);
     }
     const children = node.childNodes ?? [];
     for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
   }
-  return spaceDivisions(parts.join(''));
+  return parts.join('').replace(WITHIN_UNSPACED, '').replaceAll(DIVIDER, ' ');
 }
 
 /**

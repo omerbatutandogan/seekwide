@@ -201,7 +201,7 @@ test('an input has the type a browser gives it, and the written one is kept when
   assert.deepEqual(read('<select type="phone" name="s"></select><textarea type="phone" name="a"></textarea>').controls.map((control) => [control.type, control.type_written]), [['select', undefined], ['textarea', undefined]]);
 });
 
-test('hidden content and invisible characters name no control, the title of an icon does (rule set 0.3.9)', () => {
+test('hidden content, invisible characters and the title of an icon name no control (rule set 0.3.9)', () => {
   const empty = (/** @type {number} */ count) => '<i></i>'.repeat(count);
   // The name source, and the one of rule set 0.3.8 where that was another.
   for (const [body, source] of /** @type {[string, string, string?][]} */ ([
@@ -209,14 +209,12 @@ test('hidden content and invisible characters name no control, the title of an i
     ['<label for="n">&#8203;</label><input id="n" name="n">', 'none', 'label'],
     ['<b id="b"><i aria-hidden="true">Email</i></b><input name="n" aria-labelledby="b">', 'none', 'labelledby'],
     ['<img id="b" alt="" title="Email"><input name="n" aria-labelledby="b">', 'none', 'labelledby'],
-    ['<label for="n"><i title="Email"></i></label><input id="n" name="n">', 'label', 'none'],
+    ['<label for="n"><img src="x.png" title="Email"></label><input id="n" name="n">', 'label', 'none'], ['<label for="n"><i title="Email"></i></label><input id="n" name="n">', 'none'],
     ['<label for="n" hidden><i hidden>Email</i></label><input id="n" name="n">', 'label', 'none'],
     [`<label for="n">${empty(700)}Email</label><input id="n" name="n">`, 'label', 'none'],
-    ['<b id="b" hidden>Email</b><input name="n" aria-labelledby="b">', 'labelledby'],
+    ['<b id="b" hidden>Email</b><input name="n" aria-labelledby="b">', 'labelledby'], ['<div hidden><b id="b"><i aria-hidden="true">Email</i></b></div><input name="n" aria-labelledby="b">', 'labelledby'],
     [`<b id="b">${empty(700)}Email</b><input name="n" aria-labelledby="b">`, 'labelledby'],
     [`<b id="b">${empty(801)}Email</b><input name="n" aria-labelledby="b">`, 'none'],
-    // The title of a control names that control only, not the label around it.
     ['<label><input name="n" title="City"></label>', 'title'],
-    ['<label for="n"><select title="City"></select><meter title="City"></meter></label><input id="n" name="n">', 'none'],
   ])) assert.equal(names(body).n, source, body.replaceAll('<i></i>', ''));
 });

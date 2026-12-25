@@ -22,10 +22,13 @@ test('a search is found in a heading of two lines, in a writing system without s
 });
 
 test('a contact link is recognised when a line break divides its text', () => {
-  // Rule set 0.3.8 knew the first one only.
-  for (const [lang, text] of [['ja', 'お問い<br>合わせ'], ['en', 'Contact<br>us']]) {
+  /** The language, the text, whether it is recognised, and whether rule set 0.3.8 did where that was another. @type {[string, string, number, number?][]} */
+  const rows = [['ja', 'お問い<br>合わせ', 1], ['en', 'Contact<br>us', 1, 0],
+    // Korean puts spaces between words, so a word that a line break cuts is two, like Fahr<br>plan: the price of this rule.
+    ['ko', '문의<br>하기', 0, 1]];
+  for (const [lang, text, recognised] of rows) {
     const ctx = buildContext(makeCrawl({ pages: [readPage('/', `<a href="/c">${text}</a>`, { lang })] }), {});
     const [contact] = buildObservations(ctx, ['cro']).filter((observation) => observation.id === 'cro.contact_path');
-    assert.equal(/** @type {any} */ (contact.values).contact_link_pages, 1, text);
+    assert.equal(/** @type {any} */ (contact.values).contact_link_pages, recognised, text);
   }
 });
