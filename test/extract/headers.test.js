@@ -88,6 +88,17 @@ test('Link header canonicals from several header lines are merged after HTML can
   ]);
 });
 
+test('a Link header canonical with hreflang or type is not the page\'s canonical', () => {
+  const record = extractPage(makeInput(withHeaderLines('link', [
+    '</de/seite>; rel="canonical"; hreflang="de", </other>; rel="canonical"; type="text/html"',
+    '</tr/sayfa>; rel="alternate"; hreflang="tr"',
+  ])));
+  assert.deepEqual(record.canonicals, []);
+  assert.deepEqual(record.canonical_variants?.map((c) => [c.source, c.href, c.variant]), [['header', '/de/seite', ['hreflang']], ['header', '/other', ['type']]]);
+  assert.deepEqual(record.indexability, { indexable: true, reasons: [] }, 'neither moves the page elsewhere');
+  assert.deepEqual(record.hreflang.map((h) => [h.hreflang, h.href]), [['tr', '/tr/sayfa']]);
+});
+
 test('selectHeaders keeps only the listed headers and clips their values', () => {
   const kept = selectHeaders({ 'content-type': 'text/html', 'set-cookie': 'secret=1', link: `<${'x'.repeat(400)}>` });
   assert.deepEqual(Object.keys(kept), ['content-type', 'link']);

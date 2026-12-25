@@ -118,6 +118,12 @@ test('anchors: image alt becomes text, aria-label and rel tokens are recorded', 
   ]);
 });
 
+test('rel values on a link are divided at spaces and commas', () => {
+  const record = page(`<body><a href="/a" rel="NoFollow, ugc">a</a><a href="/b" rel="noopener,,noreferrer">b</a>
+    <a href="/c" rel="no,follow">c</a><a href="/d">d</a></body>`);
+  assert.deepEqual(record.links.map((l) => l.rel), [['nofollow', 'ugc'], ['noopener', 'noreferrer'], ['no', 'follow'], []]);
+});
+
 test('anchors: the aria-label of a contained element is the link text; an unlabelled icon leaves it empty', () => {
   const record = page(`<body><a href="/"><svg role="img" aria-label="Brand Name" viewBox="0 0 1 1"><path d="M0 0"></path></svg></a>
     <a href="/menu"><i class="icon" aria-label=" Menu "></i></a>
@@ -397,6 +403,34 @@ test('canonicals and hreflang from HTML and Link headers share one cap', () => {
   const record = extractPage(makeInput(makeFetch({ html, headerLines: { link: lines } })));
   assert.equal(record.canonicals.length, 20);
   assert.deepEqual(record.canonicals.slice(-2).map((c) => [c.source, c.href]), [['html', '/c18'], ['header', 'https://example.test/h1']]);
+});
+
+/** `count` canonical links with these attributes, to /${name}0, /${name}1 and so on. */
+const canonicalLinks = (/** @type {string} */ name, /** @type {number} */ count, attributes = '') =>
+  Array.from({ length: count }, (_, i) => `<link rel="canonical" ${attributes} href="/${name}${i}">`).join('');
+
+test('canonicals about a variant of the page are kept apart and do not crowd out the canonical', () => {
+  const print = page('<head><link rel="canonical" media="print" href="/page-on-paper"><link rel="canonical" href="/page"></head>');
+  assert.deepEqual(print.canonicals.map((c) => [c.href, 'variant' in c]), [['/page', false]]);
+  assert.deepEqual(print.canonical_variants?.map((c) => [c.href, c.variant]), [['/page-on-paper', ['media']]]);
+
+  const blank = page('<head><link rel="canonical" hreflang="" type=" " href="/page"></head>');
+  assert.deepEqual(blank.canonicals.map((c) => [c.href, 'variant' in c]), [['/page', false]], 'an attribute without a value names no variant');
+  assert.equal('canonical_variants' in blank, false);
+
+  const translated = page(`<head>${canonicalLinks('v', 25, 'hreflang="de" lang="de"')}<link rel="canonical" href="/page"></head>`);
+  assert.deepEqual(translated.canonicals.map((c) => c.href), ['/page']);
+  assert.equal(translated.canonical_variants?.length, 20);
+  assert.deepEqual(translated.canonical_variants?.at(-1)?.variant, ['hreflang', 'lang']);
+});
+
+test('the canonicals are named as cut short only when the ordinary ones or those about a variant fill their places', () => {
+  const caps = (/** @type {number} */ ordinary, /** @type {number} */ variants) =>
+    page(`<head>${canonicalLinks('v', variants, 'media="print"')}${canonicalLinks('c', ordinary)}</head>`).limits_reached;
+  assert.equal(caps(10, 10), undefined, 'all 20 were kept');
+  assert.deepEqual(caps(1, 25), ['canonicals']);
+  assert.deepEqual(caps(25, 1), ['canonicals']);
+  assert.deepEqual(caps(25, 25), ['canonicals'], 'named once');
 });
 
 test('mixed content is empty when the page upgrades insecure requests', () => {

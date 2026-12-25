@@ -9,6 +9,7 @@ import { LIMITS } from '../config.js';
 import { clip, collapseWhitespace } from '../util/strings.js';
 import { isInternalUrl, normalizeUrl } from '../util/url.js';
 import { MAX_LIST_CHARS, attr, insecureUrl, isAriaHidden, lineOf, textChars, textOf, tokens } from './dom.js';
+import { splitCanonicals, variantOf } from './canonical-variant.js';
 import { parseJsonLd } from './jsonld.js';
 import { MAX_VIDEOS, MAX_VIDEO_EMBEDS, visitMedia } from './media.js';
 import { visitAi } from './ai.js';
@@ -40,17 +41,19 @@ const MAX_REL_TOKENS = 20;
 const MAX_SOCIAL_KEYS = 50;
 /** Attributes through which a script framework or a delegated handler acts on a click, or reads where a link goes. */
 const CLICK_BINDINGS = new Set(['ng-click', 'data-ng-click', 'v-on:click', '@click', 'x-on:click', '(click)', 'wire:click', 'hx-get', 'hx-post', 'data-href', 'data-url', 'data-link']);
+/** Attributes that name a route of a script router instead of an address, as in the `<a routerLink="…">` that Google's page on crawlable links does not recommend. */
+const ROUTE_BINDINGS = new Set(['routerlink', '[routerlink]']);
 
 /**
  * True when an element has an inline event handler other than `onclick`, a
- * framework's click binding (with or without modifiers, `@click.prevent`), or
- * a URL in a `data-href`-style attribute.
+ * framework's click binding (with or without modifiers, `@click.prevent`), a
+ * router's route, or a URL in a `data-href`-style attribute.
  * @param {DomNode} node
  * @returns {boolean}
  */
 function hasHandler(node) {
   return (node.attrs ?? []).some(({ name }) => (name.startsWith('on') && name !== 'onclick' && name.length > 2)
-    || CLICK_BINDINGS.has(name) || CLICK_BINDINGS.has(name.split('.', 1)[0]));
+    || ROUTE_BINDINGS.has(name) || CLICK_BINDINGS.has(name) || CLICK_BINDINGS.has(name.split('.', 1)[0]));
 }
 
 /** Open Graph properties that also give `og.image`, when it has no value yet. */
@@ -112,6 +115,30 @@ const HEADING_LEVELS = new Map([['h1', 1], ['h2', 2], ['h3', 3], ['h4', 4], ['h5
 function hasRoom(list, max) {
   return list.length < max;
 }
+
+/**
+ * Keep a canonical link. Those about a variant of the page have places of their
+ * own, so that a long list of them does not crowd out the page's canonical. The
+ * list holds both kinds until `extractPage` splits it.
+ * @param {DomNode} node
+ * @param {string} href
+ * @param {boolean} inHead
+ * @param {HtmlState} state
+ */
+function keepCanonical(node, href, inHead, state) {
+  const kind = variantOf((name) => attr(node, name));
+  const { canonicals, canonical_variants: variants = [] } = splitCanonicals(state.out.canonicals, CAPS.canonicals);
+  if (!hasRoom(kind.variant ? variants : canonicals, CAPS.canonicals)) return;
+  state.out.canonicals.push({
+    href: clip(href, LIMITS.maxStringLength), url: normalizeUrl(href, state.baseUrl), source: 'html', in_head: inHead, line: lineOf(node), ...kind,
+  });
+}
+
+/**
+ * The values of a link's rel, which Google reads as "a space- or comma-separated list".
+ * @param {DomNode} node
+ */
+const relValues = (node) => tokens((attr(node, 'rel') ?? '').replaceAll(',', ' '));
 
 /**
  * True when a Content-Security-Policy value contains `upgrade-insecure-requests`.
@@ -206,10 +233,7 @@ export function visitElement(node, frame, state) {
   } else if (tag === 'link') {
     const rel = tokens(attr(node, 'rel'));
     const href = attr(node, 'href');
-    if (rel.includes('canonical') && href !== null && hasRoom(state.out.canonicals, CAPS.canonicals)) {
-      const url = normalizeUrl(href, state.baseUrl);
-      state.out.canonicals.push({ href: clip(href, LIMITS.maxStringLength), url, source: 'html', in_head: frame.head, line });
-    }
+    if (rel.includes('canonical') && href !== null) keepCanonical(node, href, frame.head, state);
     const lang = attr(node, 'hreflang')?.trim();
     if (rel.includes('alternate') && lang && href !== null && hasRoom(state.out.hreflang, CAPS.hreflang) && state.listChars < MAX_LIST_CHARS) {
       keep(state, state.out.hreflang, {
@@ -228,7 +252,7 @@ export function visitElement(node, frame, state) {
         text: clip(collapseWhitespace(textOf(node, true, LIMITS.maxStringLength, true)), LIMITS.maxStringLength),
         aria_label: clip(attr(node, 'aria-label')?.trim() ?? '', LIMITS.maxStringLength) || null,
         title_attr: clip(attr(node, 'title')?.trim() ?? '', LIMITS.maxStringLength) || null,
-        rel: tokens(attr(node, 'rel')).slice(0, MAX_REL_TOKENS).map((token) => clip(token, LIMITS.maxStringLength)),
+        rel: relValues(node).slice(0, MAX_REL_TOKENS).map((token) => clip(token, LIMITS.maxStringLength)),
         internal: url !== null && isInternalUrl(url, state.siteHost, state.includeSubdomains),
         has_onclick: attr(node, 'onclick') !== null,
         has_handler: hasHandler(node),
@@ -262,7 +286,9 @@ export function visitElement(node, frame, state) {
  * @returns {string[]}
  */
 export function reachedCaps(state) {
-  const { out } = state;
+  // Ordinary canonicals and those about a variant have places of their own (`keepCanonical`), so the longer list tells.
+  const { canonicals, canonical_variants: variants = [] } = splitCanonicals(state.out.canonicals, CAPS.canonicals);
+  const out = { ...state.out, canonicals: canonicals.length > variants.length ? canonicals : variants };
   /** @type {[string, unknown[], number][]} */
   const lists = [
     ['links', out.links, MAX_LINKS], ['images', out.images, MAX_IMAGES], ['mixed_content', out.mixed_content, MAX_MIXED_CONTENT],

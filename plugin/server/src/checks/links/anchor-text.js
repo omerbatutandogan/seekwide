@@ -6,7 +6,7 @@ import { clip } from '../../util/strings.js';
 import { GENERIC_ANCHORS, normalizeAnchorText } from './generic-anchors.js';
 import { linkSelector } from './helpers.js';
 
-/** The day the crawlable-links page was last read against the anchor checks. */
+/** The day the crawlable-links page was last read against links.anchor.empty. */
 export const LAST_VERIFIED = '2026-11-12';
 export const DOC_LINKS = 'https://developers.google.com/search/docs/crawling-indexing/links-crawlable';
 
@@ -113,7 +113,7 @@ export const generic = {
   scope: 'page',
   requires: [],
   doc_ref: DOC_LINKS,
-  last_verified: LAST_VERIFIED,
+  last_verified: '2026-12-25',
   recommendation:
     'Replace the text with words that describe the destination, such as the name of the page. Read the link text on its own: it should still make sense.',
   run(ctx) {

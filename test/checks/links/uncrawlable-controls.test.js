@@ -72,3 +72,53 @@ test('a script link that does nothing fails when another handler does what the l
   assert.ok(details.some((detail) => /does nothing itself, and the link relies on a script handler/.test(detail)));
   assert.ok(details.includes('The link has no href and opens its page through a script handler.'));
 });
+
+/** The links of a page with this body, as the crawler records them. */
+const linksOf = (/** @type {string} */ body) => extractHtml(`<html><head><title>T</title></head><body>${body}</body></html>`, {
+  responseUrl: `${SITE}/`, siteHost: new URL(SITE).host, includeSubdomains: false,
+}).links;
+
+test('a script made of harmless calls opens no page', () => {
+  const harmless = [
+    'location.reload()', 'window.location.reload(true);', 'parent.location.reload()', 'history.go(0)', 'history.go(-2)', 'self.history.back()',
+    'history.forward(1)', 'window.stop()', "alert('Kommt bald; bitte warten')", "alert('Çok yakında açılacak!')", 'alert("It\'s closed; sorry")',
+    "window.scrollTo({top: 0, behavior: 'smooth'})", '//', 'void(0);//menu', '//menu%0Avoid(0)', '{}', 'top.close();return false', 'print()/*x*/',
+    '/* menu%0A toggle */void(0)', "alert('100% sicher')", "alert('Can\\'t open; call us')", 'alert("Room 5\\"; sorry")',
+  ];
+  for (const code of harmless) assert.equal(leadsNowhere(`javascript:${code}`), true, code);
+});
+
+test('a harmless call does not hide one that may open a page', () => {
+  const opens = [
+    "location.reload(goTo('/x'))", "void(window.open('/x'))", "alert(location='/x')", "alert('a'+goTo('/x'))", "alert('a');location='/x'",
+    "alert(\"it's\");location='/x'", "alert('\\\\');location='/x'", 'alert("\\\\");location="/x"', "/*'*/location='/x'/*'*/",
+    'print(`${goTo("x")}`)', "location.replace('/x')", "window.open('//example.test/x')", 'document.forms[0].submit()', 'history.back',
+    // A line break ends a // comment, also next to an escape that is malformed. JavaScript has more than one kind of line break.
+    "//c%0Alocation='/x'", "//c%0Dlocation='/x'", "//c%0Alocation='/x?p=100%'", "//c%E2%80%A8location='/x?p=100%'",
+    // Quotes and slashes inside a regular expression start no string and no comment.
+    "/'/;location='/x';/'/", "a=/[//]/;location='/x'",
+    // Text that a script returns replaces the page.
+    "prompt('Name?')", "'<h1>x</h1>'", "void 0%0A'<h1>x</h1>'",
+    // Never closed, and as long as a script that is read.
+    "alert('x", "'".repeat(499), "'\\".repeat(249), '/*'.repeat(249),
+  ];
+  for (const code of opens) assert.equal(leadsNowhere(`javascript:${code}`), false, code);
+});
+
+test('a script that the crawl record holds only in part may open a page', () => {
+  const filler = 'x'.repeat(400);
+  const links = linksOf(`<a href="javascript://${filler}%0Alocation='/a'">a</a><a href="javascript:/*${filler}*/location='/b'">b</a>
+    <a href="javascript:void(0);alert('${filler}');location='/c'">c</a>`);
+  assert.deepEqual(links.map((link) => hiddenDestination(link)), ['script', 'script', 'script']);
+});
+
+test('a router\'s route without an href is not crawlable; with an href from the server it is', () => {
+  const links = linksOf(`<a routerLink="/x">a</a><a [routerLink]="[1]">b</a><a routerLink="/x" href="/x">c</a><a id="top">d</a>
+    <a :href="item.url">e</a><a ng-href="{{u}}">f</a><a ui-sref="x.list">g</a><a href ui-sref="x.list">h</a>`);
+  // The last four write a real href when their script runs, which this crawler cannot see.
+  assert.deepEqual(links.map((link) => hiddenDestination(link)), ['onclick', 'onclick', null, null, null, null, null, null]);
+  const { result } = audit([makePage({ url: `${SITE}/`, links })]);
+  assert.deepEqual(findingsFor(result, 'links.anchor.uncrawlable').map((finding) => finding.evidence.detail), [
+    'The link has no href and opens its page through a script handler.', 'The link has no href and opens its page through a script handler.',
+  ]);
+});

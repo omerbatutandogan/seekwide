@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { extractPage } from '../../../plugin/server/src/extract/page.js';
+import { makeFetch, makeInput } from '../../extract/fetch-result.js';
 import { SITE, makePage, makeRedirect } from '../../helpers/factories.js';
 import { audit } from './helpers.js';
 
@@ -15,6 +17,15 @@ function canonical(href, overrides = {}) {
   const resolved = href.trim() === '' ? null : new URL(href, SITE);
   const url = resolved && (resolved.protocol === 'http:' || resolved.protocol === 'https:') ? resolved.href : null;
   return { href, url, source: 'html', in_head: true, line: 7, ...overrides };
+}
+
+/**
+ * The record the crawler makes of a page with this markup and these `Link` header lines.
+ * @param {string} path
+ * @param {{head?: string, body?: string, link?: string[]}} parts
+ */
+function crawled(path, { head = '', body = '', link = [] }) {
+  return extractPage(makeInput(makeFetch({ url: `${SITE}${path}`, html: `<html><head>${head}</head><body>${body}</body></html>`, headerLines: { link } })));
 }
 
 const NOINDEX = { indexable: false, reasons: ['noindex_meta'] };
@@ -32,6 +43,67 @@ test('seo.canonical.missing fails indexable pages without an effective canonical
   assert.deepEqual(units, [`${SITE}/body-only`, `${SITE}/header`, `${SITE}/none`, `${SITE}/ok`]);
   assert.deepEqual(failed, [`${SITE}/body-only`, `${SITE}/none`]);
   assert.equal(findings[0].selector, 'link[rel=canonical]');
+});
+
+test('seo.canonical.missing says why a canonical about a variant of the page does not count', () => {
+  const variant = (/** @type {string} */ href, /** @type {string[]} */ names) => canonical(href, { variant: names });
+  const pages = [
+    makePage({ url: `${SITE}/only`, canonicals: [], canonical_variants: [variant('/de/only', ['lang'])] }),
+    makePage({ url: `${SITE}/body`, canonicals: [canonical('/body', { in_head: false })], canonical_variants: [variant('/print/body', ['media', 'type'])] }),
+    makePage({ url: `${SITE}/both`, canonical_variants: [variant('/print/both', ['media'])] }),
+    makePage({ url: `${SITE}/seven`, canonicals: [], canonical_variants: Array.from({ length: 7 }, (_, i) => variant(`/v${i}`, ['hreflang'])) }),
+    makePage({ url: `${SITE}/none`, canonicals: [] }),
+  ];
+  const { failed, findings } = audit('seo.canonical.missing', { pages });
+  assert.deepEqual(failed, [`${SITE}/body`, `${SITE}/none`, `${SITE}/only`, `${SITE}/seven`], 'one that counts next to a variant passes');
+  const [body, none, only, seven] = findings;
+  assert.equal(only.evidence.observed, 'Only canonicals that name a language, medium or format');
+  assert.match(only.evidence.detail ?? '', /^Google does not use .*<link> href: \/de\/only \(has lang\)/);
+  assert.equal(only.line, null, 'repo mode names the <head>, where the canonical belongs');
+  assert.equal(body.evidence.observed, 'Canonical links exist but none is in the <head> with a valid URL');
+  assert.match(body.evidence.detail ?? '', /<link> href: \/print\/body \(has media, type\)/);
+  assert.deepEqual(seven.evidence.detail?.match(/\/v\d/g), ['/v0', '/v1', '/v2', '/v3', '/v4'], 'five are enough to find them');
+  // Also how a record of a crawl made before rule set 0.3.8 looks: it has no canonical_variants.
+  assert.equal(none.evidence.observed, 'No canonical link or header');
+  assert.equal('detail' in none.evidence, false);
+});
+
+test('a page whose only canonical is about a variant stays indexable, and the finding quotes the Link header', () => {
+  const page = crawled('/seite', { link: ['</de/seite>; rel="canonical"; hreflang="de"'] });
+  const { failed, findings } = audit('seo.canonical.missing', { pages: [page] });
+  assert.deepEqual(failed, [`${SITE}/seite`]);
+  assert.match(findings[0].evidence.detail ?? '', /Link header: \/de\/seite \(has hreflang\)/);
+});
+
+test('a canonical after a long list of variants is still found', () => {
+  const variants = Array.from({ length: 25 }, (_, i) => `<link rel="canonical" hreflang="x-${i}" href="/v${i}">`).join('');
+  const pages = [crawled('/page', { head: `${variants}<link rel="canonical" href="${SITE}/page">` })];
+  for (const id of ['seo.canonical.missing', 'seo.canonical.multiple']) {
+    const { units, failed } = audit(id, { pages });
+    assert.deepEqual([units, failed], [[`${SITE}/page`], []], id);
+  }
+});
+
+test('the other canonical checks leave a canonical about a variant alone', () => {
+  const pages = [
+    crawled('/recipe', {
+      head: `<link rel="canonical" href="${SITE}/recipe"><link rel="canonical" media="print" href="/print/recipe"><link rel="canonical" hreflang="de" href="https://other.test/rezept">`,
+      body: '<link rel="canonical" type="application/pdf" href="">',
+    }),
+    crawled('/menu', { head: `<link rel="canonical" lang="de" href="${SITE}/gone">` }),
+    makePage({ url: `${SITE}/gone`, status: 404, canonicals: [], indexability: { indexable: false, reasons: ['status_404'] } }),
+  ];
+  for (const name of ['multiple', 'outside_head', 'streamed_in_body', 'invalid', 'relative', 'cross_host']) {
+    const { units, failed } = audit(`seo.canonical.${name}`, { pages });
+    assert.deepEqual([units, failed], [[`${SITE}/recipe`], []], name);
+  }
+  assert.deepEqual(audit('seo.canonical.target_not_ok', { pages }).units, [], '/menu names no canonical that could lead to /gone');
+});
+
+test('a variant that Next.js streamed into the body is reported as a missing canonical, not as a streamed one', () => {
+  const page = crawled('/n', { body: '<script>self.__next_f.push([1,"a"])</script><title>T</title><link rel="canonical" hreflang="de" href="/de/n">' });
+  assert.deepEqual(audit('seo.canonical.streamed_in_body', { pages: [page] }).units, []);
+  assert.deepEqual(audit('seo.canonical.missing', { pages: [page] }).failed, [`${SITE}/n`]);
 });
 
 test('seo.canonical.multiple fails conflicting canonicals but not a header and link that agree', () => {
