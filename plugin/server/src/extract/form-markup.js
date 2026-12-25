@@ -49,6 +49,9 @@ export function inputType(node) {
   return written === '' ? { type: 'text' } : { type: 'text', type_written: clip(written, MAX_TYPE_CHARS) };
 }
 
+/** What `silent` said of each element: thousands of labels and named elements may share the elements around them. @type {WeakMap<DomNode, boolean>} */
+const silences = new WeakMap();
+
 /**
  * True when the element's own markup takes it and its content out of what assistive technology reads: the `hidden`
  * attribute (not `until-found`), `aria-hidden="true"`, or an inline `display: none` or `visibility: hidden`. Text moved
@@ -56,10 +59,14 @@ export function inputType(node) {
  * @param {DomNode} node
  */
 function silent(node) {
+  const known = silences.get(node);
+  if (known !== undefined) return known;
   const hidden = attr(node, 'hidden');
   const style = styleOf(node);
-  return (hidden !== null && hidden.trim().toLowerCase() !== 'until-found') || isAriaHidden(node)
+  const result = (hidden !== null && hidden.trim().toLowerCase() !== 'until-found') || isAriaHidden(node)
     || style.get('display') === 'none' || ['hidden', 'collapse'].includes(style.get('visibility') ?? '');
+  silences.set(node, result);
+  return result;
 }
 
 /** True when the element or one of the `MAX_ANCESTORS` around it is `silent`. @param {DomNode} node */
@@ -102,6 +109,27 @@ export function isLabelable(node) {
  */
 const altOrTitle = (node) => attr(node, node.tagName === 'img' && attr(node, 'alt') !== null ? 'alt' : 'title');
 
+/** An element that Chrome shows as an image, so that its `title` names it: `<img>`, `<svg>` or `role="img"`. @param {DomNode} node */
+const isPicture = (node) => node.tagName === 'img' || node.tagName === 'svg' || roleOf(node) === 'img';
+
+/** What `speaks` said of each text and element. @type {WeakMap<DomNode, boolean>} */
+const spoken = new WeakMap();
+
+/**
+ * Whether a text, or an element by its attributes, says something. Read once, for a page may put thousands of labels
+ * and named elements around one long text.
+ * @param {DomNode} node
+ */
+function speaks(node) {
+  let result = spoken.get(node);
+  if (result === undefined) {
+    result = node.nodeName === '#text' ? hasVisibleText(node.value ?? '')
+      : filled(attr(node, 'aria-label')) || (isPicture(node) && filled(altOrTitle(node)));
+    spoken.set(node, result);
+  }
+  return result;
+}
+
 /**
  * Whether something inside an element names it, as accessible name computation reads content (accname 1.2): text that
  * shows something, an element with an `aria-label`, or an image by its `alt` or, without one, its `title`. The `title` of
@@ -119,11 +147,11 @@ function contentNames(root, notText) {
   for (let budget = MAX_NAME_NODES; stack.length > 0 && budget > 0; budget -= 1) {
     const node = /** @type {DomNode} */ (stack.pop());
     if (node.nodeName === '#text') {
-      if (hasVisibleText(node.value ?? '')) return true;
+      if (speaks(node)) return true;
       continue;
     }
     if (!node.tagName || notText.has(node.tagName) || (silent(node) && !(hidden ??= silenced(root)))) continue;
-    if (filled(attr(node, 'aria-label')) || (node.tagName === 'img' && filled(altOrTitle(node)))) return true;
+    if (speaks(node)) return true;
     const children = node.childNodes ?? [];
     for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
   }

@@ -393,7 +393,7 @@ test('a line break or a block divides the words of a heading and of a link, an i
     ['Preise 2025<br>2026', 'Preise 2025 2026', 'Preise 20252026'],
     // The page shows two words, so a word that a break cuts is two, with a soft hyphen before the break too.
     ['Fahr<br>plan', 'Fahr plan', 'Fahrplan'],
-    ['Donau&shy;<br>dampf', 'Donau\u00AD dampf', 'Donau\u00ADdampf'], ['문의<br>하기', '문의 하기', '문의하기'],
+    ['Donau&shy;<br>dampf', 'Donau\u00AD dampf', 'Donau\u00ADdampf'], ['문의<br>하기', '문의 하기', '문의하기'], ['会社概要<br>ABOUT 2026', '会社概要 ABOUT 2026', '会社概要ABOUT 2026'],
     // In a writing system without spaces between words, a break is no sign that a word ends. ー belongs to two of them, 𠮷 is a rare character.
     ['東京の<br>歯医者', '東京の歯医者'], ['冬の<br>時刻表', '冬の時刻表'], ['会社<br>概要', '会社概要'], ['日本<div>料理</div>', '日本料理'],
     ['お問い<br>合わせ', 'お問い合わせ'], ['ตาราง<br>เวลา', 'ตารางเวลา'], ['サーバー<br>構築', 'サーバー構築'], ['<div>𠮷</div><div>𠮷野家</div>', '𠮷𠮷野家'],

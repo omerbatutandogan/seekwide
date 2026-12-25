@@ -209,7 +209,7 @@ test('hidden content, invisible characters and the title of an icon name no cont
     ['<label for="n">&#8203;</label><input id="n" name="n">', 'none', 'label'],
     ['<b id="b"><i aria-hidden="true">Email</i></b><input name="n" aria-labelledby="b">', 'none', 'labelledby'],
     ['<img id="b" alt="" title="Email"><input name="n" aria-labelledby="b">', 'none', 'labelledby'],
-    ['<label for="n"><img src="x.png" title="Email"></label><input id="n" name="n">', 'label', 'none'], ['<label for="n"><i title="Email"></i></label><input id="n" name="n">', 'none'],
+    ['<label for="n"><img src="x.png" title="Email"></label><input id="n" name="n">', 'label', 'none'], ['<label for="n"><i title="Email"></i></label><input id="n" name="n">', 'none'], ['<label for="n"><i role="img" title="Email"></i></label><input id="n" name="n">', 'label', 'none'],
     ['<label for="n" hidden><i hidden>Email</i></label><input id="n" name="n">', 'label', 'none'],
     [`<label for="n">${empty(700)}Email</label><input id="n" name="n">`, 'label', 'none'],
     ['<b id="b" hidden>Email</b><input name="n" aria-labelledby="b">', 'labelledby'], ['<div hidden><b id="b"><i aria-hidden="true">Email</i></b></div><input name="n" aria-labelledby="b">', 'labelledby'],

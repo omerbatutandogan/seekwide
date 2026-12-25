@@ -65,6 +65,7 @@ test('a button is named by its label and by the content that screen readers read
       '<label>Play<button></button></label>', '<label for="b">Play<button id="b"></button></label>',
       '<label for="b">Send</label><input type="image" id="b" src="x.png">',
       '<button><img src="x.png" title="Close"></button>',
+      '<button><span role="img" title="Close"><svg aria-hidden="true"></svg></span></button>', '<button><svg title="Close"></svg></button>',
     ] },
     'a name, as before': { unnamed: false, buttons: [
       '<button><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>',
@@ -73,6 +74,7 @@ test('a button is named by its label and by the content that screen readers read
       // All that a hidden element holds counts when a reference leads to it, also when it is hidden by an element around it.
       '<div hidden><span id="t"><b aria-hidden="true">Close</b></span></div><button aria-labelledby="t"></button>',
       '<div style="display:none"><p><span id="t"><b hidden>Close</b></span></p></div><button aria-labelledby="t"></button>',
+      `<div hidden>${'<div>'.repeat(150)}<span id="t"><b hidden>Close</b></span>${'</div>'.repeat(151)}<button aria-labelledby="t"></button>`,
       '<button>&#xE5CD;</button>', '<button><i title="Close">&#xE5CD;</i></button>', '<button><svg><title>Close</title></svg></button>',
       `<button>${'<i></i>'.repeat(700)}Close</button>`,
     ] },
@@ -109,4 +111,11 @@ test('naming buttons, fields and links by nested elements parses the long style 
   read(body('data-by'));
   const without = cpuMs(() => read(body('data-by')));
   assertWithin(cpuMs(() => read(body('aria-labelledby'))), 4 * without + 300, `800 nested elements that give names (${Math.round(without)} ms without the references)`);
+});
+
+test('thousands of labels with a hidden part ask each element around them once', () => {
+  const page = (/** @type {string} */ tag) => `<div aria-hidden="${'A'.repeat(1_000_000)}">${`<${tag}><b hidden></b></${tag}>`.repeat(3000)}</div>`;
+  read(page('span'));
+  const without = cpuMs(() => read(page('span')));
+  assertWithin(cpuMs(() => read(page('label'))), 4 * without + 300, `3,000 labels in one element with a long attribute (${Math.round(without)} ms as spans)`);
 });
