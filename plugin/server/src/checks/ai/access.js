@@ -85,7 +85,7 @@ const searchBotPartial = {
   scope: 'page',
   requires: ['ai_robots'],
   doc_ref: DOCS.OPENAI_BOTS,
-  recommendation: `Check the rules that disallow these pages for the named crawlers. If the pages should appear in AI answers, remove these rules; if another crawler in the same group should keep them, give the named crawlers a group of their own with the rules they should follow. ${CHECK_INTENT}`,
+  recommendation: `Remove the rules that disallow these pages. If another crawler needs them, take the named crawlers out of its group and give them their own: groups that name the same crawler count as one. ${CHECK_INTENT}`,
   run(ctx) {
     const ai = ctx.crawl.ai_robots;
     if (!ai || searchBlockIntended(ctx)) return [];

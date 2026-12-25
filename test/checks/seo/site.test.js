@@ -36,20 +36,23 @@ test('seo.robots.disallow_all fails for all crawlers or Googlebot', () => {
   assert.match(google.findings[0].evidence.detail ?? '', /Googlebot/);
 });
 
-test('seo.robots.disallow_all fails when only a Crawl-delay stands between "User-agent: *" and the group of a bot that is shut out', async () => {
+test('seo.robots.disallow_all fails when only a Crawl-delay stands between "User-agent: *" and the bots that are shut out, and its advice divides the two', async () => {
   /** @param {string} text @param {string} [productToken] */
   const read = (text, productToken) => loadRobots(SITE, { fetch: fakeFetch({ [ROBOTS_URL]: { text } }).fetch, productToken });
-  const { summary } = await read('User-agent: *\nCrawl-delay: 10\n\nUser-agent: BadBot\nDisallow: /\n');
-  const { findings } = audit('seo.robots.disallow_all', { robots: summary });
-  assert.deepEqual(findings.map(({ url, severity }) => [url, severity]), [[ROBOTS_URL, 'critical']]);
-  assert.equal(summary.crawl_delay_sec, 10, 'the delay is kept');
-  assert.match(findings[0].recommendation, /If that rule stands below the name of another crawler, both names are in one group: .* Then keep the rule and write an empty "Disallow:" line above the User-agent line of that crawler\.$/);
+  for (const bots of [['BadBot'], ['AhrefsBot', 'SemrushBot', 'MJ12bot']]) {
+    const shutOut = `${bots.map((bot) => `User-agent: ${bot}`).join('\n')}\nDisallow: /\n`;
+    const { summary } = await read(`User-agent: *\nCrawl-delay: 10\n\n${shutOut}`);
+    const { findings } = audit('seo.robots.disallow_all', { robots: summary });
+    assert.deepEqual(findings.map(({ url, severity }) => [url, severity]), [[ROBOTS_URL, 'critical']]);
+    assert.equal(summary.crawl_delay_sec, 10, 'the delay is kept');
+    assert.match(findings[0].recommendation, /If it is meant for crawlers named below them, write an empty "Disallow:" line above the first of these: a Crawl-delay, Sitemap or blank line does not end the group above\.$/);
 
-  const followed = 'User-agent: *\nCrawl-delay: 10\n\nDisallow:\nUser-agent: BadBot\nDisallow: /\n';
-  const { summary: open } = await read(followed);
-  const { stat } = audit('seo.robots.disallow_all', { robots: open });
-  assert.deepEqual([stat.applicable, stat.failed, open.crawl_delay_sec], [1, 0, 10], 'the advice opens the site and keeps the delay');
-  assert.equal((await read(followed, 'BadBot')).isAllowed(`${SITE}/`), false, 'and the bot stays out');
+    const followed = `User-agent: *\nCrawl-delay: 10\n\nDisallow:\n${shutOut}`;
+    const { summary: open } = await read(followed);
+    const { stat } = audit('seo.robots.disallow_all', { robots: open });
+    assert.deepEqual([stat.applicable, stat.failed, open.crawl_delay_sec], [1, 0, 10], 'the advice opens the site and keeps the delay');
+    for (const bot of bots) assert.equal((await read(followed, bot)).isAllowed(`${SITE}/`), false, `${bot} stays out`);
+  }
 });
 
 test('seo.robots.disallow_all passes an open robots.txt and has no unit unless robots.txt is ok', () => {
@@ -109,7 +112,7 @@ test('seo.sitemap.file_error: a file with a bare & names the line and says how t
   assert.equal(finding.url, url);
   assert.match(finding.evidence.detail ?? '', /line 2 has a bare & or an entity XML does not know/);
   assert.equal(finding.evidence.expected, 'HTTP 200 with a valid XML sitemap, RSS or Atom feed, or text sitemap');
-  assert.match(finding.recommendation, /write each & of an address or a text as &amp;/);
+  assert.match(finding.recommendation, /In XML, write each & as &amp; and a character given by an HTML name, such as &eacute;, as the character itself\.$/);
   assert.deepEqual([audit('seo.sitemap.missing', { sitemap }).stat.applicable, audit('seo.sitemap.missing', { sitemap }).stat.failed], [1, 0]);
 });
 

@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { allChecks } from '../../plugin/server/src/checks/registry.js';
+import { LIMITS } from '../../plugin/server/src/config.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
 import { UNTRUSTED_NOTE, clipValue, findingForModel } from '../../plugin/server/src/tools/common.js';
 import { makeFinding, makeRun } from '../helpers/run-factory.js';
@@ -42,6 +44,14 @@ describe('findings_query and runs_compare', () => {
     assert.ok(Object.keys(finding.evidence.observed).length <= 30);
     assert.equal(finding.url, planted.url);
     assert.equal(result._note, UNTRUSTED_NOTE);
+  });
+
+  it('leave advice whole that ends with the remedy', () => {
+    for (const id of ['seo.robots.disallow_all', 'seo.sitemap.file_error', 'ai.access.search_bot_blocked', 'ai.access.search_bot_partial']) {
+      const recommendation = allChecks().find((check) => check.id === id)?.recommendation ?? '';
+      assert.ok(recommendation.length > 0 && recommendation.length <= LIMITS.maxStringLength, `the advice of ${id} has ${recommendation.length} characters`);
+      assert.equal(findingForModel(makeFinding({ check_id: id, recommendation })).recommendation, recommendation);
+    }
   });
 
   it('leave an ordinary finding as it was', () => {

@@ -60,7 +60,7 @@ const fileError = {
   requires: [],
   doc_ref: DOCS.SITEMAP_BUILD,
   recommendation:
-    'Make the sitemap URL return 200 with a UTF-8 XML <urlset>/<sitemapindex>, an RSS 2.0 or Atom 1.0 feed, or a plain-text (.txt) sitemap, or remove the reference to it from robots.txt. In an XML file write each & of an address or a text as &amp;, and a character given by an HTML name, such as &eacute;, as the character itself.',
+    'Make the sitemap URL return 200 with a UTF-8 XML <urlset>/<sitemapindex>, an RSS 2.0 or Atom 1.0 feed, or a plain-text (.txt) sitemap, or remove the reference to it from robots.txt. In XML, write each & as &amp; and a character given by an HTML name, such as &eacute;, as the character itself.',
   run(ctx) {
     return ctx.crawl.sitemap.files
       .filter((file) => file.type !== 'external' && file.type !== 'disallowed' && !isRefusedSitemap(file))

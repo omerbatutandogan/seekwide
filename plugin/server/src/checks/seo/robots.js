@@ -55,7 +55,7 @@ const disallowAll = {
   requires: [],
   doc_ref: DOCS.ROBOTS_INTRO,
   recommendation:
-    'Remove the "Disallow: /" rule from the group that applies to all crawlers or to Googlebot, and disallow only the paths that must not be crawled. If that rule stands below the name of another crawler, both names are in one group: only an Allow or Disallow line ends a group, not a Crawl-delay line, a Sitemap line or a blank line. Then keep the rule and write an empty "Disallow:" line above the User-agent line of that crawler.',
+    'If the "Disallow: /" is meant for all crawlers or Googlebot, remove it and disallow only paths that must stay closed. If it is meant for crawlers named below them, write an empty "Disallow:" line above the first of these: a Crawl-delay, Sitemap or blank line does not end the group above.',
   run(ctx) {
     const { robots } = ctx.crawl;
     if (robots.status !== 'ok') return [];
