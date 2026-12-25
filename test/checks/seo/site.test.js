@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { loadRobots } from '../../../plugin/server/src/net/robots.js';
+import { loadSitemaps } from '../../../plugin/server/src/net/sitemap.js';
 import { SITE, makeCrawl, makePage, makeRedirect } from '../../helpers/factories.js';
+import { fakeFetch } from '../../net/fake-fetch.js';
 import { audit } from './helpers.js';
 
 const ROBOTS = makeCrawl().robots;
@@ -31,6 +34,14 @@ test('seo.robots.disallow_all fails for all crawlers or Googlebot', () => {
   const google = audit('seo.robots.disallow_all', { robots: { ...ROBOTS, disallows_all_googlebot: true } });
   assert.equal(google.stat.failed, 1);
   assert.match(google.findings[0].evidence.detail ?? '', /Googlebot/);
+});
+
+test('seo.robots.disallow_all fails when only a Crawl-delay stands between "User-agent: *" and the group of a bot that is shut out', async () => {
+  const text = 'User-agent: *\nCrawl-delay: 10\n\nUser-agent: BadBot\nDisallow: /\n';
+  const { summary } = await loadRobots(SITE, { fetch: fakeFetch({ [ROBOTS_URL]: { text } }).fetch });
+  const { findings } = audit('seo.robots.disallow_all', { robots: summary });
+  assert.deepEqual(findings.map(({ url, severity }) => [url, severity]), [[ROBOTS_URL, 'critical']]);
+  assert.equal(summary.crawl_delay_sec, 10, 'the delay is kept');
 });
 
 test('seo.robots.disallow_all passes an open robots.txt and has no unit unless robots.txt is ok', () => {
@@ -80,6 +91,18 @@ test('seo.sitemap.file_error has one unit per file on the site and fails unreach
   assert.equal(stat.applicable, 4);
   assert.deepEqual(failed.sort(), [`${SITE}/c.xml`, `${SITE}/d.xml`]);
   assert.match(findings.find((f) => f.url === `${SITE}/d.xml`)?.evidence.detail ?? '', /Not a sitemap/);
+});
+
+test('seo.sitemap.file_error: a file with a bare & names the line and says how to write it, and is no missing sitemap', async () => {
+  const url = `${SITE}/sitemap.xml`;
+  const text = `<urlset>\n<url><loc>${SITE}/shoes?size=40&color=red</loc></url>\n</urlset>`;
+  const sitemap = await loadSitemaps([url], { fetch: fakeFetch({ [url]: { text } }).fetch, probe: true, siteHost: new URL(SITE).host });
+  const { findings: [finding] } = audit('seo.sitemap.file_error', { sitemap });
+  assert.equal(finding.url, url);
+  assert.match(finding.evidence.detail ?? '', /line 2 has a bare & or an entity XML does not know/);
+  assert.equal(finding.evidence.expected, 'HTTP 200 with a valid XML sitemap, RSS or Atom feed, or text sitemap');
+  assert.match(finding.recommendation, /write each & of an address or a text as &amp;/);
+  assert.deepEqual([audit('seo.sitemap.missing', { sitemap }).stat.applicable, audit('seo.sitemap.missing', { sitemap }).stat.failed], [1, 0]);
 });
 
 test('seo.indexing.homepage_noindex fails when the start page is noindex, following redirects', () => {

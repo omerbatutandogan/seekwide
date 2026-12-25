@@ -51,6 +51,19 @@ test('seo.local.required_missing: no name or no address', () => {
   assert.deepEqual(findings.map((finding) => finding.evidence.observed), [{ type: 'Restaurant', missing: ['name', 'address'] }, { type: 'Dentist', missing: ['address'] }]);
 });
 
+test('an address or geo given by its @id is read from the object that describes it', () => {
+  const clinic = (/** @type {string} */ id) => ({ '@graph': [
+    { ...FULL, address: { '@id': id }, geo: { '@id': '#spot' } },
+    { '@type': 'PostalAddress', '@id': '#office', streetAddress: 'Main 1', addressLocality: 'Bursa' },
+    { '@type': 'GeoCoordinates', '@id': '#spot', latitude: 40.18285, longitude: 29.1 },
+  ] });
+  const pages = [page('/known', clinic('#office')), page('/unknown', clinic('#nowhere'))];
+  const required = audit('seo.local.required_missing', { pages });
+  assert.deepEqual([required.stat.applicable, required.failed], [2, [`${SITE}/unknown`]]);
+  const { findings } = audit('seo.local.geo_imprecise', { pages: [pages[0]] });
+  assert.deepEqual(findings.map((finding) => finding.evidence.observed), [{ latitude: 40.18285, longitude: 29.1, decimal_places: 1 }]);
+});
+
 test('seo.local.recommended_missing: information naming what is missing', () => {
   const { stat, findings } = audit('seo.local.recommended_missing', { pages: [page('/', { '@type': 'Bakery', name: 'B', address: '1 Main St', openingHours: 'Mo-Sa 07:00-19:00' })] });
   assert.deepEqual([stat.applicable, stat.failed], [1, 1]);
@@ -81,6 +94,26 @@ test('seo.local.inconsistent: one location with two addresses; two locations are
     pages: 3,
     addresses: [{ value: '1 Main St, Istanbul, 34000, TR', page: `${SITE}/` }, { value: '9 Other Rd, Istanbul', page: `${SITE}/about` }],
   });
+});
+
+test('seo.local.inconsistent: branches from one template that share an @id lend one another nothing', () => {
+  const branch = (/** @type {string} */ path, /** @type {Record<string, unknown>} */ fields) => ({ '@type': 'Dentist', name: 'Smile', url: `${SITE}${path}`, ...fields });
+  const phones = [
+    page('/branches', { '@graph': [branch('/a', { '@id': '#biz', telephone: '+90 224 555 01 01' }), branch('/b', { '@id': '#biz' })] }),
+    page('/b', branch('/b', { telephone: '+90 232 555 02 02' })),
+  ];
+  const quay = { streetAddress: 'Quay 2', addressLocality: 'Izmir' };
+  const addresses = [
+    page('/branches', { '@graph': [
+      branch('/a', { address: { '@id': '#address', streetAddress: 'Main 1', addressLocality: 'Bursa', postalCode: '16010' } }),
+      branch('/b', { address: { '@id': '#address', ...quay } }),
+    ] }),
+    page('/b', branch('/b', { address: quay })),
+  ];
+  for (const pages of [phones, addresses]) {
+    const { stat } = audit('seo.local.inconsistent', { pages });
+    assert.deepEqual([stat.applicable, stat.failed], [1, 0]);
+  }
 });
 
 test('seo.local.inconsistent reads an address in capitals as the same address', () => {

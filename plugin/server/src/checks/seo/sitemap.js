@@ -7,10 +7,11 @@ import { DOCS, SEO } from './common.js';
 /** @type {CheckDef} */
 const missing = {
   ...SEO,
+  last_verified: '2026-12-25',
   id: 'seo.sitemap.missing',
   title: 'No XML sitemap found',
   description:
-    'Checks whether the site has an XML sitemap, listed in robots.txt or at /sitemap.xml, when the crawl got far enough to look for one. A sitemap helps search engines find pages, especially on large or new sites.',
+    'Checks whether the site has an XML sitemap, listed in robots.txt or at /sitemap.xml, when the crawl got far enough to look for one. An RSS or Atom feed or a text file listed as a sitemap counts too. A sitemap helps search engines find pages, especially on large or new sites.',
   severity: 'low',
   weight: 1,
   impact: 1,
@@ -45,10 +46,11 @@ const missing = {
 /** @type {CheckDef} */
 const fileError = {
   ...SEO,
+  last_verified: '2026-12-25',
   id: 'seo.sitemap.file_error',
   title: 'Sitemap file cannot be read',
   description:
-    'Checks that every sitemap file on the site answers 200 and is a valid XML or text sitemap or sitemap index. Search engines cannot use a file they cannot fetch or parse.',
+    'Checks that every sitemap file on the site answers 200 and is a valid sitemap: an XML sitemap or sitemap index, an RSS or Atom feed, or a text file. Search engines cannot use a file they cannot fetch or parse.',
   severity: 'medium',
   weight: 3,
   impact: 2,
@@ -58,7 +60,7 @@ const fileError = {
   requires: [],
   doc_ref: DOCS.SITEMAP_BUILD,
   recommendation:
-    'Make the sitemap URL return 200 with a UTF-8 XML <urlset>/<sitemapindex> or plain-text (.txt) sitemap, or remove the reference to it from robots.txt.',
+    'Make the sitemap URL return 200 with a UTF-8 XML <urlset>/<sitemapindex>, an RSS 2.0 or Atom 1.0 feed, or a plain-text (.txt) sitemap, or remove the reference to it from robots.txt. In an XML file write each & of an address or a text as &amp;, and a character given by an HTML name, such as &eacute;, as the character itself.',
   run(ctx) {
     return ctx.crawl.sitemap.files
       .filter((file) => file.type !== 'external' && file.type !== 'disallowed' && !isRefusedSitemap(file))
@@ -69,7 +71,7 @@ const fileError = {
           url: file.url,
           evidence: {
             observed: { type: file.type, http_status: file.status },
-            expected: 'HTTP 200 with a valid XML or text sitemap',
+            expected: 'HTTP 200 with a valid XML sitemap, RSS or Atom feed, or text sitemap',
             detail:
               file.type === 'unreachable'
                 ? file.status === 0

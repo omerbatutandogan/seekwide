@@ -53,6 +53,7 @@ function eachLocal(ctx, judge) {
 /** @type {CheckDef} */
 const requiredMissing = {
   ...BASE,
+  last_verified: '2026-12-25',
   id: 'seo.local.required_missing',
   title: 'LocalBusiness markup lacks its name or address',
   description: 'Checks each LocalBusiness (or one of its subtypes, such as Dentist or Restaurant) in the JSON-LD of html pages for the two properties Google requires: name and address. Without them the business is not eligible for a local business rich result.',
@@ -108,6 +109,7 @@ const recommendedMissing = {
 /** @type {CheckDef} */
 const geoImprecise = {
   ...BASE,
+  last_verified: '2026-12-25',
   id: 'seo.local.geo_imprecise',
   title: 'LocalBusiness coordinates have fewer than 5 decimal places',
   description: 'Checks the latitude and longitude of each LocalBusiness that gives both as numbers. Google: the precision must be at least 5 decimal places. Decimal places are counted as written, so 41.10000 has five.',

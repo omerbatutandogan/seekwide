@@ -28,13 +28,38 @@ test('a Sitemap or unknown record between User-agent lines does not end the grou
   assert.deepEqual(sitemaps.summary.sitemaps, ['https://example.test/s.xml']);
 });
 
-test('a rule or a Crawl-delay still ends the run, so the next User-agent starts a new group', async () => {
+test('a rule ends the run, so the next User-agent starts a new group', async () => {
   const robots = await robotsOf('User-agent: seekwide\nDisallow: /a\nUser-agent: other\nDisallow: /x\n');
   assert.equal(robots.isAllowed(`${ORIGIN}/a`), false);
   assert.equal(robots.isAllowed(`${ORIGIN}/x`), true);
-  const delayed = parseRobotsTxt('User-agent: seekwide\nCrawl-delay: 4\nUser-agent: other\nDisallow: /x\n');
-  assert.deepEqual(delayed.groups.get('seekwide'), { rules: [], crawlDelay: 4 });
-  assert.deepEqual(delayed.groups.get('other'), { rules: [{ pattern: '/x', allow: false }] });
+});
+
+/** The rules and the delay of each agent, as one text. @param {string} text */
+function groupsOf(text) {
+  return Object.fromEntries([...parseRobotsTxt(text).groups].map(([agent, { rules, crawlDelay }]) => [agent, [
+    ...rules.map(({ pattern, allow }) => `${allow ? 'Allow' : 'Disallow'} ${pattern}`),
+    ...(crawlDelay === undefined ? [] : [`delay ${crawlDelay}`]),
+  ].join(', ')]));
+}
+
+test('only a rule ends the run of User-agent lines: a Crawl-delay does not, and every agent keeps its own delay', () => {
+  /** @type {[string, string, Record<string, string>][]} */
+  const files = [
+    ['a delay of the first agent', 'User-agent: seekwide\nCrawl-delay: 4\nUser-agent: other\nDisallow: /x', { seekwide: 'Disallow /x, delay 4', other: 'Disallow /x' }],
+    ['a delay of each', 'User-agent: a\nCrawl-delay: 5\nUser-agent: b\nCrawl-delay: 1\nDisallow: /x', { a: 'Disallow /x, delay 5', b: 'Disallow /x, delay 1' }],
+    ['two blocks that only a blank line divides', 'User-agent: slowbot\nCrawl-delay: 10\n\nUser-agent: *\nDisallow: /cart', { slowbot: 'Disallow /cart, delay 10', '*': 'Disallow /cart' }],
+    ['a delay for all, then one bot that is shut out: the file closes the site', 'User-agent: *\nCrawl-delay: 10\n\nUser-agent: BadBot\nDisallow: /', { '*': 'Disallow /, delay 10', badbot: 'Disallow /' }],
+    ['one delay after both agents', 'User-agent: a\nUser-agent: b\nCrawl-delay: 5\nDisallow: /x', { a: 'Disallow /x, delay 5', b: 'Disallow /x, delay 5' }],
+    ['an Allow is a rule of the group too', 'User-agent: a\nCrawl-delay: 5\nUser-agent: b\nAllow: /x', { a: 'Allow /x, delay 5', b: 'Allow /x' }],
+    ['a comment and a Sitemap line after the delay', 'User-agent: a\nCrawl-delay: 2\n# all others\nSitemap: https://s.test/s.xml\nUser-agent: *\nDisallow: /admin', { a: 'Disallow /admin, delay 2', '*': 'Disallow /admin' }],
+    ['one agent in two groups', 'User-agent: a\nDisallow: /x\nUser-agent: a\nCrawl-delay: 3\nUser-agent: b\nAllow: /x', { a: 'Disallow /x, Allow /x, delay 3', b: 'Allow /x' }],
+    ['a delay that is no number', 'User-agent: a\nCrawl-delay: slow\nUser-agent: b\nDisallow: /x', { a: 'Disallow /x', b: 'Disallow /x' }],
+    ['a rule before the delay', 'User-agent: a\nDisallow: /x\nCrawl-delay: 5\nUser-agent: b\nDisallow: /y', { a: 'Disallow /x, delay 5', b: 'Disallow /y' }],
+    ['an empty Disallow is a rule', 'User-agent: a\nDisallow:\nCrawl-delay: 5\nUser-agent: b\nDisallow: /', { a: 'delay 5', b: 'Disallow /' }],
+    ['a delay without a rule after it', 'User-agent: a\nDisallow: /x\nUser-agent: b\nCrawl-delay: 5', { a: 'Disallow /x', b: 'delay 5' }],
+    ['records of other crawlers', 'User-agent: a\nHost: s.test\nClean-param: ref /\nRequest-rate: 1/5\nUser-agent: b\nDisallow: /x', { a: 'Disallow /x', b: 'Disallow /x' }],
+  ];
+  for (const [what, text, expected] of files) assert.deepEqual(groupsOf(text), expected, what);
 });
 
 test('lines are read as robots-parser 3.0.1 read them', () => {

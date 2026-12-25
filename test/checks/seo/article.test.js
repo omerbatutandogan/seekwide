@@ -57,6 +57,15 @@ test('an author given as a reference (@id) to a Person in the same block is read
   assert.deepEqual([unlinked.stat.applicable, unlinked.stat.failed], [1, 0]);
 });
 
+test('seo.article.author_unlinked: an author with a name and an @id has the link of the object that describes it', () => {
+  const graph = (/** @type {string} */ name) => ({ '@graph': [
+    { '@type': 'BlogPosting', author: { '@id': '#writer', name }, datePublished: '2026-12-01' },
+    { '@type': 'Person', '@id': '#writer', name: 'Deniz Ak', sameAs: ['https://social.test/deniz'] },
+  ] });
+  const { stat, failed } = audit('seo.article.author_unlinked', { pages: [page('/same', graph('Deniz Ak')), page('/other', graph('Ece Su'))] });
+  assert.deepEqual([stat.applicable, failed], [2, [`${SITE}/other`]], 'the link of another name is not hers');
+});
+
 test('seo.article.author_unlinked: named authors with no url or sameAs; sameAs is enough', () => {
   const plain = { '@type': 'NewsArticle', author: [{ '@type': 'Person', name: 'Ada' }, 'Bo'], datePublished: '2026-11-20' };
   const { stat, findings } = audit('seo.article.author_unlinked', { pages: [page('/a', plain), page('/b', { '@type': 'Article' })] });

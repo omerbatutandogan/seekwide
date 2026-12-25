@@ -107,6 +107,14 @@ test(`${OWN}: every detail it can give fits in the report's 300 characters, for 
   assert.ok(longest > 250, 'the longest token and the fetcher caveat were among them');
 });
 
+test('ai.access.search_bot_blocked: a crawler named before a Crawl-delay shares the rules below it (RFC 9309 2.2.4)', async () => {
+  const id = 'ai.access.search_bot_blocked';
+  const shared = audit(await recorded('User-agent: Claude-SearchBot\nCrawl-delay: 5\n\nUser-agent: ExampleBot\nDisallow: /\n'));
+  assert.deepEqual(findings(shared, id).map((finding) => finding.selector), ['Claude-SearchBot']);
+  const own = audit(await recorded('User-agent: Claude-SearchBot\nAllow: /\nCrawl-delay: 5\n\nUser-agent: ExampleBot\nDisallow: /\n'));
+  assert.deepEqual(findings(own, id), [], 'a rule of its own ends the run, so the Disallow is another group\'s');
+});
+
 test('a record whose new fields break the bounds the crawl writes skips both checks through ai_groups and never throws', async () => {
   const good = await recorded(`${SHOP}User-agent: GPTBot\nAllow: /\n`);
   /** @type {any[]} */
