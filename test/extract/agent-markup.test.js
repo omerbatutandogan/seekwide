@@ -78,6 +78,10 @@ test('a button is named by its label and by the content that screen readers read
       '<button>&#xE5CD;</button>', '<button><i title="Close">&#xE5CD;</i></button>', '<button><svg><title>Close</title></svg></button>',
       `<button>${'<i></i>'.repeat(700)}Close</button>`,
     ] },
+    'no name, because an important display wins (rule set 0.3.10)': { unnamed: true, buttons: ['<button><span style="display:none!important;display:block">Close</span></button>'] },
+    'a name that the style shows or only moves off the page (rule set 0.3.10)': { unnamed: false, buttons: [
+      '<button><span style="display:block!important;display:none">Close</span></button>', '<button><span style="margin:0 0 0 -4000px">Close</span></button>',
+    ] },
     'no name, as before': { unnamed: true, buttons: [
       '<button><img src="x.png" alt="" title="Close"></button>',
       // Chrome has no name for a button with a titled icon, whether a style sheet draws a sign in it or not.

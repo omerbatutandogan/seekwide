@@ -152,6 +152,23 @@ test('ordinary hiding patterns of real sites are not hidden links or frames', ()
   assert.deepEqual(found.embeds.filter((embed) => embed.hidden !== null), []);
 });
 
+test('shorthands, important declarations and minimum sizes hide and show links and frames as a browser does (rule set 0.3.10)', () => {
+  const found = security(`<body>
+<div style="margin:-4000px 0 0 -4000px"><a href="https://margin.test/">1</a></div><div style="position:absolute;inset:0 auto auto -4000px"><a href="https://inset.test/">2</a></div>
+<p style="visibility:hidden!important;visibility:visible"><a href="https://important.test/">3</a></p><a style="font:1px/1px serif" href="https://font.test/">4</a>
+<div style="font-size:0"><a href="https://zero.test/">5</a></div>
+<div style="margin:0 -4000px;padding:0 4000px"><a href="https://band.test/">Band</a></div><nav style="position:fixed;inset:0 auto 0 -100%"><a href="https://menu.test/">Menu</a></nav>
+<a style="position:absolute;top:0;left:50%;margin:0 0 0 -1000px;width:2000px" href="https://banner.test/">Banner</a>
+<a style="font:0/0 a;background:url(/i.png)" href="https://icon.test/">Icon</a>
+<div style="font:0/0 a"><a href="https://logo.test/"><img src="/l.png" alt="Logo"></a><a href="https://gap.test/"><span style="font-size:16px">Partner</span></a></div>
+<iframe src="https://form.test/f" width="0" style="min-width:100%;height:500px"></iframe><iframe src="https://spy.test/f" style="width:0!important;width:300px"></iframe></body>`);
+  assert.deepEqual(found.hidden_links.map((link) => [link.host, link.how]), [
+    ['margin.test', 'off-screen'], ['inset.test', 'off-screen'], ['important.test', 'visibility:hidden'], ['font.test', 'font-size:0'], ['zero.test', 'font-size:0'],
+  ]);
+  assert.deepEqual(found.visible_hosts, ['band.test', 'menu.test', 'banner.test', 'icon.test', 'logo.test', 'gap.test']);
+  assert.deepEqual(found.embeds.map((embed) => [embed.host, embed.hidden]), [['form.test', null], ['spy.test', 'zero size']]);
+});
+
 test('scripts of a JavaScript type and frames on other hosts are embeds; a tiny frame is hidden whatever controls it', () => {
   const found = security(`<head><script src="https://cdn.test/a.js"></script><script type="module" src="https://cdn.test/m.js"></script>
 <script type="application/ld+json" src="https://data.test/x.json"></script><script type="text/template" src="https://tpl.test/t"></script>

@@ -18,7 +18,7 @@ const hiddenFrame = {
   engine: 'code',
   title: 'Hidden frame from another site',
   description:
-    'Looks for <iframe> elements that load a page from another site and that visitors cannot see: a width or height of 2 pixels or less, or hidden by their own markup or a parent element that no control on the page opens (one a control names by id, content right after a button that says it opens something, a tab panel labelled by its tab, content an Alpine.js component shows with a click). A video or map player hidden by the box around it is a lightbox waiting to be opened and does not count. Google describes injected frames, often sized to zero and hidden with CSS, as a sign of a site hacked with malware. Some tracking tags use a hidden frame too, which is why this is a likely finding.',
+    'Looks for <iframe> elements that load a page from another site and that visitors cannot see: a width or height, or a maximum of it, of 2 pixels or less (unless a minimum size makes it larger), or hidden by their own markup or a parent element that no control on the page opens (one a control names by id, content right after a button that says it opens something, a tab panel labelled by its tab, content an Alpine.js component shows with a click). A video or map player hidden by the box around it is a lightbox waiting to be opened and does not count. Google describes injected frames, often sized to zero and hidden with CSS, as a sign of a site hacked with malware. Some tracking tags use a hidden frame too, which is why this is a likely finding.',
   severity: 'high',
   weight: 4,
   impact: 3,
@@ -27,7 +27,7 @@ const hiddenFrame = {
   scope: 'page',
   requires: [],
   doc_ref: 'https://web.dev/articles/hacked-with-malware',
-  last_verified: VERIFIED,
+  last_verified: '2026-12-25',
   recommendation:
     "Find the frame in the page source and the template, plugin or tag manager that adds it. If you do not recognise the site it loads, treat the site as hacked: follow Google's help for sites hacked with malware and check Search Console's Security issues report. If it is a tracking tag you use, no change is needed.",
   run(ctx) {
