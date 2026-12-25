@@ -445,7 +445,8 @@ function aiPeriod(dates, stated) {
 }
 
 /**
- * Import an export of one of the AI reports: read, store, and say what it holds.
+ * Import an export of one of the AI reports: read, store, and say what it holds. Its pages are not matched with an
+ * audit, so `run_id` has no effect; a note compares their host with that of the last audit.
  * @param {ImportCall<AiSource>} call
  */
 async function importAiReport(call) {
@@ -694,7 +695,8 @@ async function importPerformance(call) {
 
 /**
  * The kinds of import beside search performance: the sources of each and the function that imports it. A kind with
- * `periodRefused` takes no stated period, and that is the error; the others record it or check it against the file.
+ * `periodRefused` takes no stated period, and that is the error; the others record it, check it against the file, or
+ * refuse it once they have read the file (X, Instagram, an AI report with dates).
  * @type {{sources: readonly string[], periodRefused?: string, run: (call: ImportCall<any>) => Promise<object>}[]}
  */
 const KINDS = [

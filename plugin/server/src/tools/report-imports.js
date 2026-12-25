@@ -28,9 +28,9 @@ import { crawlOfRun } from './search-data.js';
  * empty list or null.
  *
  * Guarantees: without named sources every stored import is shown. A source the call names and the project does not have
- * is a ToolError, and so is a damaged import, except that of Google Trends and the one the keywords are compared with:
- * their parts say so instead. The order of the loads below decides which error is reported when several imports are
- * missing or damaged: the first.
+ * is a ToolError, and so is a damaged import the report shows, except that of Google Trends: its part says so instead, as
+ * the keywords do about a damaged Search Console import read only to compare them with. The order of the loads below
+ * decides which error is reported when several imports are missing or damaged: the first.
  * @param {ToolDeps} deps
  * @param {string} projectDir
  * @param {Run} run

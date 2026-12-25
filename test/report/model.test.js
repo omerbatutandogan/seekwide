@@ -184,7 +184,7 @@ test('a wrong option is refused with what it must be, and null leaves a part out
     [{ logs: { source: 'server_logs' } }, 'logs must be a log import.'],
     [{ progress: { ...history, total: 1.5 } }, 'progress must be {runs, total, unreadable}.'],
     [{ progress: { ...history, runs: [{ run_id: 'other' }] } }, `The progress history must end with run ${run.run_id}.`],
-    [{ comparison: { run_id: 'other' }, progress: 'x' }, `The comparison belongs to run other, not to run ${run.run_id}.`],
+    [{ comparison: { run_id: 'other' } }, `The comparison belongs to run other, not to run ${run.run_id}.`],
   ];
   for (const [options, message] of wrong) assert.throws(() => buildReport(run, options), { name: 'TypeError', message }, JSON.stringify(options));
   const parts = ['maxUrlsPerCheck', 'recommendations', 'search', 'aiSearch', 'links', 'reviews', 'youtube', 'social', 'keywords', 'trends', 'reach', 'logs', 'comparison', 'progress'];
