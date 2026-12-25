@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -320,4 +320,99 @@ test('a record that is not JSON is left out and counted; the rest of the feed is
   assert.ok(result.ok && result.feed.index.size > 0);
   const again = await loadWordfenceFeed({ apiKey: KEY, dataDir: dir, fetch, now });
   assert.equal(again.ok ? again.feed.cached && again.feed.unread : -1, 1, 'the kept copy remembers how many records were left out');
+});
+
+/** The software entry of `RECORD` with a change. @param {object} change */
+const software = (change) => ({ ...RECORD, software: [{ ...RECORD.software[0], ...change }] });
+
+test('a record whose values do not have the feed\'s types is skipped, or loses only the part that is wrong', () => {
+  const range = { from_version: '*', from_inclusive: true, to_version: '2.0', to_inclusive: true };
+  const long = 'x'.repeat(201);
+  for (const [name, record] of Object.entries({
+    'no record at all': null, 'an id that is no text': { ...RECORD, id: 5 }, 'a blank id': { ...RECORD, id: ' ' }, 'an id that is too long': { ...RECORD, id: long },
+    'software that is no list': { ...RECORD, software: { 0: RECORD.software[0] } }, 'a software entry that is text': { ...RECORD, software: ['contact-form-7'] },
+    'an unknown type': software({ type: 'server' }), 'a slug that is no text': software({ slug: 5 }), 'a slug that is too long': software({ slug: long }),
+    'versions that are text': software({ affected_versions: '* - 5.8.3' }), 'a range that is text': software({ affected_versions: { a: '* - 5.8.3' } }),
+    'a version that is a number': software({ affected_versions: { a: { ...range, to_version: 2 } } }), 'a version that is too long': software({ affected_versions: { a: { ...range, from_version: long } } }),
+  })) assert.equal(slimRecord(record), null, name);
+
+  const kept = slimRecord({
+    ...software({ slug: 'Contact-Form-7', affected_versions: { a: { ...range, to_inclusive: 'yes' }, b: null }, patched_versions: ['2.1', 5, long] }), title: ' ', cve: 'CVE-1', cvss: { score: '9.8', rating: 5 },
+    copyrights: { defiant: { notice: ' A\n  B ', license: 5, license_url: 'http://example.test/' }, mitre: { notice: '' }, other: 'text' },
+  });
+  assert.deepEqual([kept?.title, kept?.cve, kept?.cvss], ['(untitled)', null, { score: null, rating: null }]);
+  // An end of a range that is not clearly included is not included: a version is never called vulnerable on a guess.
+  assert.deepEqual(kept?.software, [{ type: 'plugin', slug: 'contact-form-7', ranges: [{ from: '*', from_inclusive: true, to: '2.0', to_inclusive: false }], patched_versions: ['2.1'] }]);
+  assert.deepEqual(kept?.copyright, [{ holder: 'defiant', notice: 'A B', license: null, license_url: null }]);
+  const bare = slimRecord({ ...software({ patched_versions: '5.8.4' }), cvss: '9.8', copyrights: null });
+  assert.deepEqual([bare?.cvss, bare?.copyright, bare?.software[0].patched_versions], [null, [], []]);
+});
+
+/** A data folder that holds this feed copy. @param {object} copy */
+const withCopy = async (copy) => {
+  const dataDir = await tempDir();
+  await mkdir(path.join(dataDir, 'wordfence'));
+  await writeFile(path.join(dataDir, 'wordfence', 'feed.json'), JSON.stringify(copy));
+  return dataDir;
+};
+
+test('a copy with damaged parts is read through the filter of the download, and one without a usable date is replaced', async () => {
+  clock = new Date('2026-12-08T10:00:00Z');
+  const downloading = await tempDir();
+  await loadWordfenceFeed({ apiKey: KEY, dataDir: downloading, fetch: scripted([{ text: FEED }]).fetch, now });
+  const copy = JSON.parse(await readFile(path.join(downloading, 'wordfence', 'feed.json'), 'utf8'));
+  const [record] = copy.records;
+  const [entry] = record.software;
+  const none = scripted([]);
+  const damaged = [null, 'text', { ...record, software: 'text' }, { ...record, software: ['text'] }, { ...record, software: [{ ...entry, ranges: 'text' }] }, { ...record, software: [{ ...entry, ranges: ['text'] }] }];
+  const read = await loadWordfenceFeed({ apiKey: KEY, dataDir: await withCopy({ ...copy, unread: 'many', records: [...damaged, { ...record, copyright: ['text', 99, 0] }, { ...record, copyright: 'text' }] }), fetch: none.fetch, now });
+  const kept = read.ok ? read.feed.index.get('plugin:contact-form-7') ?? [] : [];
+  assert.deepEqual(kept.map((each) => each.copyright.map((one) => one.holder)), [['defiant'], []]);
+  assert.equal(read.ok && read.feed.unread, 0);
+  const bare = await loadWordfenceFeed({ apiKey: KEY, dataDir: await withCopy({ ...copy, copyrights: 'text' }), fetch: none.fetch, now });
+  assert.deepEqual(bare.ok && bare.feed.index.get('plugin:contact-form-7')?.[0].copyright, []);
+  assert.equal(none.calls.length, 0);
+
+  for (const change of [{ downloaded_at: 'today' }, { downloaded_at: [copy.downloaded_at] }, { downloaded_at: '2026-12-08T10:00:01Z' }, { records: 'text' }]) {
+    const again = scripted([{ text: FEED }]);
+    const result = await loadWordfenceFeed({ apiKey: KEY, dataDir: await withCopy({ ...copy, ...change }), fetch: again.fetch, now });
+    assert.deepEqual([result.ok && result.feed.cached, again.calls.length], [false, 1], JSON.stringify(change));
+  }
+});
+
+test('an audit cancelled before the download sends nothing', async () => {
+  const { fetch, calls } = scripted([{ text: FEED }]);
+  const dataDir = await tempDir();
+  await assert.rejects(loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now, signal: AbortSignal.abort(new Error('cancelled by the user')) }), /cancelled by the user/);
+  assert.equal((await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now })).ok, true);
+  assert.equal(calls.length, 1, 'only the later audit asked');
+});
+
+test('a server error that names no time can be tried at the next audit, a 503 that names one cannot', async () => {
+  clock = new Date('2026-12-08T10:00:00Z');
+  for (const [headers, reason, sent] of /** @type {[Record<string, string>, RegExp, number][]} */ ([[{}, /answered HTTP 503/, 2], [{ 'retry-after': ' ' }, /answered HTTP 503/, 2], [{ 'retry-after': '60' }, /asked to wait until 2026-12-08T10:01:00.000Z/, 1]])) {
+    const dataDir = await tempDir();
+    const { fetch, calls } = scripted([{ status: 503, headers, text: '' }, { text: FEED }]);
+    const first = await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now });
+    assert.match(!first.ok ? first.reason : '', reason);
+    await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now });
+    assert.equal(calls.length, sent);
+  }
+});
+
+test('a network error is named by its code, and an answer that goes on after the feed is not the feed', async () => {
+  for (const [answer, reason] of /** @type {[any, RegExp][]} */ ([[{ status: 0, body: null, error: { code: 'connection_error', message: 'secret host' } }, /a network error \(connection_error\)/], [{ text: `${FEED} and a secret` }, /the answer was not the feed/]])) {
+    const result = await loadWordfenceFeed({ apiKey: KEY, dataDir: await tempDir(), fetch: scripted([answer]).fetch, now });
+    assert.match(!result.ok ? result.reason : '', reason);
+    assert.ok(!JSON.stringify(result).includes('secret'));
+  }
+});
+
+test('a feed that cannot be stored is still used, and nothing half-written stays', async () => {
+  clock = new Date('2026-12-08T10:00:00Z');
+  const dataDir = await tempDir();
+  await mkdir(path.join(dataDir, 'wordfence', 'feed.json'), { recursive: true });
+  const result = await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch: scripted([{ text: FEED }]).fetch, now });
+  assert.equal(result.ok && result.feed.index.size, 1);
+  assert.deepEqual(await readdir(path.join(dataDir, 'wordfence')), ['feed.json']);
 });

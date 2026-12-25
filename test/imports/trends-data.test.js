@@ -113,6 +113,23 @@ describe('trendsTables', () => {
   });
 });
 
+describe('trendsTables with files that are not what a download holds', () => {
+  const HEAD = ['query', 'search interest', 'increase percent'];
+  /** @param {string} code @param {RegExp} message */
+  const coded = (code, message) => (/** @type {any} */ error) => refused(message)(error) && error.code === code;
+
+  it('leaves out blank rows, orders equal queries by their text, and skips a table without rows', () => {
+    const data = trendsTables([{ rows: [] }, { rows: [HEAD, ['b', 5, '1%'], ['', '', ''], ['a', 5, '1%'], ['c', 5, '1%']] }], 'top');
+    assert.deepEqual([data.rows.map((row) => row.query), data.counts.skipped_rows], [['a', 'b', 'c'], 0]);
+  });
+
+  it('refuses two lists in one file, a file without a row, and a change past exact counting or stored as a number', () => {
+    assert.throws(() => trendsTables([{ rows: [HEAD, ['a', 5, '1%']] }, { rows: [HEAD, ['b', 5, '1%']] }], 'top'), coded('UNSUPPORTED', /more than one table of related queries/));
+    assert.throws(() => trendsTables([{ rows: [] }], 'top'), coded('UNSUPPORTED', /not a Related queries download/));
+    for (const change of ['9007199254740993%', 5]) assert.throws(() => trendsTables([{ rows: [HEAD, ['a', 5, change]] }], 'top'), coded('MALFORMED', /row 2, the increase percent column/));
+  });
+});
+
 describe('parseChange and trendsFileName', () => {
   it('reads Breakout and whole percentages with a comma between thousands', () => {
     assert.equal(parseChange('Breakout'), 'breakout');

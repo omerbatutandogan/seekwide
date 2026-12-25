@@ -33,10 +33,10 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * A day that exists, of any year: the log of a server with a wrong clock can hold one before 2000, which `isDate`
- * refuses. For a month or a day that no calendar has, such as month 13, it throws a RangeError instead of answering.
+ * refuses. False for a day no calendar has, whether the month (13), the day (32) or the date (30 February) does not exist.
  * @param {unknown} value
  */
-const isDay = (value) => typeof value === 'string' && DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+const isDay = (value) => typeof value === 'string' && DATE.test(value) && isTime(`${value}T00:00:00.000Z`);
 
 /**
  * @param {unknown} row
