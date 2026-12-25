@@ -424,6 +424,14 @@ test('canonicals about a variant of the page are kept apart and do not crowd out
   assert.deepEqual(translated.canonical_variants?.at(-1)?.variant, ['hreflang', 'lang']);
 });
 
+test('canonicals about a variant from HTML and Link headers share one cap of their own', () => {
+  const lines = ['</h1>; rel="canonical"; hreflang="de"', '</h2>; rel="canonical"; hreflang="fr"', '</page>; rel="canonical"'];
+  const record = extractPage(makeInput(makeFetch({ html: `<head>${canonicalLinks('v', 19, 'media="print"')}</head>`, headerLines: { link: lines } })));
+  assert.equal(record.canonical_variants?.length, 20);
+  assert.deepEqual(record.canonical_variants?.slice(-2).map((c) => [c.source, c.href]), [['html', '/v18'], ['header', '/h1']]);
+  assert.deepEqual(record.canonicals.map((c) => c.href), ['/page']);
+});
+
 test('the canonicals are named as cut short only when the ordinary ones or those about a variant fill their places', () => {
   const caps = (/** @type {number} */ ordinary, /** @type {number} */ variants) =>
     page(`<head>${canonicalLinks('v', variants, 'media="print"')}${canonicalLinks('c', ordinary)}</head>`).limits_reached;

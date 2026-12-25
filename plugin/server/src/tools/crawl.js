@@ -1,6 +1,6 @@
 // crawl_start, crawl_status and page_get.
 
-/** @import { CrawlJob, CrawlResult, PageRecord } from '../types.js' */
+/** @import { CanonicalRef, CrawlJob, CrawlResult, PageRecord } from '../types.js' */
 /** @import { ToolDef } from '../mcp/stdio.js' */
 /** @import { ToolDeps } from './index.js' */
 
@@ -99,6 +99,14 @@ function clipRecord(values, maxEntries) {
 }
 
 /**
+ * One canonical, with `variant` only when it is about a variant of the page.
+ * @param {CanonicalRef} ref
+ */
+function describeCanonical({ href, url, source, in_head, line, variant }) {
+  return { href: clip(href, 300), url, source, in_head, line, ...(variant ? { variant } : {}) };
+}
+
+/**
  * Selected fields and counts of one record; never the full link or image lists.
  * @param {PageRecord} record
  * @param {CrawlResult} crawl
@@ -110,6 +118,7 @@ function describePage(record, crawl) {
     if (page.links.some((link) => link.internal && link.url === record.url)) linkingPages.add(page.url);
   }
   const jsonldTypes = [...new Set(record.jsonld.flatMap((block) => block.types))].slice(0, 30);
+  const variants = (record.canonical_variants ?? []).slice(0, 10).map(describeCanonical);
   return {
     url: record.url,
     status: record.status,
@@ -131,7 +140,8 @@ function describePage(record, crawl) {
       meta_descriptions: record.meta_descriptions.slice(0, 5).map((text) => clip(text, 500)),
       meta_robots: record.meta_robots.slice(0, 20),
       x_robots: record.x_robots.slice(0, 20),
-      canonicals: record.canonicals.slice(0, 10).map(({ href, url, source, in_head, line }) => ({ href: clip(href, 300), url, source, in_head, line })),
+      canonicals: record.canonicals.slice(0, 10).map(describeCanonical),
+      ...(variants.length > 0 ? { canonical_variants: variants } : {}),
       hreflang: record.hreflang.slice(0, 20),
       viewport: record.viewport,
       headings: record.headings.slice(0, 30).map(({ level, text, line }) => ({ level, text: clip(text, 200), line })),

@@ -8,16 +8,22 @@ import { linkSelector } from './helpers.js';
 const SCRIPT_SCHEMES = new Set(['javascript', 'vbscript']);
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
 /**
- * Statements of a script URL that open no page. Tested on lower-cased code
- * without spaces and comments, in which every string is `''`.
+ * Statements of a script URL that open no page. Tested on code without spaces
+ * and comments, in which every string is `''`. A function of the site may open
+ * a page, so a call must be one of the browser's own: JavaScript tells
+ * `Confirm` from `confirm`, and `print`, `close`, `stop`, `focus` and `blur`
+ * take no argument. The others get plain values only, because a call or an
+ * assignment among their arguments may open a page as well.
  */
 const NO_DESTINATION = [
-  // Nothing, or a constant.
-  /^(?:|\{\}|undefined|null|true|false|\d+|void(?:\([\w']*\)|\w+|'')|return(?:true|false)?)$/,
-  // A dialog, printing, closing, stopping, focusing or scrolling the window, reloading the page, or a step in the visitor's own
-  // history. The arguments are plain values: a call or an assignment inside them may open a page. `prompt` is left out, because
-  // it returns text, and a browser shows text that a script URL returns in place of the page.
-  /^(?:(?:window|self|parent|top|document)\.)*(?:alert|confirm|print|close|stop|focus|blur|scroll|scrollto|scrollby|location\.reload|history\.(?:back|forward|go))\([-+\w.,:{}']*\)$/,
+  // Nothing, or a constant that is not text.
+  /^(?:|\{\}|undefined|null|true|false|\d+|void(?:\([\w']*\)|\w+|'')|return(?:true|false)?)$/i,
+  // As JavaScript spells them: stopping, focusing or scrolling the window, or a dialog. `prompt` is left out, because it returns
+  // text, and a browser shows text that a script URL returns in place of the page.
+  /^(?:(?:window|self|parent|top|document)\.)*(?:(?:stop|focus|blur)\(\)|(?:alert|confirm|scroll|scrollTo|scrollBy)\([-+\w.,:{}']*\))$/,
+  // In any letter case: printing, closing and scrolling to the top, because a site's own `Print()` does the same, and reloading
+  // the page or a step in the visitor's own history, because a site does not define `location` and `history` anew.
+  /^(?:(?:window|self|parent|top|document)\.)*(?:(?:print|close)\(\)|scroll(?:to)?\(0,0\)|(?:location\.reload|history\.(?:back|forward|go))\([-+\w.,:{}']*\))$/i,
 ];
 /**
  * The strings and comments of a script, whichever starts first. One that is
@@ -69,7 +75,7 @@ export function leadsNowhere(href) {
   }
   const bare = code.replace(STRINGS_AND_COMMENTS, (found) => (found.startsWith('/') ? ' ' : "''"));
   return bare.split(';').every((statement) => {
-    const compact = statement.replace(/\s+/g, '').toLowerCase();
+    const compact = statement.replace(/\s+/g, '');
     return NO_DESTINATION.some((pattern) => pattern.test(compact));
   });
 }
@@ -133,6 +139,7 @@ const uncrawlable = {
           continue;
         }
         const scheme = hrefScheme(link.href);
+        const handler = link.has_onclick ? 'an onclick handler' : 'a script handler or a router\'s route';
         results.push({
           status: 'fail',
           url: page.url,
@@ -144,8 +151,8 @@ const uncrawlable = {
             detail: hidden !== 'onclick'
               ? `The href is a ${scheme}: URL.`
               : link.href === ''
-                ? `The link has no href and opens its page through ${link.has_onclick ? 'an onclick handler' : 'a script handler'}.`
-                : `The href is a ${scheme}: URL that does nothing itself, and the link relies on ${link.has_onclick ? 'an onclick handler' : 'a script handler'}.`,
+                ? `The link has no href and opens its page through ${handler}.`
+                : `The href is a ${scheme}: URL that does nothing itself, and the link relies on ${handler}.`,
           },
         });
       }

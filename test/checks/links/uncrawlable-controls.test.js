@@ -69,8 +69,8 @@ test('a script link that does nothing fails when another handler does what the l
   const { result } = audit([makePage({ url: `${SITE}/`, links })]);
   const details = findingsFor(result, 'links.anchor.uncrawlable').map((finding) => finding.evidence.detail ?? '');
   assert.equal(details.length, 5);
-  assert.ok(details.some((detail) => /does nothing itself, and the link relies on a script handler/.test(detail)));
-  assert.ok(details.includes('The link has no href and opens its page through a script handler.'));
+  assert.ok(details.some((detail) => /does nothing itself, and the link relies on a script handler or a router's route\.$/.test(detail)));
+  assert.ok(details.includes('The link has no href and opens its page through a script handler or a router\'s route.'));
 });
 
 /** The links of a page with this body, as the crawler records them. */
@@ -84,6 +84,12 @@ test('a script made of harmless calls opens no page', () => {
     'history.forward(1)', 'window.stop()', "alert('Kommt bald; bitte warten')", "alert('Çok yakında açılacak!')", 'alert("It\'s closed; sorry")',
     "window.scrollTo({top: 0, behavior: 'smooth'})", '//', 'void(0);//menu', '//menu%0Avoid(0)', '{}', 'top.close();return false', 'print()/*x*/',
     '/* menu%0A toggle */void(0)', "alert('100% sicher')", "alert('Can\\'t open; call us')", 'alert("Room 5\\"; sorry")',
+    "confirm('Sicher?')", 'focus()', 'window.blur()', 'document.close()', 'scroll(0, 120)', 'window.scrollBy(0, -200)', "alert('Tel. ' + '030 1')",
+    'self.focus()', 'parent.scrollTo(0, 120)', 'top.alert(document.title)', 'document.focus()',
+    // Constants that are not text.
+    'undefined', 'null', 'true', 'false', '42', 'void(null)', "void('x')", "void 'x'", 'return', 'return true',
+    // Not JavaScript's spelling, but nobody names a function of their own like this to open a page.
+    'Print()', 'Window.Close()', 'History.back()', 'History.go(-1)', 'history.Forward()', 'Location.reload()', 'Scroll(0,0)', 'scrollto(0, 0)', 'Void(0)',
   ];
   for (const code of harmless) assert.equal(leadsNowhere(`javascript:${code}`), true, code);
 });
@@ -91,8 +97,14 @@ test('a script made of harmless calls opens no page', () => {
 test('a harmless call does not hide one that may open a page', () => {
   const opens = [
     "location.reload(goTo('/x'))", "void(window.open('/x'))", "alert(location='/x')", "alert('a'+goTo('/x'))", "alert('a');location='/x'",
-    "alert(\"it's\");location='/x'", "alert('\\\\');location='/x'", 'alert("\\\\");location="/x"', "/*'*/location='/x'/*'*/",
+    "alert(\"it's\");location='/x'", "/*'*/location='/x'/*'*/",
+    // An escaped backslash does not escape the quote after it, so the string ends there.
+    'alert(\'\\\\\');goTo("\')//")', "alert(\"\\\\\");goTo('\")//')",
     'print(`${goTo("x")}`)', "location.replace('/x')", "window.open('//example.test/x')", 'document.forms[0].submit()', 'history.back',
+    // Functions of the site: the browser's own print, close, stop, focus and blur take no argument ...
+    "print('/drucken/42')", "close('/start')", "window.stop('/x')", "focus('/x')", "self.blur('/x')", 'print(42)',
+    // ... and JavaScript tells Confirm from confirm.
+    "Print('haber_yazdir.asp?id=123')", "Confirm('/loeschen/5')", "Alert('/x')", "ScrollTo('/x')", 'Alert()', 'Confirm()', 'Stop()', 'Focus()', 'Blur()', 'ScrollBy()',
     // A line break ends a // comment, also next to an escape that is malformed. JavaScript has more than one kind of line break.
     "//c%0Alocation='/x'", "//c%0Dlocation='/x'", "//c%0Alocation='/x?p=100%'", "//c%E2%80%A8location='/x?p=100%'",
     // Quotes and slashes inside a regular expression start no string and no comment.
@@ -118,7 +130,6 @@ test('a router\'s route without an href is not crawlable; with an href from the 
   // The last four write a real href when their script runs, which this crawler cannot see.
   assert.deepEqual(links.map((link) => hiddenDestination(link)), ['onclick', 'onclick', null, null, null, null, null, null]);
   const { result } = audit([makePage({ url: `${SITE}/`, links })]);
-  assert.deepEqual(findingsFor(result, 'links.anchor.uncrawlable').map((finding) => finding.evidence.detail), [
-    'The link has no href and opens its page through a script handler.', 'The link has no href and opens its page through a script handler.',
-  ]);
+  const detail = 'The link has no href and opens its page through a script handler or a router\'s route.';
+  assert.deepEqual(findingsFor(result, 'links.anchor.uncrawlable').map((finding) => finding.evidence.detail), [detail, detail]);
 });
