@@ -149,6 +149,12 @@ describe('planning image fixes in a plain HTML project', () => {
     assert.doesNotMatch(fix?.how ?? '', /IMG_0423/);
   });
 
+  it('alt text: the name of a resized copy is listed, a sentence that ends in a file extension is not (rule set 0.3.10)', () => {
+    const audited = audit([page('/', [alted('/img/logo.png', 'Button that saves as .webp', 9), alted('/img/team_photo-300x200.png', 'team_photo', 14)])], { '/': 'index.html' });
+    const fix = planFixes({ run: audited.run, sources, crawl: audited.crawl, siteUrl: null }).fixes.find((entry) => entry.check_id === 'media.image.alt_placeholder');
+    assert.deepEqual(fix?.images, [{ src: '/img/team_photo-300x200.png', line: 14, file: null, alt: 'team_photo' }]);
+  });
+
   it('refuses an image fix when the crawl is no longer stored, instead of trusting the stored run', () => {
     const audited = audit([page('/', [unsized('/img/photo.png', 14)])], { '/': 'index.html' });
     const refused = planFixes({ run: audited.run, sources, crawl: null, siteUrl: null }).notFixable.find((entry) => entry.check_id === 'media.image.dimensions_missing');

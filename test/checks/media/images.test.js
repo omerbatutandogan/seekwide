@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { placeholderReason } from '../../../plugin/server/src/checks/media/alt.js';
+import { checks } from '../../../plugin/server/src/checks/media/index.js';
 import { reservesSpace } from '../../../plugin/server/src/checks/media/layout.js';
 import { SITE, makePage } from '../../helpers/factories.js';
+import { assertWithin, cpuMs } from '../../helpers/timing.js';
 import { audit, findingsFor, mediaImage, mediaPage, statFor } from './support.js';
 
 const MISSING = 'media.image.alt_missing';
@@ -93,6 +95,98 @@ test('placeholder alt text follows WCAG F30 and the file name rule', () => {
   assert.equal(reason('Photo of the team at the 2024 summit'), null);
   assert.equal(reason('Images and words'), null);
   assert.equal(reason('hero', '/hero-banner-2.png'), null);
+});
+
+/** Why an alt is no description of the image at an address of the site or of another one. @param {string} alt @param {string} address */
+const reasonOn = (alt, address) => placeholderReason(mediaImage({ alt, src: address, url: new URL(address, SITE).href }));
+
+test('a file name with an underscore is found on a copy of the file, in a parameter and in an encoded path (rule set 0.3.10)', () => {
+  const FETCH = 'https://res.cloudinary.com/d/image/fetch/w_300/https%3A%2F%2Fexample.com%2F';
+  for (const [alt, address] of [
+    ['team_photo', '/team_photo-e1612345678901-300x200.jpg'],
+    ['old_mill', '/old_mill-scaled.jpg'],
+    ['old_mill', '/old_mill-rotated.jpg'],
+    ['blue_door', '/blue_door_800x.jpg?v=1'],
+    ['blue_door', '/blue_door_x600.jpg'],
+    ['old_boat', '/old_boat@2x.png'],
+    ['pier_night', '/_next/static/media/pier_night.3f2a9c1b.jpg'],
+    ['red_boat', '/_next/image?url=%2Fimg%2Fred_boat.jpg&w=640&q=75'],
+    ['red_boat', '/.netlify/images?url=https%3A%2F%2Fcdn.test%2Fred_boat.JPG%3Fv%3D2&w=8'],
+    ['red_boat', `${FETCH}red_boat.jpg`],
+    ['XR-500', '/XR-500.jpg'], // Its own name, as written: an underscore is not needed, as before.
+  ]) assert.equal(reasonOn(alt, address), 'the file name', `${alt} on ${address}`);
+
+  for (const [alt, address] of [
+    // Without an underscore a word, a brand or a product is written the same way.
+    ['pot-au-feu', '/pot-au-feu-600x400.jpg'],
+    ['arc-en-ciel', '/arc-en-ciel-1024x683.jpg'],
+    ['tic-tac-toe', '/_next/image?url=%2Ftic-tac-toe.png'],
+    ['state-of-the-art', '/state-of-the-art-300x200.jpg'],
+    ['hero-banner-2', '/hero-banner-2-scaled.jpg'],
+    ['pot-au-feu', 'https://firebasestorage.test/v0/b/x/o/img%2Fpot-au-feu.jpg?alt=media'],
+    ['XR-500', `${FETCH}XR-500.jpg`],
+    ['XR-500', '/XR-500-800x600.jpg'],
+    ['XR-500', '/_next/image?url=%2FXR-500.jpg'],
+    ['P1010234', '/P1010234-300x200.jpg'],
+    ['Rolls-Royce', '/rolls-royce-300x100.svg'],
+    ['Rolls-Royce', '/Rolls-Royce-300x100.png'],
+    ['t-shirt', '/t-shirt-600x600.jpg'],
+    ['Covid-19', '/Covid-19-300x200.jpg'],
+    ['Team', '/Team.jpg'],
+    ['Gate 7', '/Gate%207.jpg'],
+    ['Gate 7', '/gate-7-300x200.jpg'],
+    // The name of another file, and of another version of this one.
+    ['DSC_0423', '/DSC_0424-1024x683.jpg'],
+    ['harbour_plan', '/harbour_plan-featured.jpg'],
+    ['red_boat', '/view?title=red_boat&w=640'],
+    // An address that cannot be decoded gives no name.
+    ['red_boat', '/red_boat%.jpg'],
+  ]) assert.equal(reasonOn(alt, address), null, `${alt} on ${address}`);
+});
+
+test('an alt with a space that ends in an image extension is a file name only when the file or a placeholder has it (rule set 0.3.10)', () => {
+  for (const [alt, address] of [
+    ['Oct sales.jpg', '/Oct-sales.jpg'],
+    // The system added a number because the name was taken, wrote it in its own way or put an id in front.
+    ['Oct sales.jpg', '/Oct-sales-1.jpg'],
+    ['Oct sales.jpg', '/oct_sales_0.jpg'],
+    ['Oct sales.jpg', '/65a1b2c3d4e5f60718293a4b_Oct%20sales.jpg'],
+    ['Hero image.png', '/hero-image-1a2b3c4d.webp'],
+    ['Foto (1).JPG', '/Foto-1-300x200.jpg'],
+    ['Oct sales.jpg', '/_next/image?url=%2FOct%2520sales.jpg&w=640'],
+    // Without the accents, and with them as macOS writes them: a letter and a mark.
+    ['Fête été.jpg', '/Fete-ete.jpg'],
+    ['Fête été.jpg', `/${'Fête-été.jpg'.normalize('NFD')}`],
+    ['写真 1.jpg', '/写真-1.jpg'],
+    ['Export dialog.webp', '/export-dialog.webp'],
+    ['Image 1.jpg', '/3f2a9c1b7d.jpg'],
+    ['Alt text.png', '/3f2a9c1b7d.jpg'],
+  ]) assert.equal(reasonOn(alt, address), 'a file name', `${alt} on ${address}`);
+
+  for (const [alt, address] of [
+    ['Upload form with the file type set to .png', '/upload-form.jpg'],
+    ['Export dialog set to .webp', '/export-dialog-set-to-webp.png'],
+    ['Screenshot of the folder with logo.png', '/folder.png'],
+    // Known limits of the note in CHECKS-SPEC.md: names of files, but nothing says that they are.
+    ['Image (1).jpg', '/3f2a9c1b7d.jpg'],
+    ['Holiday 2026.png', '/3f2a9c1b7d.jpg'],
+    ['Neue Büros.jpg', '/neue-bueros.jpg'],
+    ['Oct sales.jpg', 'data:image/gif;base64,R0lGODlhAQABAAAAACw='], // The src of an image that a script loads later.
+  ]) assert.equal(reasonOn(alt, address), null, `${alt} on ${address}`);
+});
+
+test('an image whose address or alt is made to do harm costs no more than its length', () => {
+  // Longer than an address may be, to make the difference plain: 14 ms, and 12 s if a copy could have any number of endings.
+  const endings = `/a${'-1x1'.repeat(20_000)}z.jpg`;
+  assertWithin(cpuMs(() => ['a b.jpg', 'a_b'].map((alt) => reasonOn(alt, endings))), 1_000, 'an address made of the endings of copies');
+  // As long as an alt is kept: 3 ms for 1,000 images, and 42 s with an expression that reads the rest again after each hyphen.
+  const hyphens = Array(1_000).fill(`${'-'.repeat(298)}A`);
+  assertWithin(cpuMs(() => hyphens.map((alt) => reasonOn(alt, '/a.jpg'))), 2_000, '1,000 alts made of hyphens');
+});
+
+test('each of the two checks of alt text names the day its page was last read', () => {
+  const read = Object.fromEntries(checks.map((check) => [check.id, check.last_verified]));
+  assert.deepEqual([read[PLACEHOLDER], read[MISSING]], ['2026-12-25', '2026-11-12']);
 });
 
 test(`${SIZE} fails a page with an image that reserves no space, and passes one whose images have sizes or a sizing style`, () => {

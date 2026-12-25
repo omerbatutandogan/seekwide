@@ -2,6 +2,7 @@
 /** @import { DuplicateKeys } from './common.js' */
 
 import { firstNonEmpty } from '../page-helpers.js';
+import { listsAsOnePage } from '../../util/pagination.js';
 import { clip } from '../../util/strings.js';
 import { DOCS, SEO, duplicateResults, otherPages, sameTextKeys } from './common.js';
 
@@ -97,7 +98,7 @@ const duplicate = {
   id: 'seo.meta_description.duplicate',
   title: 'Meta description is shared with other pages',
   description:
-    'Compares the meta descriptions of indexable pages, ignoring case and spacing. Identical descriptions do not help searchers tell the pages apart.',
+    'Compares the meta descriptions of indexable pages, ignoring case and spacing. Identical descriptions do not help searchers tell the pages apart. The pages of one paginated list may share a description, as Google says, and count as one page.',
   severity: 'low',
   weight: 1,
   impact: 1,
@@ -122,6 +123,7 @@ const duplicate = {
           detail: `${otherPages(others.length, 'uses', 'use')} the same meta description.`,
         },
       }),
+      listsAsOnePage(),
     );
   },
 };

@@ -87,15 +87,16 @@ export function sameTextKeys(text, lang) {
 }
 
 /**
- * One result per unit: `fail` when another unit is the same by its keys, `pass`
- * otherwise. Failing results list the other URLs of the group, sorted, in
- * `related_urls` and carry the extra fields `describe` returns.
+ * One result per unit: `fail` when another unit that counts is the same by its
+ * keys, `pass` otherwise. Failing results list the others that count, sorted, in
+ * `related_urls` and carry the extra fields `describe` returns for them.
  * @param {PageRecord[]} units
  * @param {(page: PageRecord) => DuplicateKeys} keysOf
  * @param {(page: PageRecord, others: string[]) => Omit<CheckResult, 'status'|'url'|'related_urls'>} describe
+ * @param {(url: string, others: string[]) => string[]} [counted]  Which of the others count for the page at `url`; all by default.
  * @returns {CheckResult[]}
  */
-export function duplicateResults(units, keysOf, describe) {
+export function duplicateResults(units, keysOf, describe, counted = (_url, others) => others) {
   /** @type {Map<string, string[]>} */
   const groups = new Map();
   for (const page of units) {
@@ -107,7 +108,7 @@ export function duplicateResults(units, keysOf, describe) {
   }
   return units.map((page) => {
     const same = new Set(keysOf(page).sought.flatMap((key) => groups.get(key) ?? []));
-    const others = [...same].filter((url) => url !== page.url).sort();
+    const others = counted(page.url, [...same].filter((url) => url !== page.url).sort());
     if (others.length === 0) return { status: 'pass', url: page.url };
     return { status: 'fail', url: page.url, related_urls: others, ...describe(page, others) };
   });
