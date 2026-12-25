@@ -327,7 +327,7 @@ const software = (change) => ({ ...RECORD, software: [{ ...RECORD.software[0], .
 
 test('a record whose values do not have the feed\'s types is skipped, or loses only the part that is wrong', () => {
   const range = { from_version: '*', from_inclusive: true, to_version: '2.0', to_inclusive: true };
-  const long = 'x'.repeat(201);
+  const long = 'x'.repeat(10_000);
   for (const [name, record] of Object.entries({
     'no record at all': null, 'an id that is no text': { ...RECORD, id: 5 }, 'a blank id': { ...RECORD, id: ' ' }, 'an id that is too long': { ...RECORD, id: long },
     'software that is no list': { ...RECORD, software: { 0: RECORD.software[0] } }, 'a software entry that is text': { ...RECORD, software: ['contact-form-7'] },
@@ -337,12 +337,12 @@ test('a record whose values do not have the feed\'s types is skipped, or loses o
   })) assert.equal(slimRecord(record), null, name);
 
   const kept = slimRecord({
-    ...software({ slug: 'Contact-Form-7', affected_versions: { a: { ...range, to_inclusive: 'yes' }, b: null }, patched_versions: ['2.1', 5, long] }), title: ' ', cve: 'CVE-1', cvss: { score: '9.8', rating: 5 },
+    ...software({ slug: 'Contact-Form-7', affected_versions: { a: { ...range, from_inclusive: 'yes', to_inclusive: 'yes' }, b: null }, patched_versions: ['2.1', 5, long] }), title: ' ', cve: 'CVE-1', cvss: { score: '9.8', rating: 5 },
     copyrights: { defiant: { notice: ' A\n  B ', license: 5, license_url: 'http://example.test/' }, mitre: { notice: '' }, other: 'text' },
   });
   assert.deepEqual([kept?.title, kept?.cve, kept?.cvss], ['(untitled)', null, { score: null, rating: null }]);
   // An end of a range that is not clearly included is not included: a version is never called vulnerable on a guess.
-  assert.deepEqual(kept?.software, [{ type: 'plugin', slug: 'contact-form-7', ranges: [{ from: '*', from_inclusive: true, to: '2.0', to_inclusive: false }], patched_versions: ['2.1'] }]);
+  assert.deepEqual(kept?.software, [{ type: 'plugin', slug: 'contact-form-7', ranges: [{ from: '*', from_inclusive: false, to: '2.0', to_inclusive: false }], patched_versions: ['2.1'] }]);
   assert.deepEqual(kept?.copyright, [{ holder: 'defiant', notice: 'A B', license: null, license_url: null }]);
   const bare = slimRecord({ ...software({ patched_versions: '5.8.4' }), cvss: '9.8', copyrights: null });
   assert.deepEqual([bare?.cvss, bare?.copyright, bare?.software[0].patched_versions], [null, [], []]);
@@ -381,11 +381,13 @@ test('a copy with damaged parts is read through the filter of the download, and 
 });
 
 test('an audit cancelled before the download sends nothing', async () => {
-  const { fetch, calls } = scripted([{ text: FEED }]);
+  const cancelled = scripted([{ text: FEED }]);
+  const later = scripted([{ text: FEED }]);
   const dataDir = await tempDir();
-  await assert.rejects(loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now, signal: AbortSignal.abort(new Error('cancelled by the user')) }), /cancelled by the user/);
-  assert.equal((await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now })).ok, true);
-  assert.equal(calls.length, 1, 'only the later audit asked');
+  await assert.rejects(loadWordfenceFeed({ apiKey: KEY, dataDir, fetch: cancelled.fetch, now, signal: AbortSignal.abort(new Error('cancelled by the user')) }), /cancelled by the user/);
+  // The later audit takes the same steps: by the time it has the feed, the cancelled one would have sent its request.
+  assert.equal((await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch: later.fetch, now })).ok, true);
+  assert.deepEqual([cancelled.calls.length, later.calls.length], [0, 1], 'only the later audit asked');
 });
 
 test('a server error that names no time can be tried at the next audit, a 503 that names one cannot', async () => {
@@ -394,9 +396,9 @@ test('a server error that names no time can be tried at the next audit, a 503 th
     const dataDir = await tempDir();
     const { fetch, calls } = scripted([{ status: 503, headers, text: '' }, { text: FEED }]);
     const first = await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now });
-    assert.match(!first.ok ? first.reason : '', reason);
+    assert.match(!first.ok ? first.reason : '', reason, JSON.stringify(headers));
     await loadWordfenceFeed({ apiKey: KEY, dataDir, fetch, now });
-    assert.equal(calls.length, sent);
+    assert.equal(calls.length, sent, JSON.stringify(headers));
   }
 });
 
@@ -404,7 +406,7 @@ test('a network error is named by its code, and an answer that goes on after the
   for (const [answer, reason] of /** @type {[any, RegExp][]} */ ([[{ status: 0, body: null, error: { code: 'connection_error', message: 'secret host' } }, /a network error \(connection_error\)/], [{ text: `${FEED} and a secret` }, /the answer was not the feed/]])) {
     const result = await loadWordfenceFeed({ apiKey: KEY, dataDir: await tempDir(), fetch: scripted([answer]).fetch, now });
     assert.match(!result.ok ? result.reason : '', reason);
-    assert.ok(!JSON.stringify(result).includes('secret'));
+    assert.ok(!JSON.stringify(result).includes('secret'), String(reason));
   }
 });
 

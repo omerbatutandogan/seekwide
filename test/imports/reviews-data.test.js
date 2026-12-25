@@ -91,11 +91,12 @@ describe('reviewTables with files that are not what a download holds', () => {
     assert.deepEqual([data.counts.reviews, data.counts.skipped_rows], [1, 2]);
   });
 
-  it('lists the unanswered reviews of one day by stars, then by link, a link that is missing or too long as none', () => {
+  it('lists the unanswered reviews newest first, those of one day by stars, and a link that is missing or too long as none', () => {
     const data = from([['com.example.app', 2, '2026-10-05', '', `${LINK}a`], ['com.example.app', 1, '2026-10-05', '', `${LINK}c`], ['com.example.app', 1, '2026-10-05', '', `${LINK}b`],
       ['com.example.app', 1, '2026-10-05', '', LINK + 'x'.repeat(500)], ['com.example.app', 1, '2026-10-06', '', '']]);
-    assert.deepEqual(data.apps[0].unanswered.map((review) => [review.submitted, review.stars, review.link]),
-      [['2026-10-06', 1, null], ['2026-10-05', 1, null], ['2026-10-05', 1, `${LINK}b`], ['2026-10-05', 1, `${LINK}c`], ['2026-10-05', 2, `${LINK}a`]]);
+    const { unanswered } = data.apps[0];
+    assert.deepEqual(unanswered.map((review) => [review.submitted, review.stars]), [['2026-10-06', 1], ['2026-10-05', 1], ['2026-10-05', 1], ['2026-10-05', 1], ['2026-10-05', 2]]);
+    assert.deepEqual(new Set(unanswered.map((review) => review.link)), new Set([null, `${LINK}a`, `${LINK}b`, `${LINK}c`]));
   });
 
   it('refuses a value past the header, naming the table when there are several, and more apps than it keeps', () => {

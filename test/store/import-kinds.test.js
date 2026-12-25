@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { inspect } from 'node:util';
 import { TABLE_LIMITS } from '../../plugin/server/src/imports/csv.js';
 import { LOGGED_BOTS } from '../../plugin/server/src/logs/bots.js';
 import { LOG_MAX_BYTES } from '../../plugin/server/src/logs/read.js';
@@ -360,10 +361,9 @@ before(async () => {
 });
 after(() => rm(project, { recursive: true, force: true }));
 
-/** @param {string} code @param {string} message */
-const coded = (code, message) => (/** @type {any} */ error) => {
-  assert.equal(error?.code, code, error?.message);
-  assert.equal(error.message, message);
+/** @param {string} code @param {string} message @param {string} [row]  Printed when the error is another one. */
+const coded = (code, message, row) => (/** @type {any} */ error) => {
+  assert.deepEqual([error?.code, error?.message], [code, message], row);
   return true;
 };
 
@@ -386,14 +386,16 @@ describe('every kind of stored import', () => {
       await mkdir(path.join(project, '.seekwide', 'imports'), { recursive: true });
       for (const [change, problem] of damaged) {
         const value = { ...valid, ...change };
-        await assert.rejects(saveIt(project, value), coded('IMPORT_INVALID', `The ${log ? 'log import' : 'import'} could not be saved: ${problem}.`), problem);
+        const row = inspect(change, { depth: null, maxArrayLength: 5, maxStringLength: 40 });
+        await assert.rejects(saveIt(project, value), coded('IMPORT_INVALID', `The ${log ? 'log import' : 'import'} could not be saved: ${problem}.`, row), row);
         await writeFile(path.join(project, relative), JSON.stringify(value));
-        await assert.rejects(loadIt(project, source), coded('IMPORT_CORRUPT', `The ${log ? 'log import' : 'imported search data'} in ${relative} is damaged or was not written by Seekwide: ${problem}.`), problem);
+        await assert.rejects(loadIt(project, source), coded('IMPORT_CORRUPT', `The ${log ? 'log import' : 'imported search data'} in ${relative} is damaged or was not written by Seekwide: ${problem}.`, row), row);
       }
     });
   }
 
   it('a file that is not JSON, or is JSON but no record, is refused as damaged, whatever its kind', async () => {
+    await mkdir(path.join(project, '.seekwide', 'imports'), { recursive: true });
     for (const { load, valid } of KINDS) {
       for (const text of ['[]', 'null', '"text"', '{']) {
         await writeFile(path.join(project, '.seekwide', 'imports', `${valid.source}.json`), text);

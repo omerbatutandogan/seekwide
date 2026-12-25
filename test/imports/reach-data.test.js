@@ -132,6 +132,11 @@ describe('reach exports that are not what a download holds', () => {
     assert.deepEqual(ig.top.map((post) => [post.date, post.url?.at(-2)]), [['2026-11-03', 'a'], ['2026-11-03', 'b'], ['2026-11-03', 'b'], ['2026-11-04', 'b']]);
   });
 
+  it('takes the period from a file name that covers no more than the day of the only post', () => {
+    assert.deepEqual(xTables([{ rows: [X, POST] }], 'account_analytics_content_2026-11-25_2026-11-25.csv').period, { start: '2026-11-25', end: '2026-11-25', from: 'file_name' });
+    assert.deepEqual(instagramTables([{ rows: [IG, REEL] }], 'Nov-03-2026_Nov-03-2026_1.csv').period, { start: '2026-11-03', end: '2026-11-03', from: 'file_name' });
+  });
+
   it('takes the period from the posts when the dates in the file name do not exist or do not cover them', () => {
     for (const name of ['account_analytics_content_2026-11-31_2026-11-30.csv', 'account_analytics_content_2026-11-01_2026-11-31.csv', 'account_analytics_content_2026-11-26_2026-11-30.csv', 'account_analytics_content_2026-11-01_2026-11-24.csv']) {
       assert.deepEqual(xTables([{ rows: [X, POST] }], name).period, { start: '2026-11-25', end: '2026-11-25', from: 'posts' }, name);

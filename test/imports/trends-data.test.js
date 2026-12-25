@@ -126,7 +126,7 @@ describe('trendsTables with files that are not what a download holds', () => {
   it('refuses two lists in one file, a file without a row, and a change past exact counting or stored as a number', () => {
     assert.throws(() => trendsTables([{ rows: [HEAD, ['a', 5, '1%']] }, { rows: [HEAD, ['b', 5, '1%']] }], 'top'), coded('UNSUPPORTED', /more than one table of related queries/));
     assert.throws(() => trendsTables([{ rows: [] }], 'top'), coded('UNSUPPORTED', /not a Related queries download/));
-    for (const change of ['9007199254740993%', 5]) assert.throws(() => trendsTables([{ rows: [HEAD, ['a', 5, change]] }], 'top'), coded('MALFORMED', /row 2, the increase percent column/));
+    for (const change of ['9007199254740993%', 5]) assert.throws(() => trendsTables([{ rows: [HEAD, ['a', 5, change]] }], 'top'), coded('MALFORMED', /row 2, the increase percent column/), String(change));
   });
 });
 

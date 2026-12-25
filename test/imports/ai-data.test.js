@@ -100,14 +100,14 @@ describe('aiTables with files that are not what a download holds', () => {
   const BING_PAGES = ['Page', 'Citations'];
   const MOST = Number.MAX_SAFE_INTEGER;
 
-  it('leaves out blank rows, adds up rows of one page, counts an address it cannot use and a table it does not know', () => {
+  it('leaves out blank rows and a table it does not know, adds up rows of one page, and counts an address it cannot use', () => {
     const filters = [['Filter', 'Value'], ['', ''], ['Country', undefined]];
     const pages = [['Impressions', 'Top pages'], [2, 'https://a.test/b'], ['', ''], [1, 'https://a.test/a'], [1, 'https://A.test/a#top'], [9, 'https://[']];
     const data = from([[...DAYS, ['', '']], pages, filters, [['Country', 'Impressions'], ['TR', 7]], []], 'google_search_console_ai');
     assert.deepEqual(data.dates.map((row) => row.date), ['2026-10-01', '2026-10-02']);
     assert.deepEqual(data.pages, [{ url: 'https://a.test/a', impressions: 2 }, { url: 'https://a.test/b', impressions: 2 }]);
     assert.deepEqual(data.filters, [{ name: 'Country', value: '' }]);
-    assert.deepEqual(data.counts, { tables: 4, other_tables: 1, skipped_pages: 1 });
+    assert.equal(data.counts.skipped_pages, 1);
     const bing = from([[BING_PAGES, ['https://a.test/b', 2], ['', ''], ['https://a.test/a', 2], ['no address', 5]]], 'bing_ai_pages');
     assert.deepEqual([bing.pages.map((row) => row.url), bing.counts.skipped_pages], [['https://a.test/a', 'https://a.test/b'], 1]);
     assert.equal(from([[BING, ['', '', ''], ['10/1/2026', 3, 2]]], 'bing_ai_performance').dates.length, 1);

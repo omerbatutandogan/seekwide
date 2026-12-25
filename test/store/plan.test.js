@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { inspect } from 'node:util';
 
 import { STORE_LIMITS } from '../../plugin/server/src/store/fs-util.js';
 import { MAX_NOTE, MAX_PLAN_ITEMS, cleanNote, itemFromFinding, measurePlan, planProblem, readPlan, writePlan } from '../../plugin/server/src/store/plan.js';
@@ -27,6 +28,15 @@ test('readPlan returns null when no plan was saved, and writePlan saves what it 
   assert.deepEqual(await readPlan(dir), saved);
   assert.equal(saved.items.length, 2);
   assert.equal(saved.updated_at, NOW.toISOString());
+});
+
+test('a plan of as many items as it may hold, each with the longest title and note, is saved and read back', async (t) => {
+  const dir = await makeDir(t);
+  // A title of any length is cut to the longest that is stored.
+  const { title } = itemFromFinding(makeFinding({ title: 'x'.repeat(10_000) }), 'run-1', NOW.toISOString());
+  const items = Array.from({ length: MAX_PLAN_ITEMS }, (_, i) => item({ finding_id: i.toString(16).padStart(16, '0'), title, note: 'x'.repeat(MAX_NOTE) }));
+  await writePlan(dir, items, NOW);
+  assert.deepEqual((await readPlan(dir))?.items, items);
 });
 
 test('an item from a finding keeps its check, page, severity, impact and effort, and starts as todo', () => {
@@ -70,9 +80,10 @@ test('a plan file that does not have the stored form is refused, naming the fiel
     [['IGNORE'], 'plan'],
   ];
   for (const [plan, field] of bad) {
-    assert.equal(planProblem(plan), field);
+    const row = inspect(plan, { depth: null, maxArrayLength: 2, maxStringLength: 40 });
+    assert.equal(planProblem(plan), field, row);
     await fs.writeFile(file, JSON.stringify(plan));
-    await assert.rejects(readPlan(dir), (error) => /** @type {any} */ (error).code === 'PLAN_CORRUPT' && error.message.includes(field) && !error.message.includes('IGNORE'));
+    await assert.rejects(readPlan(dir), (error) => /** @type {any} */ (error).code === 'PLAN_CORRUPT' && error.message.includes(field) && !error.message.includes('IGNORE'), row);
   }
   await fs.writeFile(file, '{');
   await assert.rejects(readPlan(dir), { code: 'PLAN_CORRUPT' });
