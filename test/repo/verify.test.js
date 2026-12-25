@@ -138,6 +138,16 @@ describe('verifyFixes', () => {
     assert.deepEqual([result.outcome, result.replaced_by.map((entry) => entry.check_id)], ['replaced', ['seo.sitemap.file_error']]);
   });
 
+  it('a sitemap that was added with an & that XML does not allow was read, so its error replaces the finding', () => {
+    const file = { url: `${SITE}/sitemap.xml`, status: 200, type: /** @type {const} */ ('invalid'), count: 1, error: 'not a valid XML sitemap: line 2 has a bare & or an entity XML does not know' };
+    const read = { loaded: true, files: [file], urls: [`${SITE}/shoes?size=40&color=red`], truncated: false };
+    const broken = makeFinding({ check_id: 'seo.sitemap.file_error', url: file.url, selector: null });
+    const result = only(verify({ base: [sitemap], now: [broken], crawl: { sitemap: read } }));
+    assert.deepEqual([result.outcome, result.replaced_by.map((entry) => entry.check_id)], ['replaced', ['seo.sitemap.file_error']]);
+    const unread = only(verify({ base: [sitemap], now: [broken], crawl: { sitemap: { ...read, files: [{ ...file, count: 0 }], urls: [] } } }));
+    assert.deepEqual([unread.outcome, unread.detail], ['unverified', 'A sitemap is named, but none could be read in the re-audit.']);
+  });
+
   it('a finding of a check outside the fix scope is never called closed, crawled again or not', () => {
     const h1 = makeFinding({ check_id: 'seo.h1.missing', url: `${SITE}/about` });
     for (const pages of [[], [makePage({ url: `${SITE}/about` })]]) {

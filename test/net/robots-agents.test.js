@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { compileGroup, decidingRule } from '../../plugin/server/src/net/robots-match.js';
+import { parseRobotsTxt } from '../../plugin/server/src/net/robots-parse.js';
 import { MAX_GENERAL_DISALLOWS, loadRobots } from '../../plugin/server/src/net/robots.js';
 import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { fakeFetch } from './fake-fetch.js';
+
+/** @import { RobotsGroup } from '../../plugin/server/src/net/robots-parse.js' */
 
 const IMAGE = ['Googlebot-Image', 'Googlebot'];
 const ORIGIN = 'https://cdn.test';
@@ -166,4 +170,67 @@ test('generalGroup stays bounded for a large file of wildcard rules in both grou
   general.dropped(['GPTBot']);
   general.dropped(['ClaudeBot']);
   assertWithin(cpuNow() - started, 15_000, 'generalGroup and two dropped lists for 6000 wildcard rules');
+});
+
+/**
+ * The groups as read before rule set 0.3.9, when a Crawl-delay ended a run of User-agent lines as a rule does.
+ * @param {string} text
+ */
+function groupsBefore(text) {
+  /** @type {Map<string, RobotsGroup>} */
+  const groups = new Map();
+  /** @type {string[]} */
+  let agents = [];
+  let ended = true;
+  for (const line of text.split('\n')) {
+    const [name, value] = line.split(/: ?/);
+    if (name === 'User-agent') {
+      agents = ended ? [value] : [...agents, value];
+      ended = false;
+    }
+    if (!['Allow', 'Disallow', 'Crawl-delay'].includes(name)) continue;
+    ended = true;
+    for (const agent of agents) {
+      const group = groups.get(agent) ?? { rules: [] };
+      groups.set(agent, group);
+      if (name !== 'Crawl-delay' && value !== '') group.rules.push({ pattern: value, allow: name === 'Allow' });
+      if (name === 'Crawl-delay' && !Number.isNaN(Number(value))) group.crawlDelay = Number(value);
+    }
+  }
+  return groups;
+}
+
+test('generated files: a Crawl-delay that no longer ends a group changes nobody\'s delay and opens an address only by an Allow', () => {
+  const agentLines = ['User-agent: seekwide', 'User-agent: *', 'User-agent: other'];
+  const lines = [
+    ...agentLines, ...agentLines, 'Crawl-delay: 3', 'Crawl-delay: 7', 'Crawl-delay:', 'Crawl-delay: soon', 'Disallow: /', 'Disallow: /a', 'Disallow: /a/b', 'Disallow:',
+    'Allow: /a', 'Allow: /a/b', 'Allow:', 'Sitemap: https://cdn.test/s.xml', 'Host: cdn.test', '# a comment', '',
+  ];
+  let state = 20261225;
+  /** @param {number} below */
+  const next = (below) => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return Math.floor((state / 2 ** 32) * below);
+  };
+  let closed = 0;
+  let opened = 0;
+  for (let round = 0; round < 5000; round += 1) {
+    const text = Array.from({ length: 4 + next(8) }, () => lines[next(lines.length)]).join('\n');
+    const before = groupsBefore(text);
+    const { groups } = parseRobotsTxt(text);
+    assert.deepEqual([...groups.keys()].sort(), [...before.keys()].sort(), text);
+    for (const [agent, group] of groups) {
+      const old = /** @type {RobotsGroup} */ (before.get(agent));
+      assert.equal(group.crawlDelay, old.crawlDelay, `the delay of ${agent} in\n${text}`);
+      for (const path of ['/', '/a', '/a/b', '/a/b/c', '/z']) {
+        const was = decidingRule(compileGroup(old), path)?.allow ?? true;
+        const decides = decidingRule(compileGroup(group), path);
+        if (was && decides?.allow === false) closed += 1;
+        if (was || decides?.allow === false) continue;
+        opened += 1;
+        assert.equal(decides?.allow, true, `${path} for ${agent} in\n${text}`);
+      }
+    }
+  }
+  assert.ok(closed > 100 && opened > 0, `both kinds are among the files: ${closed} closed, ${opened} opened`);
 });

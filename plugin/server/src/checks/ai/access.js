@@ -49,7 +49,7 @@ const searchBotBlocked = {
   scope: 'site',
   requires: ['ai_robots'],
   doc_ref: DOCS.OPENAI_BOTS,
-  recommendation: `Check whether the block is what you want. To let the crawler in, remove the rule that disallows it, or add a group with its token and "Allow: /". ${CHECK_INTENT}`,
+  recommendation: `Check whether the block is what you want. To let the crawler in, add a group with its token and "Allow: /", or remove the rule that disallows it if it is not meant for another crawler. ${CHECK_INTENT}`,
   run(ctx) {
     if (!ctx.crawl.ai_robots || searchBlockIntended(ctx)) return [];
     const url = startUrlOf(ctx);
@@ -85,7 +85,7 @@ const searchBotPartial = {
   scope: 'page',
   requires: ['ai_robots'],
   doc_ref: DOCS.OPENAI_BOTS,
-  recommendation: `Check the rules that disallow these pages for the named crawlers; remove them if the pages should appear in AI answers. ${CHECK_INTENT}`,
+  recommendation: `Remove the rules that disallow these pages. If another crawler needs them, take the named crawlers out of its group and give them their own: groups that name the same crawler count as one. ${CHECK_INTENT}`,
   run(ctx) {
     const ai = ctx.crawl.ai_robots;
     if (!ai || searchBlockIntended(ctx)) return [];
