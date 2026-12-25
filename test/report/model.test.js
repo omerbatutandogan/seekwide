@@ -159,6 +159,38 @@ test('options that cannot be rendered faithfully throw TypeError', () => {
   for (const options of [null, 'x', [], 5]) assert.throws(() => buildReport(run, /** @type {any} */ (options)), TypeError);
 });
 
+test('a wrong option is refused with what it must be, and null leaves a part out', () => {
+  const run = makeRun();
+  const keywords = { data: { source: 'bing_keyword_research' }, google: null, places: null };
+  const history = { runs: [{ run_id: run.run_id }], total: 1, unreadable: 0 };
+  /** @type {[object, string][]} */
+  const wrong = [
+    [{ brandName: null }, 'brandName must be a string.'],
+    [{ maxUrlsPerCheck: 0 }, 'maxUrlsPerCheck must be a positive integer.'],
+    [{ executiveSummary: null }, 'executiveSummary must be a string.'],
+    [{ logoDataUri: null }, 'logoDataUri must be a base64 data URI of a PNG, JPEG, WebP or SVG image.'],
+    [{ recommendations: {} }, 'recommendations must be an array of {title, detail}.'],
+    [{ search: [{ data: {} }] }, 'search must be an array of {data, match}.'],
+    [{ aiSearch: [{ source: 'bing_ai_pages' }] }, 'aiSearch must be an array of AI report imports.'],
+    [{ links: [{ data: { source: 'google_search_console_links' }, states: {} }] }, 'links must be an array of {data, states}.'],
+    [{ reviews: { data: { source: 'google_play_reviews' }, declared: [1] } }, 'reviews must be {data, declared} with a Play reviews import.'],
+    [{ youtube: [{ source: 'youtube_search_terms' }] }, 'youtube must be an array of YouTube Studio imports.'],
+    [{ social: { source: 'social_search_terms' } }, 'social must be an import of social search terms.'],
+    [{ keywords: { ...keywords, google: { source: 'bing_webmaster_tools' } } }, 'keywords must be {data, google, places} with a keyword research import.'],
+    [{ keywords: { ...keywords, places: [1] } }, 'keywords must be {data, google, places} with a keyword research import.'],
+    [{ trends: { data: null, note: null } }, 'trends must be {data, note} with a Google Trends import, or data null and a note.'],
+    [{ trends: { data: { source: 'google_trends_related', lists: [] }, note: 'x' } }, 'trends must be {data, note} with a Google Trends import, or data null and a note.'],
+    [{ reach: [{ source: 'facebook' }] }, 'reach must be an array of social reach imports.'],
+    [{ logs: { source: 'server_logs' } }, 'logs must be a log import.'],
+    [{ progress: { ...history, total: 1.5 } }, 'progress must be {runs, total, unreadable}.'],
+    [{ progress: { ...history, runs: [{ run_id: 'other' }] } }, `The progress history must end with run ${run.run_id}.`],
+    [{ comparison: { run_id: 'other' }, progress: 'x' }, `The comparison belongs to run other, not to run ${run.run_id}.`],
+  ];
+  for (const [options, message] of wrong) assert.throws(() => buildReport(run, options), { name: 'TypeError', message }, JSON.stringify(options));
+  const parts = ['maxUrlsPerCheck', 'recommendations', 'search', 'aiSearch', 'links', 'reviews', 'youtube', 'social', 'keywords', 'trends', 'reach', 'logs', 'comparison', 'progress'];
+  assert.deepEqual(buildReport(run, Object.fromEntries(parts.map((name) => [name, null]))), buildReport(run));
+});
+
 test('valid logos are accepted: png, jpeg, webp and svg data URIs', () => {
   for (const type of ['png', 'jpeg', 'webp', 'svg+xml']) {
     assert.equal(buildReport(makeRun(), { logoDataUri: `data:image/${type};base64,iVBORw0KGgo=` }).logo, `data:image/${type};base64,iVBORw0KGgo=`);

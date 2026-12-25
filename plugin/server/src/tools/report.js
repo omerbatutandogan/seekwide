@@ -11,23 +11,32 @@ import { PROJECT_DIR_SCHEMA, loadBaseRun, resolveProjectDir, runRefSchema, setti
 import { IMPORT_SOURCES } from '../imports/parse.js';
 import { AI_SOURCES } from '../imports/ai-data.js';
 import { LINK_SOURCES } from '../imports/links-data.js';
-import { linkStates } from '../report/links.js';
 import { REVIEW_SOURCES } from '../imports/reviews-data.js';
 import { YOUTUBE_SOURCES } from '../imports/youtube-data.js';
 import { SOCIAL_SOURCES } from '../imports/social-data.js';
 import { REACH_SOURCES } from '../imports/reach-data.js';
 import { KEYWORD_SOURCES } from '../imports/keywords-data.js';
-import { KEYWORDS_GOOGLE_OTHER_SITE, KEYWORDS_GOOGLE_UNREADABLE, pagePlaces } from '../report/keywords.js';
 import { TRENDS_SOURCES } from '../imports/trends-data.js';
-import { TRENDS_UNREADABLE } from '../report/trends.js';
-import { matchPages } from '../imports/match.js';
-import { siteKey } from '../util/profile-site.js';
 import { loadLogo } from './logo.js';
-import { crawlOfRun } from './search-data.js';
+import { reportImports, shownSources } from './report-imports.js';
 import { MAX_PROGRESS_RUNS, progressRun, siteOf } from '../report/progress.js';
 
 const FORMATS = /** @type {const} */ (['markdown', 'html']);
 const FILE_FORMATS = /** @type {const} */ ({ markdown: 'md', html: 'html' });
+
+/** Advice of its own for a damaged log import: log_import replaces it, not search_data_import, and `search_data` does not leave it out. */
+const DAMAGED_LOG_IMPORT = {
+  IMPORT_CORRUPT: 'Import the access logs again with log_import, which replaces the file. If the logs are gone, the user can delete the file to render the report without them.',
+};
+
+/**
+ * The options that say something: one that is undefined, null or an empty list is left out.
+ * @param {Record<string, unknown>} options
+ */
+function withoutAbsent(options) {
+  const isAbsent = (/** @type {unknown} */ value) => value === undefined || value === null || (Array.isArray(value) && value.length === 0);
+  return Object.fromEntries(Object.entries(options).filter(([, value]) => !isAbsent(value)));
+}
 
 /**
  * The first logo path that is set, with where it came from.
@@ -138,141 +147,13 @@ export function reportTools(deps) {
         const logo = pickLogo(settingValue(args.logo_path), settingValue(profile?.report?.logo_path), settingValue(deps.env.SEEKWIDE_REPORT_LOGO));
         const logoDataUri = logo ? await loadLogo(logo, projectDir) : undefined;
 
-        const named = args.search_data === undefined ? null : new Set(/** @type {string[]} */ (args.search_data));
-        const sources = named === null ? [...IMPORT_SOURCES] : IMPORT_SOURCES.filter((source) => named.has(source));
-        const search = [];
-        // The brand's names count brand searches apart; the target queries are looked up in the export's queries.
-        const terms = { brands: profile?.brand ? [profile.brand.name, ...(profile.brand.alternate_names ?? [])] : [], targets: profile?.target_queries ?? [] };
-        for (const source of sources) {
-          const data = await withStoreErrors(() => deps.loadSearchImport(projectDir, source));
-          if (data === null) {
-            if (args.search_data === undefined) continue;
-            throw new ToolError(`No search data from ${source} was imported into this project. Import the export with search_data_import, or leave it out of search_data.`);
-          }
-          search.push({ data, match: matchPages(data, run, await crawlOfRun(deps, run)), terms });
-        }
+        const imports = await reportImports(deps, projectDir, run, profile, args.search_data);
+        const logs = await withStoreErrors(() => deps.loadLogImport(projectDir), DAMAGED_LOG_IMPORT);
 
-        const aiSearch = [];
-        for (const source of named === null ? AI_SOURCES : AI_SOURCES.filter((item) => named.has(item))) {
-          const data = await withStoreErrors(() => deps.loadAiImport(projectDir, source));
-          if (data === null) {
-            if (named === null) continue;
-            throw new ToolError(`No AI report from ${source} was imported into this project. Import the export with search_data_import, or leave it out of search_data.`);
-          }
-          aiSearch.push(data);
-        }
-        const links = [];
-        for (const source of named === null ? LINK_SOURCES : LINK_SOURCES.filter((item) => named.has(item))) {
-          const data = await withStoreErrors(() => deps.loadLinkImport(projectDir, source));
-          if (data === null) {
-            if (named === null) continue;
-            throw new ToolError(`No Links report table from ${source} was imported into this project. Import the export with search_data_import, or leave it out of search_data.`);
-          }
-          links.push({ data, states: data.targets.length > 0 ? linkStates(data, run, await crawlOfRun(deps, run)) : null });
-        }
-        let reviews = null;
-        for (const source of named === null ? REVIEW_SOURCES : REVIEW_SOURCES.filter((item) => named.has(item))) {
-          const data = await withStoreErrors(() => deps.loadReviewImport(projectDir, source));
-          if (data === null) {
-            if (named === null) continue;
-            throw new ToolError(`No reviews report from ${source} was imported into this project. Import it with search_data_import, or leave it out of search_data.`);
-          }
-          reviews = { data, declared: (await withStoreErrors(() => deps.readProfile(projectDir)))?.apps?.android?.packages ?? null };
-        }
-        const youtube = [];
-        for (const source of named === null ? YOUTUBE_SOURCES : YOUTUBE_SOURCES.filter((item) => named.has(item))) {
-          const data = await withStoreErrors(() => deps.loadYoutubeImport(projectDir, source));
-          if (data === null) {
-            if (named === null) continue;
-            throw new ToolError(`No YouTube Studio export from ${source} was imported into this project. Import it with search_data_import, or leave it out of search_data.`);
-          }
-          youtube.push(data);
-        }
-        let social = null;
-        for (const source of named === null ? SOCIAL_SOURCES : SOCIAL_SOURCES.filter((item) => named.has(item))) {
-          const data = await withStoreErrors(() => deps.loadSocialImport(projectDir, source));
-          if (data === null) {
-            if (named === null) continue;
-            throw new ToolError(`No table of social search terms (${source}) was imported into this project. Import it with search_data_import, or leave it out of search_data.`);
-          }
-          social = data;
-        }
-        const reach = [];
-        for (const source of named === null ? REACH_SOURCES : REACH_SOURCES.filter((item) => named.has(item))) {
-          const data = await withStoreErrors(() => deps.loadReachImport(projectDir, source));
-          if (data === null) {
-            if (named === null) continue;
-            throw new ToolError(`No export from ${source} was imported into this project. Import it with search_data_import, or leave it out of search_data.`);
-          }
-          reach.push(data);
-        }
-        let keywords = null;
-        for (const source of named === null ? KEYWORD_SOURCES : KEYWORD_SOURCES.filter((item) => named.has(item))) {
-          const data = await withStoreErrors(() => deps.loadKeywordImport(projectDir, source));
-          if (data === null) {
-            if (named === null) continue;
-            throw new ToolError(`No Keyword Research export (${source}) was imported into this project. Import it with search_data_import, or leave it out of search_data.`);
-          }
-          // Compared with the site-wide Search Console import of this site and the crawl, whichever sources the report shows.
-          const crawl = await crawlOfRun(deps, run);
-          let google = search.find((entry) => entry.data.source === 'google_search_console')?.data ?? null;
-          let googleNote = null;
-          if (google === null) {
-            try {
-              google = await deps.loadSearchImport(projectDir, 'google_search_console');
-            } catch {
-              // A damaged import must not stop the report: the part says the comparison was not made.
-              googleNote = KEYWORDS_GOOGLE_UNREADABLE;
-            }
-          }
-          // Another site's export is not compared, as the keyword checks do not use it: none of its pages is on the
-          // audited site or its deployed address, by `siteKey` as `profileSite` reads the profile's site.
-          const own = new Set([run.site_origin, run.start_url, run.repo?.deployed_origin, crawl?.options.deployed_origin].filter((value) => typeof value === 'string').map((value) => siteKey(/** @type {string} */ (value))));
-          if (google !== null && google.queries.length > 0 && !google.pages.some((page) => own.has(siteKey(page.url)))) {
-            google = null;
-            googleNote = KEYWORDS_GOOGLE_OTHER_SITE;
-          }
-          keywords = { data, google, googleNote, places: crawl === null ? null : pagePlaces(crawl) };
-        }
-        /** @type {{data: import('../imports/trends-record.js').TrendsImport|null, note: string|null}|null} */
-        let trends = null;
-        for (const source of named === null ? TRENDS_SOURCES : TRENDS_SOURCES.filter((item) => named.has(item))) {
-          let data = null;
-          try {
-            data = await deps.loadTrendsImport(projectDir);
-          } catch (error) {
-            // A damaged import must not stop the report: the part says it was left out.
-            const code = /** @type {{code?: unknown}} */ (error)?.code;
-            if (code !== 'IMPORT_CORRUPT' && code !== 'STORE_FILE_TOO_LARGE') await withStoreErrors(() => Promise.reject(error));
-            trends = { data: null, note: TRENDS_UNREADABLE };
-            continue;
-          }
-          if (data === null) {
-            if (named === null) continue;
-            throw new ToolError(`No Google Trends related searches (${source}) were imported into this project. Import them with search_data_import, or leave them out of search_data.`);
-          }
-          trends = { data, note: null };
-        }
-        const logs = await withStoreErrors(() => deps.loadLogImport(projectDir));
-
-        const options = {
-          ...(args.executive_summary !== undefined ? { executiveSummary: args.executive_summary } : {}),
-          ...(args.recommendations !== undefined ? { recommendations: args.recommendations } : {}),
-          ...(brandName ? { brandName } : {}),
-          ...(logoDataUri ? { logoDataUri } : {}),
-          ...(comparison ? { comparison } : {}),
-          ...(search.length > 0 ? { search } : {}),
-          ...(logs !== null ? { logs } : {}),
-          ...(aiSearch.length > 0 ? { aiSearch } : {}),
-          ...(links.length > 0 ? { links } : {}),
-          ...(reviews !== null ? { reviews } : {}),
-          ...(youtube.length > 0 ? { youtube } : {}),
-          ...(social !== null ? { social } : {}),
-          ...(reach.length > 0 ? { reach } : {}),
-          ...(keywords !== null ? { keywords } : {}),
-          ...(trends !== null ? { trends } : {}),
-          ...(progress !== null ? { progress } : {}),
-        };
+        const options = withoutAbsent({
+          executiveSummary: args.executive_summary, recommendations: args.recommendations, brandName, logoDataUri,
+          comparison, ...imports, logs, progress,
+        });
 
         const formats = args.formats && args.formats.length > 0 ? [...new Set(/** @type {('markdown'|'html')[]} */ (args.formats))] : [...FORMATS];
         /** @type {Record<string, string>} */
@@ -295,7 +176,7 @@ export function reportTools(deps) {
           files[format] = file;
           bytes[format] = Buffer.byteLength(content, 'utf8');
         }
-        return { run_id: run.run_id, files, bytes, search_data: [...search.map((entry) => entry.data.source), ...aiSearch.map((data) => data.source), ...links.map((entry) => entry.data.source), ...(reviews === null ? [] : [reviews.data.source]), ...youtube.map((data) => data.source), ...(social === null ? [] : [social.source]), ...reach.map((data) => data.source), ...(keywords === null ? [] : [keywords.data.source]), ...(trends?.data ? [trends.data.source] : [])], server_logs: logs !== null, ...(progress !== null ? { progress_runs: progress.runs.length } : {}) };
+        return { run_id: run.run_id, files, bytes, search_data: shownSources(imports), server_logs: logs !== null, ...(progress !== null ? { progress_runs: progress.runs.length } : {}) };
       },
     },
   ];
