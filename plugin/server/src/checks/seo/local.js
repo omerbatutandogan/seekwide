@@ -175,8 +175,14 @@ const priceRangeLong = {
   },
 };
 
-/** @param {string} text */
-const addressKey = (text) => text.normalize('NFC').replace(/[\s,.]+/g, ' ').trim().toLowerCase();
+/**
+ * An address without letter case, spaces, commas and full stops: in capitals as Greek writes them, which have no accents;
+ * other languages keep theirs, since Gül Sok. and Göl Sok. are two streets. By way of small letters, so that ß and its
+ * capital ẞ both become SS. Unlike in a title (`sameTextKeys` in common.js), İ, I, ı and i are one letter: the pages of a
+ * site in two languages write one address alike, so the language of a page cannot say which small letter an I stands for.
+ * @param {string} text
+ */
+const addressKey = (text) => text.normalize('NFC').replace(/[\s,.]+/g, ' ').trim().toLowerCase().toLocaleUpperCase('el').normalize('NFC').replaceAll('İ', 'I');
 /** @param {string} phone */
 const phoneKey = (phone) => phone.replace(/^tel:/i, '').replace(/^00/, '+').replace(/[^\d+]/g, '');
 
@@ -193,6 +199,7 @@ const inconsistent = {
   confidence: 'likely',
   scope: 'site',
   requires: ['entity_pages', 'local_pages'],
+  last_verified: '2026-12-25',
   recommendation: 'Give each location the same address and phone number on every page, best from one template, and a LocalBusiness of its own for each other location.',
   run(ctx) {
     /** @type {Map<string, {address: string|null, phone: string|null, page: string}[]>} */

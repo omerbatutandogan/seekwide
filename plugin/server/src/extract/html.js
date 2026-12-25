@@ -10,6 +10,7 @@ import { parse } from 'parse5';
 import { LIMITS } from '../config.js';
 import { sha1Hex } from '../util/hash.js';
 import { collapseWhitespace } from '../util/strings.js';
+import { countWords } from '../util/words.js';
 import { aiRecord, aiState, emptyAi, hasNosnippet } from './ai.js';
 import { HTML_NS, SVG_NS, findBaseUrl, isAriaHidden, parsedPart } from './dom.js';
 import { reachedCaps, visitElement } from './html-elements.js';
@@ -31,7 +32,6 @@ const INLINE = new Set([
   'a', 'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'ins',
   'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var', 'wbr',
 ]);
-const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 const SPACE = Symbol('space');
 
 /**
@@ -187,15 +187,15 @@ export function extractHtml(html, context) {
   const toBytes = context.byteOffset ?? ((/** @type {number} */ chars) => Buffer.byteLength(markup.slice(0, chars), 'utf8'));
   out.social = socialRecord(state.social, document, toBytes, state.nextFlight && state.bodyTitle);
   const visible = collapseWhitespace(text.join(''));
-  out.word_count = visible.match(WORD)?.length ?? 0;
+  out.word_count = countWords(visible);
   out.text_hash = visible === '' ? '' : sha1Hex(visible.toLowerCase());
   out.text_excerpt = visible.slice(0, LIMITS.textExcerptChars);
   // The page's own content: the text of <main> when it has any, else all the text outside the page's frame
   // (navigation, its header and footer, complementary blocks). Text of the frame is never in it, even when that leaves it empty.
   const inMain = collapseWhitespace(mainText.join(''));
   out.body_text = (inMain === '' ? collapseWhitespace(content.join('')) : inMain).slice(0, LIMITS.bodyTextChars);
-  out.ai = aiRecord(state.ai, WORD);
-  out.forms = formsRecord(forms, text, WORD);
+  out.ai = aiRecord(state.ai);
+  out.forms = formsRecord(forms, text);
   const microdata = readMicrodata(document, baseUrl, state.jsonldProducts, context.responseUrl);
   if (microdata.products.length > 0) out.microdata_products = microdata.products;
   const rdfa = readRdfa(document, baseUrl, [...state.jsonldProducts, ...microdata.identities], context.responseUrl);

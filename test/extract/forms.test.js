@@ -7,6 +7,7 @@ import { extractHtml } from '../../plugin/server/src/extract/html.js';
 import { MAX_CONTROLS, MAX_FORMS, MAX_IDS, MAX_SEEN_CONTROLS, emptyForms, formsRecord, formsState, visitForms } from '../../plugin/server/src/extract/forms.js';
 import { extractPage } from '../../plugin/server/src/extract/page.js';
 import { assertWithin, cpuMs } from '../helpers/timing.js';
+import { JAPANESE } from '../helpers/unspaced-text.js';
 import { PAGE_URL, makeFetch, makeInput } from './fetch-result.js';
 
 /** @param {string} body */
@@ -92,6 +93,11 @@ test('the first action element is the first button or submit control in the main
   assert.deepEqual(read('<div role="main"><button>Go</button></div>').first_action?.in_main, true);
 });
 
+test('the words before the first action are words in a text without spaces too', () => {
+  const words = read(`<p>${JAPANESE.slice(0, 80)}</p><button>予約</button>`).first_action?.words_before ?? 0;
+  assert.ok(words > 25, `${words} words in 80 characters`);
+});
+
 test('names a page gives as ids and form names are kept apart from object properties', () => {
   const record = read('<form id="constructor"><label for="__proto__">Name</label><input id="__proto__" name="toString" form="constructor"></form><input form="hasOwnProperty" name="x">');
   assert.deepEqual(record.controls.map((control) => [control.name, control.form, control.named_by]), [['toString', 0, 'label'], ['x', null, 'none']]);
@@ -113,7 +119,7 @@ test('an error while reading forms marks the reading failed and never stops the 
   const hostile = { nodeName: 'input', tagName: 'input', get attrs() { throw new Error('boom'); } };
   visitForms(/** @type {any} */ (hostile), /** @type {any} */ ({ body: true }), state, 0);
   assert.equal(state.failed, true);
-  assert.deepEqual(formsRecord(state, [], /\w+/g), { ...emptyForms(), failed: true });
+  assert.deepEqual(formsRecord(state, []), { ...emptyForms(), failed: true });
 });
 
 test('ids, for and form match exactly as written, and only the first element with an id is the target', () => {

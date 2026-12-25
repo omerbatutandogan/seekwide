@@ -8,6 +8,7 @@
 
 import { LIMITS } from '../config.js';
 import { clip, collapseWhitespace } from '../util/strings.js';
+import { countWords } from '../util/words.js';
 import { attr } from './dom.js';
 
 /** Directive tokens kept per page, as for `meta_robots`. */
@@ -108,15 +109,13 @@ export function visitAi(node, frame, state) {
 /**
  * The page's AI record from what the walk collected.
  * @param {AiState} state
- * @param {RegExp} word  The pattern that counts words of visible text (html.js).
  * @returns {AiPageRecord}
  */
-export function aiRecord(state, word) {
-  const text = collapseWhitespace(state.nosnippetText.join(' '));
+export function aiRecord(state) {
   return {
     bingbot: state.bingbot,
     nosnippet_elements: state.nosnippetElements,
-    nosnippet_words: text === '' ? 0 : text.match(word)?.length ?? 0,
+    nosnippet_words: countWords(collapseWhitespace(state.nosnippetText.join(' '))),
     nosnippet_h1: state.h1Nosnippet,
     body_scripts: state.bodyScripts,
     empty_mount: state.emptyMount,

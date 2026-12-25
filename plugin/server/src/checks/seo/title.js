@@ -1,9 +1,10 @@
 /** @import { CheckDef, PageRecord } from '../../types.js' */
+/** @import { DuplicateKeys } from './common.js' */
 
 import { firstNonEmpty } from '../page-helpers.js';
-import { clip, collapseWhitespace } from '../../util/strings.js';
+import { clip } from '../../util/strings.js';
 import { arialWidthPx } from './arial-widths.js';
-import { DOCS, SEO, duplicateResults, otherPages } from './common.js';
+import { DOCS, SEO, duplicateResults, otherPages, sameTextKeys } from './common.js';
 
 const SELECTOR = 'head > title';
 const MAX_WIDTH_PX = 580;
@@ -107,14 +108,15 @@ const duplicate = {
   scope: 'page',
   requires: [],
   doc_ref: DOCS.TITLE,
+  last_verified: '2026-12-25',
   recommendation:
     'Write a distinct title for each page that names what is specific to it, or consolidate the pages if they really are the same content.',
   run(ctx) {
     const units = titledPages(ctx.indexablePages);
-    const keyOf = new Map(units.map(({ page, title }) => [page, collapseWhitespace(title).toLowerCase()]));
+    const keysOf = new Map(units.map(({ page, title }) => [page, sameTextKeys(title, page.html_lang)]));
     return duplicateResults(
       units.map(({ page }) => page),
-      (page) => /** @type {string} */ (keyOf.get(page)),
+      (page) => /** @type {DuplicateKeys} */ (keysOf.get(page)),
       (_page, others) => ({
         selector: SELECTOR,
         evidence: {
