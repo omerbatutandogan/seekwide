@@ -14,30 +14,24 @@ const YEAR = /^(?:199\d|20\d\d)$/;
  * established, founded, ©, (c), copyright, and the same in German, French, Spanish, Italian, Portuguese and Turkish.
  */
 const FOUNDING = /(?:\bsince|\best\.?|\bestablished(?:\s+in)?|\bfounded(?:\s+in)?|©|\(c\)|\bcopyright|\bseit|\bgegr(?:ü|ue)ndet(?:\s+im)?|\bdepuis|\bfond(?:é|e)e?\s+en|\bdesde|\bfundad[oa]\s+en|\bdal|\bfondat[oa]\s+nel|\bkurulu(?:ş|s))[\s:,.-]*$/iu;
-/** The same in Arabic, Hindi and Bengali, before the year or after it (1998 में स्थापित). */
+/**
+ * The same in Arabic, Hindi and Bengali, before the year or after it (1998 में स्थापित). Here the text still counts as
+ * naming the year, so that these words can take a finding away but never make one. So it is with the words above when
+ * they are written in full-width characters (Since：2023).
+ */
 const FOUNDING_ELSEWHERE = /(?<![\p{L}\p{M}])(?:(?:منذ|تأسست?)(?:\s+(?:عام|سنة|في))*|स्थापित|স্থাপিত|প্রতিষ্ঠিত)[\s:,.-]*$/u;
 const FOUNDING_ELSEWHERE_AFTER = /^\s*(?:में\s+स्थापित|সালে\s+(?:স্থাপিত|প্রতিষ্ঠিত))(?![\p{L}\p{M}])/u;
 /**
- * Founded in Japanese. Not meant are longer words, which have a year of their own: 創業者 (a founder), 創業祭 (a sale),
- * 創立記念 (an anniversary), 創業補助金 (a subsidy), 創業比賽 (Chinese: a competition). Each is named here, because the
- * kind of shop that was founded can follow as well (創業家具店, a furniture shop).
+ * Words that stand beside a founding year and beside the year a page is about (2025 से: since, or from, 2025), and so
+ * leave it uncertain. A longer word that ends like the first or begins like one of the others is another word: सेल
+ * is a sale. Japanese has no spaces between words, so there every mention counts.
  */
-const FOUNDED = '(?:創業|設立|創立)(?!者|祭|記念|支援|補助|助成|融資|貸款|塾|比賽|セミナー)';
+const PERHAPS_FOUNDING = /(?:(?<![\p{L}\p{M}])स्थापना|創業|設立|創立)[^\p{Nd}]{0,12}$/u;
+const PERHAPS_FOUNDING_AFTER = /^\s*(?:(?:से|पासून|देखि|(?:সাল\s+)?থেকে|(?:ء\s*)?سے)(?![\p{L}\p{M}])|年?\s*[にの]?(?:創業|設立|創立))/u;
 /**
- * Words that stand beside a founding year and beside the year a page is about: since or from in Hindi, Marathi, Nepali,
- * Bengali and Urdu (2025 से नए नियम, new rules from 2025), स्थापना (a founding, or a feast: कलश स्थापना 2024) and the
- * Japanese ones (設立2024年版, a guide of 2024). They leave the year uncertain. Longer words that only begin or end like
- * them do not: सेल (a sale), देखिए (look), থেকেছে (has stayed), घटस्थापना (a feast), and स्थापना दिवस or दिन, a foundation
- * day (but स्थापना दिनांक is the date of a founding).
- */
-const PERHAPS_FOUNDING = new RegExp(String.raw`(?:(?<![\p{L}\p{M}])स्थापना(?!\s+दि(?:वस|न(?!ांक)))|${FOUNDED})[^\p{Nd}]{0,12}$`, 'u');
-const PERHAPS_FOUNDING_AFTER = new RegExp(String.raw`^\s*(?:से(?![\p{L}\p{M}])|पासून|देखि(?:को|का|की|कै|नै)?(?![\p{L}\p{M}])|(?:সাল\s+)?থেকে(?!ছ)|(?:ء\s*)?سے|年?\s*[にの]?${FOUNDED})`, 'u');
-/**
- * A heading year this many years after the title's does not count when either of them is uncertain: beside such a word,
- * or in other digits than 0 to 9, whose languages these lists do not all cover. A title so far behind more often names
- * the year a shop was founded, or no year at all (２０００円 is a price), than one nobody updated. The number is this
- * check's own judgement; Google's page gives none. With both doubts a year is not read at all: २०२३ से आपके शहर में (in
- * your town since 2023) is about a shop. २०२५ से नए नियम, which can be out of date, looks no different and is missed.
+ * A heading year this many or more years after the title's does not count when either of them is uncertain: beside such
+ * a word, or in other digits than 0 to 9, whose founding words are not all known here. A title so far behind more often
+ * names a founding year, or a price (２０００円), than a year nobody updated. This check's own judgement, not Google's.
  */
 const UNCERTAIN_YEARS = 6;
 /** A heading year this many years after the title's is another calendar's: the Nepali one runs 56 to 57 years ahead. */
@@ -51,22 +45,26 @@ const ANY_WORD = /\p{L}+/gu;
 const MIN_TEXT_WORDS = 50;
 
 /**
- * The years a text names as what it is about, in the digits of any script: those without a founding or copyright word.
- * `sure` is false for a year that can still be something else (`UNCERTAIN_YEARS`). Each mention is judged by its own
- * digits and words, because a text can name the same year twice.
+ * The years a text names, in the digits of any script, without those after a `FOUNDING` word. A heading year counts
+ * when it is fewer than `reach` years after the title's; the smaller reach of the two decides. A year with both doubts
+ * is not read at all: २०२३ से आपके शहर में (in your town since 2023) is about a shop. Each mention is judged at its own
+ * place, because a text can name one year twice.
  * @param {string} text
- * @returns {{year: number, sure: boolean}[]}
+ * @returns {{year: number, reach: number}[]}
  */
 function years(text) {
   return [...text.matchAll(FOUR_DIGITS)].flatMap(({ 0: written, index }) => {
     const digits = plainForms(written);
     const end = index + written.length;
-    const before = plainForms(text.slice(Math.max(0, index - 24), index));
+    const before = text.slice(Math.max(0, index - 24), index);
     const after = text.slice(end, end + 24);
-    if (!YEAR.test(digits) || FOUNDING.test(before) || FOUNDING_ELSEWHERE.test(before) || FOUNDING_ELSEWHERE_AFTER.test(after)) return [];
-    const usual = digits === written;
-    const perhaps = PERHAPS_FOUNDING.test(before) || PERHAPS_FOUNDING_AFTER.test(after);
-    return perhaps && !usual ? [] : [{ year: Number(digits), sure: usual && !perhaps }];
+    if (!YEAR.test(digits) || FOUNDING.test(before)) return [];
+    const plain = plainForms(before);
+    const founding = FOUNDING.test(plain) || FOUNDING_ELSEWHERE.test(plain) || FOUNDING_ELSEWHERE_AFTER.test(after);
+    const doubts = [digits !== written, PERHAPS_FOUNDING.test(before) || PERHAPS_FOUNDING_AFTER.test(after)].filter(Boolean).length;
+    if (doubts === 2) return [];
+    const limit = doubts === 1 ? UNCERTAIN_YEARS : OTHER_CALENDAR_YEARS;
+    return [{ year: Number(digits), reach: founding ? 0 : limit }];
   });
 }
 
@@ -125,13 +123,12 @@ const yearStale = {
     for (const page of ctx.indexablePages) {
       const title = firstTitle(page);
       const inTitle = title === null ? [] : years(title);
-      if (inTitle.length === 0) continue;
+      if (!inTitle.some(({ reach }) => reach > 0)) continue;
       const heading = firstH1(page);
       const inHeading = heading === null ? [] : years(heading);
       const titleYear = Math.max(...inTitle.map(({ year }) => year));
-      const titleSure = inTitle.some(({ year, sure }) => sure && year === titleYear);
-      const limit = (/** @type {boolean} */ sure) => titleYear + (sure && titleSure ? OTHER_CALENDAR_YEARS : UNCERTAIN_YEARS);
-      const newer = inHeading.filter(({ year, sure }) => year > titleYear && year < limit(sure)).map(({ year }) => year);
+      const titleReach = Math.max(...inTitle.map(({ year, reach }) => (year === titleYear ? reach : 0)));
+      const newer = inHeading.filter(({ year, reach }) => year > titleYear && year < titleYear + Math.min(reach, titleReach)).map(({ year }) => year);
       const stale = newer.length > 0 && !inHeading.some(({ year }) => year === titleYear);
       results.push(stale ? {
         status: 'fail', url: page.url, selector: 'head > title',
