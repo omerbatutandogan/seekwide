@@ -342,3 +342,18 @@ test('the viewport rule fails a blocking value even when a later one allows zoom
   assert.equal(zoomBlocker('user-scalable=no, user-scalable=yes'), 'user-scalable=no');
   assert.equal(zoomBlocker('maximum-scale=1, maximum-scale=5'), 'maximum-scale=1');
 });
+
+test('a heading of several lines shares its words with the title, and its years are read one by one (rule set 0.3.9)', () => {
+  /** The title, the markup of the h1, what is reported on the page, and what rule set 0.3.8 reported where that was another. @type {[string, string, string[], string[]?][]} */
+  const rows = [
+    ['Horaires d’hiver', 'Nos<br/>horaires', [], ['no_heading_overlap']], ['Kış tarifesi', '<div>Yeni</div><div>Tarifesi</div>', [], ['no_heading_overlap']],
+    ['Prices 2024', 'Prices 2025<br>2026', ['year_stale'], []], ['Prices 2025', 'Prices 2025<br>2026', []],
+    // The page shows two words, so the title names another one: a word cut by a line break is the price of this rule.
+    ['Fahrplan im Winter', 'Fahr<br>plan', ['no_heading_overlap'], []],
+    ['冬の時刻表', '冬の<br>時刻表', []], ['Winter', '<div style="display:inline-block">Win</div><div style="display:inline-block">ter</div>', []],
+  ];
+  for (const [title, h1, reported] of rows) {
+    const { findings } = runChecks(checks, buildContext(makeCrawl({ pages: [readPage('/p', `<h1>${h1}</h1>`, { lang: 'x', title })] })), { modules: ['sxo'], detectedAt: '2026-12-25T00:00:00.000Z' });
+    assert.deepEqual(findings.map((finding) => finding.check_id).filter((id) => id.startsWith('sxo.title.')), reported.map((name) => `sxo.title.${name}`), h1);
+  }
+});

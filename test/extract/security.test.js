@@ -50,6 +50,12 @@ test('a link whose whole text is one punctuation character is concealed; icons a
   assert.deepEqual(found.visible_hosts, ['icons.test', 'labelled.test', 'titled.test', 'letter.test']);
 });
 
+test('a line break or a block does not change what a one-character link is', () => {
+  const found = security('<body>Read more<a href="https://farm.test/x"><div>.</div></a><a href="https://broken.test/">-<br></a><a href="https://two.test/">.<br>.</a></body>');
+  assert.deepEqual(found.hidden_links.map((link) => [link.host, link.how, link.text]), [['farm.test', 'one-character link', '.'], ['broken.test', 'one-character link', '-']]);
+  assert.deepEqual(found.visible_hosts, ['two.test']);
+});
+
 test('content a control on the page opens is not hidden: menus, tabs, accordions, pop-ups, dialogs and modals', () => {
   assert.deepEqual(hiddenHosts(`<body>
 <button aria-controls="faq other">Q</button><div id="faq" hidden><a href="https://a.test/">a</a></div>

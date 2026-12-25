@@ -349,6 +349,14 @@ test('nested headings extract in linear time', () => {
   assertWithin(timed(nested('h2', '')).ms, 4 * withoutEmpty + 300, `48,000 nested headings without text (${Math.round(withoutEmpty)} ms as sections)`);
 });
 
+test('nested headings parse the long style of each element once', () => {
+  // Parsing it again for each heading around it took about 6 s of CPU, thirty times the time of the same markup in <section>s.
+  const nested = (/** @type {string} */ tag) => `<body>${`<${tag}><div style="${'color:red;margin:0;'.repeat(60)}">`.repeat(800)}</body>`;
+  page(nested('section'));
+  const without = cpuMs(() => page(nested('section')));
+  assertWithin(cpuMs(() => page(nested('h2'))), 4 * without + 300, `800 nested headings with a long style on each block (${Math.round(without)} ms as sections)`);
+});
+
 test('a heading reads a bounded part of a large subtree', () => {
   // 500 nested headings around 30,000 text elements: reading every subtree whole would visit 15 million elements and
   // took about 3.5 s of CPU, twenty times the time of the same markup in <section>s, which is timed first on the same
@@ -371,6 +379,41 @@ test('bounded text collection still reads the whole text of an indented card lin
   assert.equal(record.links[0].text, 'Photo Card title Short summary');
   const words = Array.from({ length: 200 }, (_, i) => `w${i}`).join(' ');
   assert.equal(page(`<body><h1>${words}</h1></body>`).headings[0].text.length, 300);
+});
+
+test('a line break or a block divides the words of a heading and of a link, an inline element does not (rule set 0.3.9)', () => {
+  /** Markup, its text, and its text in rule set 0.3.8 where that was another. @type {[string, string, string?][]} */
+  const rows = [
+    ['Nos<br/>horaires', 'Nos horaires', 'Noshoraires'],
+    ['<b>Read<br></b>more', 'Read more', 'Readmore'],
+    ['<div>Yeni</div><div>Tarifesi</div>', 'Yeni Tarifesi', 'YeniTarifesi'],
+    ['Boats<div style="color:red">for hire</div>today', 'Boats for hire today', 'Boatsfor hiretoday'],
+    ['<div><div>Sails</div></div><ul><li>ropes</li><li>paint</li></ul>', 'Sails ropes paint', 'Sailsropespaint'],
+    ['<table><tr><td>Mon</td><td>Tue</td></tr></table>', 'Mon Tue', 'MonTue'],
+    ['Preise 2025<br>2026', 'Preise 2025 2026', 'Preise 20252026'],
+    // The page shows two words, so a word that a break cuts is two, with a soft hyphen before the break too.
+    ['Fahr<br>plan', 'Fahr plan', 'Fahrplan'],
+    ['Donau&shy;<br>dampf', 'Donau\u00AD dampf', 'Donau\u00ADdampf'], ['문의<br>하기', '문의 하기', '문의하기'], ['会社概要<br>ABOUT 2026', '会社概要 ABOUT 2026', '会社概要ABOUT 2026'],
+    // In a writing system without spaces between words, a break is no sign that a word ends. ー belongs to two of them, 𠮷 is a rare character.
+    ['東京の<br>歯医者', '東京の歯医者'], ['冬の<br>時刻表', '冬の時刻表'], ['会社<br>概要', '会社概要'], ['日本<div>料理</div>', '日本料理'],
+    ['お問い<br>合わせ', 'お問い合わせ'], ['ตาราง<br>เวลา', 'ตารางเวลา'], ['サーバー<br>構築', 'サーバー構築'], ['<div>𠮷</div><div>𠮷野家</div>', '𠮷𠮷野家'],
+    ['東京の<br>\n  歯医者', '東京の 歯医者'],
+    ['2026<br>年', '2026 年', '2026年'],
+    ['<span>Win</span>ter', 'Winter'], ['Win<wbr>ter', 'Winter'], ['<big>W</big>inter', 'Winter'], ['<x-letter>W</x-letter>inter', 'Winter'], ['H<sub>2</sub>O', 'H2O'],
+    ['Win&shy;ter', 'Win\u00ADter'], ['Win\0ter', 'Winter'],
+    // The letters of an animated heading, and a class, which says nothing here.
+    ['<div style="display:inline-block">Win</div><div style="DISPLAY: inline-block">ter</div>', 'Winter'], ['<div style="display: contents">Win</div><p style="display:contents">ter</p>', 'Winter'],
+    ['<span class="block">Winter</span><span class="block">Plan</span>', 'WinterPlan'],
+    ['<br>', ''],
+    // Breaks and blocks take nothing from the part of a large card that is read.
+    [`${'<div></div>'.repeat(2000)}<h3>Our boats</h3>`, 'Our boats'],
+  ];
+  for (const [markup, text] of rows) {
+    const record = page(`<body><h1>${markup}</h1><a href="/x">${markup}</a></body>`);
+    // A heading in a heading ends the first one, so the card is read as a link only.
+    if (!markup.includes('<h3>')) assert.equal(record.headings[0].text, text, `heading: ${markup}`);
+    assert.equal(record.links[0].text, text, `link: ${markup.slice(-80)}`);
+  }
 });
 
 test('per-page caps keep the first entries in document order', () => {

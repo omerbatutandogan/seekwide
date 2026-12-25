@@ -181,3 +181,40 @@ test('naming many controls by one large element, and deeply nested labels, cost 
   const labels = time('<label>t'.repeat(60000));
   assertWithin(labels, divs * 6 + 300, `60,000 nested labels (${Math.round(divs)} ms as divs)`);
 });
+
+test('an input has the type a browser gives it, and the written one is kept when HTML does not define it (rule set 0.3.9)', () => {
+  /** The attribute, the type and the written type. Rule set 0.3.8 kept the attribute as the type, trimmed and in lower case. @type {[string, string, string?][]} */
+  const rows = [
+    ['type="phone"', 'text', 'phone'], ['type="Mail"', 'text', 'Mail'], ['type="datetime"', 'text', 'datetime'], [`type="${'x'.repeat(50)}"`, 'text', `${'x'.repeat(29)}…`],
+    // HTML trims nothing, so with a space beside it a type is another word, and the field is a text field that visitors see.
+    ['type="email "', 'text', 'email '], ['type="hidden "', 'text', 'hidden '], ['type="submit "', 'text', 'submit '],
+    ['type="EMAIL"', 'email'], ['type="datetime-local"', 'datetime-local'], ['type="tel"', 'tel'], ['type=""', 'text'], ['', 'text'],
+    // A template puts another type in the place of these.
+    ['type="{{f.type}}"', '{{f.type}}'], ['type="[[type]]"', '[[type]]'], ['type="{%type%}"', '{%type%}'], ['type="<%= t %>"', '<%= t %>'], ['type="${type}"', '${type}'],
+  ];
+  for (const [attribute, type, written] of rows) {
+    const [control] = read(`<input ${attribute} name="n">`).controls;
+    assert.deepEqual([control.type, control.type_written], [type, written], attribute);
+    assert.equal('type_written' in control, written !== undefined, attribute);
+  }
+  assert.deepEqual(read('<input type="hidden" name="n"><input type="submit" name="n">').controls, []);
+  assert.deepEqual(read('<select type="phone" name="s"></select><textarea type="phone" name="a"></textarea>').controls.map((control) => [control.type, control.type_written]), [['select', undefined], ['textarea', undefined]]);
+});
+
+test('hidden content, invisible characters and the title of an icon name no control (rule set 0.3.9)', () => {
+  const empty = (/** @type {number} */ count) => '<i></i>'.repeat(count);
+  // The name source, and the one of rule set 0.3.8 where that was another.
+  for (const [body, source] of /** @type {[string, string, string?][]} */ ([
+    ['<input name="n" aria-label="&#8203;">', 'none', 'aria_label'],
+    ['<label for="n">&#8203;</label><input id="n" name="n">', 'none', 'label'],
+    ['<b id="b"><i aria-hidden="true">Email</i></b><input name="n" aria-labelledby="b">', 'none', 'labelledby'],
+    ['<img id="b" alt="" title="Email"><input name="n" aria-labelledby="b">', 'none', 'labelledby'],
+    ['<label for="n"><img src="x.png" title="Email"></label><input id="n" name="n">', 'label', 'none'], ['<label for="n"><i title="Email"></i></label><input id="n" name="n">', 'none'], ['<label for="n"><i role="img" title="Email"></i></label><input id="n" name="n">', 'label', 'none'],
+    ['<label for="n" hidden><i hidden>Email</i></label><input id="n" name="n">', 'label', 'none'],
+    [`<label for="n">${empty(700)}Email</label><input id="n" name="n">`, 'label', 'none'],
+    ['<b id="b" hidden>Email</b><input name="n" aria-labelledby="b">', 'labelledby'], ['<div hidden><b id="b"><i aria-hidden="true">Email</i></b></div><input name="n" aria-labelledby="b">', 'labelledby'],
+    [`<b id="b">${empty(700)}Email</b><input name="n" aria-labelledby="b">`, 'labelledby'],
+    [`<b id="b">${empty(801)}Email</b><input name="n" aria-labelledby="b">`, 'none'],
+    ['<label><input name="n" title="City"></label>', 'title'],
+  ])) assert.equal(names(body).n, source, body.replaceAll('<i></i>', ''));
+});

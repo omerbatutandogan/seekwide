@@ -42,6 +42,13 @@ export function collapseWhitespace(value) {
 }
 
 /**
+ * True when a text has a character that shows something: neither white space (a no-break space is white space) nor one
+ * that Unicode has ignored in display (the zero-width space, the soft hyphen, the word joiner).
+ * @param {string} text
+ */
+export const hasVisibleText = (text) => /[^\s\p{Default_Ignorable_Code_Point}]/u.test(text);
+
+/**
  * Cut a string to at most `max` characters, marking the cut with an ellipsis,
  * never inside a surrogate pair, and remove what `stripHidden` removes. Page-derived strings are clipped
  * before they are stored or returned so one oversized attribute cannot bloat a

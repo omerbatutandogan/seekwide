@@ -7,6 +7,12 @@ import { isValidAutocomplete, statesNoPurpose } from '../../util/autofill.js';
 import { CRO, DOCS, MAX_NAMED, controlSelector, describeControl, fieldKind, formPages, nameWords, notJudged, pageFields, personalPurpose } from './helpers.js';
 
 /**
+ * The `type` as the page writes it, for a finding's evidence, when HTML does not define it and the field is a text field for that reason.
+ * @param {ControlRecord} control
+ */
+const writtenType = ({ type_written: written }) => (written === undefined ? {} : { type_written: written });
+
+/**
  * One result per html page with one or more form fields (`isField`) that `applies` accepts: a failure names the first that `fails`
  * accepts, and up to `MAX_NAMED` of them with what `detail` adds.
  * @param {CheckContext} ctx
@@ -31,7 +37,7 @@ function perPage(ctx, applies, fails, detail, expected) {
     results.push({
       status: 'fail', url: page.url, selector: controlSelector(bad[0].control, bad[0].index), line: bad[0].control.line,
       evidence: {
-        observed: { controls: bad.length, of: units.length, ...(skipped?.observed ?? {}), examples: bad.slice(0, MAX_NAMED).map(({ control }) => ({ ...describeControl(control), ...detail(control) })) },
+        observed: { controls: bad.length, of: units.length, ...(skipped?.observed ?? {}), examples: bad.slice(0, MAX_NAMED).map(({ control }) => ({ ...describeControl(control), ...writtenType(control), ...detail(control) })) },
         expected,
         ...(skipped ? { detail: skipped.detail } : {}),
       },
@@ -119,9 +125,10 @@ function emailOrPhone(control) {
 const inputTypeGeneric = {
   ...CRO,
   id: 'cro.form.input_type_generic',
+  last_verified: '2026-12-25',
   title: 'Email or phone field typed as plain text',
   description:
-    'Checks inputs whose autocomplete value or name says email or phone for a type other than text. web.dev: "use type="email" for email addresses and type="tel" for phone numbers", which brings up the right keyboard on phones and the browser\'s own validation. A field that takes an email or a user name is left out; the name is read as written, which is why the finding is likely.',
+    'Checks inputs whose autocomplete value or name says email or phone for a type other than text. A type that HTML does not define (type="phone") is text in every browser. web.dev: "use type="email" for email addresses and type="tel" for phone numbers", which brings up the right keyboard on phones and the browser\'s own validation. A field that takes an email or a user name is left out; the name is read as written, which is why the finding is likely.',
   severity: 'low',
   weight: 1,
   impact: 1,

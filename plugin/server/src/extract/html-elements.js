@@ -10,6 +10,7 @@ import { clip, collapseWhitespace } from '../util/strings.js';
 import { isInternalUrl, normalizeUrl } from '../util/url.js';
 import { MAX_LIST_CHARS, attr, insecureUrl, isAriaHidden, lineOf, textChars, textOf, tokens } from './dom.js';
 import { splitCanonicals, variantOf } from './canonical-variant.js';
+import { MAX_NAME_CHARS, labelledbyIds } from './form-markup.js';
 import { parseJsonLd } from './jsonld.js';
 import { MAX_VIDEOS, MAX_VIDEO_EMBEDS, visitMedia } from './media.js';
 import { visitAi } from './ai.js';
@@ -90,6 +91,7 @@ const HEADING_LEVELS = new Map([['h1', 1], ['h2', 2], ['h3', 3], ['h4', 4], ['h5
  * @property {boolean} https          The page was served over https.
  * @property {string} siteHost
  * @property {boolean} includeSubdomains
+ * @property {{index: number, ids: string[]}[]} labelledLinks  The links with `aria-labelledby`: their place in `out.links` and the ids it names.
  * @property {number} listChars       Characters held by the link, image and hreflang lists so far (`MAX_LIST_CHARS`).
  * @property {boolean} upgradeInsecure  The page upgrades insecure requests.
  * @property {boolean} nextFlight     The page has Next.js App Router data scripts.
@@ -246,6 +248,12 @@ export function visitElement(node, frame, state) {
     if (state.out.links.length < MAX_LINKS && state.listChars < MAX_LIST_CHARS) {
       const href = attr(node, 'href');
       const url = href === null ? null : normalizeUrl(href, state.baseUrl);
+      const ids = labelledbyIds(node);
+      if (ids.length > 0) {
+        // Its words are read once the whole page was walked and every id is known; their room is counted now.
+        state.labelledLinks.push({ index: state.out.links.length, ids });
+        state.listChars += MAX_NAME_CHARS;
+      }
       keep(state, state.out.links, {
         href: clip(href ?? '', LIMITS.maxStringLength),
         url,

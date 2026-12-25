@@ -18,6 +18,7 @@ import { enterLandmark } from './media.js';
 import { readMicrodata } from './microdata.js';
 import { readRdfa } from './rdfa.js';
 import { streamedBoundaries } from './react-stream.js';
+import { referencedWords } from './form-markup.js';
 import { emptyForms, formsLimits, formsRecord, formsState, visitForeignElement, visitForms } from './forms.js';
 import { documentSecurity, emptySecurity } from './security.js';
 import { platformSignsOf } from './platform.js';
@@ -106,7 +107,7 @@ export function extractHtml(html, context) {
   /** @type {HtmlState} */
   const state = {
     out, baseUrl, https: context.responseUrl.startsWith('https:'), siteHost: context.siteHost, includeSubdomains: context.includeSubdomains,
-    listChars: 0, upgradeInsecure: context.upgradeInsecure ?? false, nextFlight: false, bodyTitle: false, preloadImages: new Set(), pictures: new WeakMap(),
+    labelledLinks: [], listChars: 0, upgradeInsecure: context.upgradeInsecure ?? false, nextFlight: false, bodyTitle: false, preloadImages: new Set(), pictures: new WeakMap(),
     social: socialState(), ai: aiState(), platform: new Set(), wordpress: wordpressState(), pageUrl: context.responseUrl, jsonldProducts: [],
   };
   /** @type {string[]} */
@@ -196,6 +197,10 @@ export function extractHtml(html, context) {
   out.body_text = (inMain === '' ? collapseWhitespace(content.join('')) : inMain).slice(0, LIMITS.bodyTextChars);
   out.ai = aiRecord(state.ai);
   out.forms = formsRecord(forms, text);
+  for (const { index, ids } of state.labelledLinks) {
+    const words = referencedWords(ids, forms);
+    if (words !== undefined) out.links[index].labelledby = words;
+  }
   const microdata = readMicrodata(document, baseUrl, state.jsonldProducts, context.responseUrl);
   if (microdata.products.length > 0) out.microdata_products = microdata.products;
   const rdfa = readRdfa(document, baseUrl, [...state.jsonldProducts, ...microdata.identities], context.responseUrl);

@@ -2,6 +2,8 @@
 
 import { LIMITS } from '../config.js';
 import { clip } from '../util/strings.js';
+import { UNSPACED } from '../util/words.js';
+import { parseStyle } from './concealment.js';
 
 export const HTML_NS = 'http://www.w3.org/1999/xhtml';
 export const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -21,8 +23,60 @@ export const SVG_NS = 'http://www.w3.org/2000/svg';
  * @property {{startLine: number, endOffset?: number}|null} [sourceCodeLocation]
  */
 
-/** Elements whose text never contributes to anchor text, headings or titles. */
-const NON_TEXT_ELEMENTS = new Set(['script', 'style', 'template', 'noscript']);
+/** Elements whose text never contributes to anchor text, headings, titles or names. */
+export const NON_TEXT_ELEMENTS = new Set(['script', 'style', 'template', 'noscript']);
+
+/**
+ * The line break and the elements that the style sheet of the HTML standard (its section on rendering) lays out as a
+ * block, a list item or a part of a table: words on their two sides are two words. Any other element, a custom one too,
+ * is inline. The visible text of a page (html.js) is read by a coarser list, which its stored word counts and hashes rest on.
+ */
+const DIVIDES_WORDS = new Set([
+  'address', 'article', 'aside', 'blockquote', 'br', 'caption', 'center', 'dd', 'details', 'dialog', 'dir', 'div', 'dl', 'dt',
+  'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hgroup', 'hr', 'legend', 'li',
+  'listing', 'main', 'menu', 'nav', 'ol', 'optgroup', 'option', 'p', 'plaintext', 'pre', 'search', 'section', 'summary', 'table',
+  'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'ul', 'xmp',
+]);
+/** What `textOf` writes where such an element starts and ends: a character that the parser lets into no text. */
+const DIVIDER = '\0';
+/** On the stack of `textOf`, the place where such an element ends. @type {DomNode} */
+const DIVISION_END = { nodeName: '#division' };
+/**
+ * A character of the writing systems that put no space between words, by the scripts it is used with instead of the one
+ * it belongs to: two of them share the sound mark ー, which ends many Japanese words, so it belongs to neither.
+ */
+const UNSPACED_USE = UNSPACED.source.replaceAll('Script=', 'Script_Extensions=');
+/** A divider between two of them, where it is no sign that a word ends (東京の<br>歯医者). The divider comes first, so that other text is passed over quickly. */
+const WITHIN_UNSPACED = new RegExp(`${DIVIDER}(?<=${UNSPACED_USE}${DIVIDER})(?=${UNSPACED_USE})`, 'gu');
+
+/** The style of each element that has one and was asked for it. @type {WeakMap<DomNode, Map<string, string>>} */
+const styles = new WeakMap();
+/** @type {Map<string, string>} */
+const NO_STYLE = new Map();
+
+/**
+ * The declarations of an element's own `style`, parsed once: an element is asked again for each heading, label or
+ * element that gives a name around it, and a page may nest thousands of them.
+ * @param {DomNode} node
+ */
+export function styleOf(node) {
+  const written = attr(node, 'style');
+  if (written === null) return NO_STYLE;
+  let style = styles.get(node);
+  if (style === undefined) {
+    style = parseStyle(written);
+    styles.set(node, style);
+  }
+  return style;
+}
+
+/**
+ * True when a browser shows what stands before, in and after the element apart. One that its own style lays out in the
+ * line (`display: inline-block`, as scripts write around each letter of an animated heading) or gives no box
+ * (`display: contents`) divides nothing.
+ * @param {DomNode} node
+ */
+const dividesWords = (node) => DIVIDES_WORDS.has(node.tagName ?? '') && !/^(?:inline|contents)/.test(styleOf(node).get('display') ?? '');
 
 /**
  * @param {DomNode} node
@@ -78,11 +132,14 @@ export function tokens(value) {
  * `<svg role="img">` logo, an icon, an image) stands in for that element's
  * content, unless the element says `aria-hidden="true"`. The root's own
  * `aria-label` is never read.
+ * Where a line break or a block divides words (`dividesWords`), a space stands between them, except between two
+ * characters of writing systems without spaces (`WITHIN_UNSPACED`).
  * Returned raw: callers collapse whitespace and clip.
  *
  * The walk stops once about `2 * clipLength` characters of collapsed text are
  * collected, or after visiting `8 * clipLength` nodes, and reads at most
- * `2 * clipLength` characters of any one text node, `alt` or label. So the cost of one call is
+ * `2 * clipLength` characters of any one text node, `alt` or label. A style, which may be long, is
+ * parsed once for all calls (`styleOf`). So the cost of one call is
  * bounded whatever the subtree size, and nested headings stay linear.
  * The returned text is complete up to at least `clipLength` collapsed
  * characters unless a single text node holds more than that much whitespace.
@@ -104,11 +161,19 @@ export function textOf(root, withAlt, clipLength, withLabels = false) {
     parts.push(piece);
     collected += piece.replace(/\s+/g, ' ').length;
   };
+  // One divider for a run of them.
+  const divide = () => {
+    if (parts.at(-1) !== DIVIDER) parts.push(DIVIDER);
+  };
   /** @type {DomNode[]} */
   const stack = [...(root.childNodes ?? [])].reverse();
   while (stack.length > 0 && collected < wanted && nodeBudget > 0) {
-    nodeBudget -= 1;
     const node = /** @type {DomNode} */ (stack.pop());
+    if (node === DIVISION_END) {
+      divide();
+      continue;
+    }
+    nodeBudget -= 1;
     if (node.nodeName === '#text') {
       add(node.value ?? '');
       continue;
@@ -126,10 +191,14 @@ export function textOf(root, withAlt, clipLength, withLabels = false) {
       if (alt) add(` ${alt.slice(0, wanted)} `);
       continue;
     }
+    if (dividesWords(node)) {
+      divide();
+      stack.push(DIVISION_END);
+    }
     const children = node.childNodes ?? [];
     for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
   }
-  return parts.join('');
+  return parts.join('').replace(WITHIN_UNSPACED, '').replaceAll(DIVIDER, ' ');
 }
 
 /**
