@@ -2,6 +2,31 @@
 
 Notable changes to Seekwide. Versions follow [semantic versioning](https://semver.org/); the rule set has its own version (`RULES_VERSION`) that changes whenever a check starts reporting something different.
 
+## Unreleased
+
+Fewer wrong findings. Seekwide reads links, page text, robots.txt, sitemaps, structured data, names of buttons and fields, inline styles and web addresses more closely to the way Google, browsers and the standards read them. Rule sets 0.3.8, 0.3.9 and 0.3.10: no check is added or removed, so the audit still has 172 checks, 115 of them scored, but several checks now report less and some report more, so the findings and scores of a site can differ from its last audit. No skill and no tool description changes; `page_get` can show one more field, `canonical_variants`.
+
+### Added
+
+- **A benchmark for contributors.** `node bench/run.js` measures a change to the server against 493 labelled expectations on 75 small test sites, the branches the tests take, the complexity of the code and the work an audit needs (`bench/README.md`). It is not part of the plugin.
+
+### Changed
+
+- **Links and canonicals as Google describes them** (rule set 0.3.8). `rel` values are divided at commas as well as at spaces. A link that only a script router opens (`routerLink`) is reported as not crawlable; a script that only reloads the page or shows a message is a control, like one that prints, goes back or closes, and is no longer reported. "website" and "article" are generic link texts. A nofollow link to an address that leads off the site is no mistake. A canonical with `hreflang`, `lang`, `media` or `type` is about one variant of the page, which Google does not use: it is kept apart, `page_get` shows it as `canonical_variants`, and the finding on a missing canonical says so.
+- **Page text by the rules of its language** (rule set 0.3.8). Words in Chinese, Japanese, Thai, Lao, Khmer and Burmese are counted and compared as words. Titles and descriptions are the same or not by the letter case of the page's language (Turkish `İ` and `ı`, German `ß`). Titles are divided at full-width separators too, and no longer at a minus sign (`Offer: -15 %`). `seo.local.inconsistent` takes `Lange Straße 5` and `LANGE STRASSE 5` for one address. The check for an old year in the title reads years in the digits of every script and leaves founding years alone. Known limits: in other digits than 0 to 9, a year six or more years back is not reported, and a founding year of the last few years can be.
+- **robots.txt grouped as RFC 9309 says** (rule set 0.3.9). Only `Allow` and `Disallow` end a group; a `Crawl-delay` between two `User-agent` lines no longer does (a blank line never did). A file with `User-agent: *`, `Crawl-delay: 10`, `User-agent: BadBot` and `Disallow: /` therefore closes the whole site: Seekwide now reports that as critical, keeps to it itself, and says how to divide the group.
+- **More sitemaps are read** (rule set 0.3.9). RSS 2.0 and Atom 1.0 feeds count as sitemaps. A sitemap with an `&` that XML does not allow is reported, and its addresses are still used. Up to nine sitemap files are read instead of five.
+- **More of what JSON-LD gives only by `@id` is read** from the object with that `@id` (rule set 0.3.9): addresses, which counted as missing; coordinates, whose precision is now checked; the link of an author who has a name; and authors described inside another object. Authors at the top level and in the `@graph` were read before.
+- **Buttons and fields are named as screen readers name them** (rule set 0.3.9): by their label and by the elements `aria-labelledby` names, not by hidden parts or invisible characters. `aria-labelledby` names a link too, and invisible characters are no link text any more. A line break or a block divides words in headings, links and captions. An input whose `type` HTML does not define (`type="phone"`) is a text field: `cro.form.input_type_generic` says so, and `cro.form.autocomplete_missing` looks at it as at other fields.
+- **Inline styles are read as CSS cascades them** (rule set 0.3.10): `margin`, `padding`, `inset`, their logical forms and `font` count as the longhands they set, an `!important` declaration wins over a later one without it, and a minimum size wins over a size. Links hidden with `margin: 0 0 0 -9999px` or `font: 1px/1px Arial` are found; a frame with `width: 1px; min-width: 100%` is no longer called hidden, and one with a maximum size of 2 pixels or less is.
+- **Web addresses are read by their parts** (rule set 0.3.10). Pages of one paginated list (`/news`, `/news?page=2`, `/news/page/3/`) are no longer duplicates of each other because they share a title or description, as Google says of such pages. A file name with an underscore as `alt` text (`red_boat`) is also found on a resized copy of the image and behind an image service, and a description that names a format ("Folder with the new logo.svg") is no longer called a file name. `sxo.interstitial.redirect_gate` counts only a parameter that holds an address.
+- **Clearer advice.** For a closed site and a blocked AI crawler it says what to change when one group of robots.txt names several crawlers; for a broken sitemap it names feeds and says how to write an `&`.
+- **A damaged `server_logs.json` is said to be replaced with `log_import`**, no longer with `search_data_import`.
+
+### Fixed
+
+- **A damaged import can always be replaced.** A stored log import with a month such as 13, and any stored import whose file hash was not a text, ended in an internal error that also stopped a new import; both are named and replaced now. A stored import with `null` in place of a date is refused as damaged.
+
 ## 0.25.0 (2026-12-22)
 
 Internal link suggestions: which page mentions a search without linking to its page, with the sentence, in a new part of the report and step by step in `/seekwide:plan`. Rule set 0.3.7: `seo.keywords.unlinked_mention` reads each page's own content whole, in the page's language, and shows where the search stands; it can report more pages, and no longer counts menus or footers as mentions. It is information only and never scored, so the audit still has 172 checks, 115 of them scored, and no score changes. What Claude Code sees changes: `/seekwide:plan` has a part for internal links.
