@@ -15,23 +15,31 @@ const YEAR = /^(?:199\d|20\d\d)$/;
  */
 const FOUNDING = /(?:\bsince|\best\.?|\bestablished(?:\s+in)?|\bfounded(?:\s+in)?|©|\(c\)|\bcopyright|\bseit|\bgegr(?:ü|ue)ndet(?:\s+im)?|\bdepuis|\bfond(?:é|e)e?\s+en|\bdesde|\bfundad[oa]\s+en|\bdal|\bfondat[oa]\s+nel|\bkurulu(?:ş|s))[\s:,.-]*$/iu;
 /**
- * The same in Arabic, Hindi and Bengali, before the year or after it (1998 में स्थापित). Here the text still counts as
- * naming the year, so that these words can take a finding away but never make one. So it is with the words above when
- * they are written in full-width characters (Since：2023).
+ * The same in Arabic (since, founded), Hindi and Bengali (founded), before the year or after it: 1998 में स्थापित means
+ * founded in 1998. Here the text still counts as naming the year, so that these words can take a finding away but
+ * never make one. So it is with the words above where full-width or invisible characters hide them (Since：2023).
  */
-const FOUNDING_ELSEWHERE = /(?<![\p{L}\p{M}])(?:(?:منذ|تأسست?)(?:\s+(?:عام|سنة|في))*|स्थापित|স্থাপিত|প্রতিষ্ঠিত)[\s:,.-]*$/u;
+const FOUNDING_ELSEWHERE = /(?<![\p{L}\p{M}])(?:(?:منذ|تأسست?)(?:\s+(?:(?:ال)?عام|سنة|في))*|स्थापित|স্থাপিত|প্রতিষ্ঠিত)[\s:ঃ,.-]*$/u;
 const FOUNDING_ELSEWHERE_AFTER = /^\s*(?:में\s+स्थापित|সালে\s+(?:স্থাপিত|প্রতিষ্ঠিত))(?![\p{L}\p{M}])/u;
 /**
- * Words that stand beside a founding year and beside the year a page is about (2025 से: since, or from, 2025), and so
- * leave it uncertain. A longer word that ends like the first or begins like one of the others is another word: सेल
- * is a sale. Japanese has no spaces between words, so there every mention counts.
+ * Words that go with a founding year and with the year a page is about, and so leave it uncertain. Before the year they
+ * mean a founding: स्थापना (Hindi), but not at the end of a longer word (घटस्थापना is a feast), and 創業, 設立 and 創立
+ * (Japanese), which count inside longer words too, because Japanese puts no spaces between words.
  */
 const PERHAPS_FOUNDING = /(?:(?<![\p{L}\p{M}])स्थापना|創業|設立|創立)[^\p{Nd}]{0,12}$/u;
-const PERHAPS_FOUNDING_AFTER = /^\s*(?:(?:से|पासून|देखि|(?:সাল\s+)?থেকে|(?:ء\s*)?سے)(?![\p{L}\p{M}])|年?\s*[にの]?(?:創業|設立|創立))/u;
+/**
+ * After the year they mean since or from: से (Hindi), पासून (Marathi, with its endings too), देखि (Nepali), থেকে
+ * (Bengali) and سے (Urdu). Any other longer word is another word: सेल is Hindi for a sale. The Japanese words count
+ * here as well.
+ */
+const PERHAPS_FOUNDING_AFTER = /^\s*(?:पासून|(?:से|देखि|(?:সাল\s+)?থেকে|(?:ء\s*)?سے)(?![\p{L}\p{M}])|年?\s*[にの]?(?:創業|設立|創立))/u;
+/** Characters nobody sees, such as a zero-width joiner or a soft hyphen: inside a word they would hide it. */
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
 /**
  * A heading year this many or more years after the title's does not count when either of them is uncertain: beside such
- * a word, or in other digits than 0 to 9, whose founding words are not all known here. A title so far behind more often
- * names a founding year, or a price (２０００円), than a year nobody updated. This check's own judgement, not Google's.
+ * a word, or in other digits than 0 to 9, whose founding words are not all known here. So far behind, a title more
+ * often names a founding year or a price (２０００円, 2000 yen) than a year nobody updated. Google names no limit; this
+ * one is the check's own judgement.
  */
 const UNCERTAIN_YEARS = 6;
 /** A heading year this many years after the title's is another calendar's: the Nepali one runs 56 to 57 years ahead. */
@@ -46,9 +54,9 @@ const MIN_TEXT_WORDS = 50;
 
 /**
  * The years a text names, in the digits of any script, without those after a `FOUNDING` word. A heading year counts
- * when it is fewer than `reach` years after the title's; the smaller reach of the two decides. A year with both doubts
- * is not read at all: २०२३ से आपके शहर में (in your town since 2023) is about a shop. Each mention is judged at its own
- * place, because a text can name one year twice.
+ * when it is fewer than `reach` years after the title's; the smaller reach of the two decides. With both doubts a year
+ * has reach 0, like a founding year: the text names it, but no finding rests on it (२०२३ से: since 2023, or from 2023).
+ * Each mention is judged at its own place, because a text can name one year twice.
  * @param {string} text
  * @returns {{year: number, reach: number}[]}
  */
@@ -57,14 +65,14 @@ function years(text) {
     const digits = plainForms(written);
     const end = index + written.length;
     const before = text.slice(Math.max(0, index - 24), index);
-    const after = text.slice(end, end + 24);
+    const after = text.slice(end, end + 24).replace(INVISIBLE, '');
     if (!YEAR.test(digits) || FOUNDING.test(before)) return [];
-    const plain = plainForms(before);
+    const plain = plainForms(before).replace(INVISIBLE, '');
     const founding = FOUNDING.test(plain) || FOUNDING_ELSEWHERE.test(plain) || FOUNDING_ELSEWHERE_AFTER.test(after);
-    const doubts = [digits !== written, PERHAPS_FOUNDING.test(before) || PERHAPS_FOUNDING_AFTER.test(after)].filter(Boolean).length;
-    if (doubts === 2) return [];
-    const limit = doubts === 1 ? UNCERTAIN_YEARS : OTHER_CALENDAR_YEARS;
-    return [{ year: Number(digits), reach: founding ? 0 : limit }];
+    const otherDigits = digits !== written;
+    const besideWord = PERHAPS_FOUNDING.test(plain) || PERHAPS_FOUNDING_AFTER.test(after);
+    if (founding || (otherDigits && besideWord)) return [{ year: Number(digits), reach: 0 }];
+    return [{ year: Number(digits), reach: otherDigits || besideWord ? UNCERTAIN_YEARS : OTHER_CALENDAR_YEARS }];
   });
 }
 
@@ -106,7 +114,7 @@ const yearStale = {
   id: 'sxo.title.year_stale',
   title: 'Title names an older year than the heading',
   description:
-    'Checks indexable pages whose title names a year (1990–2099, in the digits of any script; not one that a word such as since, est., founded or © makes a founding or copyright year) for a main heading (<h1>) that names a newer one the title does not. When one of the two may be something else, such as a founding year (by the words beside it, or because it is not written in the digits 0 to 9), only a heading up to five years newer counts; a year with both doubts is not read. Google names "Obsolete <title> elements": its example is a title "2020 admissions criteria" on a page whose visible heading says 2021, and it then uses the heading\'s date. A page can mean an older year on purpose, which is why the finding is likely.',
+    'Checks indexable pages whose title names a year (1990–2099, in the digits of any script; not one that a word such as since, est., founded or © makes a founding or copyright year) for a main heading (<h1>) that names a newer one the title does not. When one of the two may be something else, such as a founding year (by the words beside it, or because it is not written in the digits 0 to 9), only a heading up to five years newer counts; a year with both doubts never makes a finding. Google names "Obsolete <title> elements": its example is a title "2020 admissions criteria" on a page whose visible heading says 2021, and it then uses the heading\'s date. A page can mean an older year on purpose, which is why the finding is likely.',
   severity: 'low',
   weight: 2,
   impact: 2,
