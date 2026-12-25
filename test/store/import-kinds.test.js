@@ -2,7 +2,7 @@
 // A `.seekwide/` folder can arrive with a repository, so each damaged file here is one someone could plant.
 // The page exports, and more damaged site-wide imports, are in imports.test.js.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -29,7 +29,8 @@ const record = (source, rest) => ({ schema_version: 1, source, imported_at: AT, 
 const LINK = { url: URL_B, last_crawled: '2026-01-02' };
 const AI_DAY = { date: '2026-01-01', citations: 3, cited_pages: 2 };
 
-const MONTH = { month: '2026-01', reviews: 3, stars: [1, 1, 0, 0, 1], replied: 0 };
+/** Two reviews of 1 star and one of 2 stars, so that counting either of them twice is noticed. One of the three has a reply. */
+const MONTH = { month: '2026-01', reviews: 7, stars: [2, 1, 0, 0, 4], replied: 1 };
 const REVIEW = { submitted: '2026-01-03', stars: 1, language: 'en', version_code: '12', link: 'https://play.google.com/console/x' };
 /** A review of the same day and stars, of which the export says nothing else. */
 const BARE = { submitted: '2026-01-03', stars: 1, language: null, version_code: null, link: null };
@@ -186,7 +187,7 @@ const KINDS = [
   },
   {
     save: 'saveReviewImport', load: 'loadReviewImport',
-    valid: record('google_play_reviews', { apps: [APP], counts: { ...TABLES, reviews: 3, duplicates: 0, skipped_rows: 0 } }),
+    valid: record('google_play_reviews', { apps: [APP], counts: { ...TABLES, reviews: 7, duplicates: 0, skipped_rows: 0 } }),
     damaged: [
       [{ schema_version: 2 }, 'schema_version is not one this version reads'],
       [{ apps: [] }, 'apps is not a list of apps'],
@@ -199,12 +200,13 @@ const KINDS = [
       [app({ months: [MONTH, MONTH] }), 'months are not valid or not in order'],
       [app({ months: [{ ...MONTH, month: '2026-13' }] }), 'months are not valid or not in order'],
       [app({ months: [{ ...MONTH, note: 'x' }] }), 'months are not valid or not in order'],
-      [app({ months: [{ ...MONTH, stars: [3] }] }), 'months has counts that are not valid'],
-      [app({ months: [{ ...MONTH, replied: 4 }] }), 'months has counts that do not add up'],
-      [app({ unanswered_total: 3 }), 'unanswered_total is not valid'],
+      [app({ months: [{ ...MONTH, stars: [7] }] }), 'months has counts that are not valid'],
+      [app({ months: [{ ...MONTH, replied: 8 }] }), 'months has counts that do not add up'],
+      [app({ unanswered_total: 4 }), 'unanswered_total is not valid'],
       [app({ unanswered_total: -1 }), 'unanswered_total is not valid'],
       [app({ unanswered: null }), 'unanswered is not a list of the kept reviews'],
       [app({ unanswered: [REVIEW] }), 'unanswered is not a list of the kept reviews'],
+      [app({ unanswered_total: 3 }), 'unanswered is not a list of the kept reviews'],
       [app({ unanswered: [{ ...REVIEW, submitted: '2026-01-02' }, REVIEW] }), 'unanswered is not in order'],
       [app({ unanswered: [{ ...REVIEW, stars: 2 }, REVIEW] }), 'unanswered is not in order'],
       [review({ note: 'x' }), 'unanswered has a review with fields the plugin does not write'],
@@ -218,9 +220,9 @@ const KINDS = [
       [review({ link: 'https://evil.example/' }), 'unanswered has a link that is not a Play Console address'],
       [review({ link: 'no address' }), 'unanswered has a link that is not a Play Console address'],
       [review({ link: 5 }), 'unanswered has a link that is not a Play Console address'],
-      [{ counts: { ...TABLES, reviews: 3, duplicates: 0 } }, 'counts does not hold valid numbers'],
-      [{ counts: { ...TABLES, reviews: 4, duplicates: 0, skipped_rows: 0 } }, 'counts does not match the apps'],
-      [{ counts: { tables: 1, other_tables: 1, reviews: 3, duplicates: 0, skipped_rows: 0 } }, 'counts does not match the apps'],
+      [{ counts: { ...TABLES, reviews: 7, duplicates: 0 } }, 'counts does not hold valid numbers'],
+      [{ counts: { ...TABLES, reviews: 8, duplicates: 0, skipped_rows: 0 } }, 'counts does not match the apps'],
+      [{ counts: { tables: 1, other_tables: 1, reviews: 7, duplicates: 0, skipped_rows: 0 } }, 'counts does not match the apps'],
     ],
   },
   {
@@ -244,7 +246,7 @@ const KINDS = [
   },
   {
     save: 'saveSocialImport', load: 'loadSocialImport',
-    valid: record('social_search_terms', { period: null, rows: [TERM, { ...TERM, term: 'b' }, { ...TERM, term: 'c', views: null }, { ...TERM, platform: 'x' }], counts: ROWS }),
+    valid: record('social_search_terms', { file: { ...FILE, path: 'report.xlsx', format: 'xlsx' }, period: null, rows: [TERM, { ...TERM, term: 'b' }, { ...TERM, term: 'c', views: null }, { ...TERM, platform: 'x' }], counts: ROWS }),
     damaged: [
       [{ file: { ...FILE, path: 'report.csv ' } }, 'file is not a valid description of the imported file'],
       [{ period: NO_DATES }, 'period is not valid'],
@@ -259,8 +261,8 @@ const KINDS = [
   },
   {
     save: 'saveReachImport', load: 'loadReachImport',
-    // The path of a reach export is kept as it is, format characters included, up to 300 characters.
-    valid: record('tiktok_overview', { file: { ...FILE, path: `${'folder/'.repeat(41)}Overview\u202e.csv` }, period: { ...PERIOD, from: 'user' }, days: [DAY, { ...DAY, date: '2026-01-02', video_views: -1 }], totals: DAY_TOTALS, counts: { negative_values: 1 } }),
+    // The longest path that is stored: 300 characters.
+    valid: record('tiktok_overview', { file: { ...FILE, path: `${'folder/'.repeat(41)}Overview1.csv` }, period: { ...PERIOD, from: 'user' }, days: [DAY, { ...DAY, date: '2026-01-02', video_views: -1 }], totals: DAY_TOTALS, counts: { negative_values: 1 } }),
     damaged: [
       [{ period: { ...PERIOD, from: 'posts' } }, 'period is not valid'],
       [{ period: { ...PERIOD, start: '2026-01-03', from: 'user' } }, 'period is not valid'],
@@ -372,9 +374,9 @@ describe('every kind of stored import', () => {
       await mkdir(path.join(project, '.seekwide', 'imports'), { recursive: true });
       for (const [change, problem] of damaged) {
         const value = { ...valid, ...change };
-        await assert.rejects(saveIt(project, value), coded('IMPORT_INVALID', `The ${log ? 'log import' : 'import'} could not be saved: ${problem}.`));
+        await assert.rejects(saveIt(project, value), coded('IMPORT_INVALID', `The ${log ? 'log import' : 'import'} could not be saved: ${problem}.`), problem);
         await writeFile(path.join(project, relative), JSON.stringify(value));
-        await assert.rejects(loadIt(project, source), coded('IMPORT_CORRUPT', `The ${log ? 'log import' : 'imported search data'} in ${relative} is damaged or was not written by Seekwide: ${problem}.`));
+        await assert.rejects(loadIt(project, source), coded('IMPORT_CORRUPT', `The ${log ? 'log import' : 'imported search data'} in ${relative} is damaged or was not written by Seekwide: ${problem}.`), problem);
       }
     });
   }
@@ -397,6 +399,26 @@ describe('every kind of stored import', () => {
       await mkdir(path.join(planted, '.seekwide', 'imports'), { recursive: true });
       await writeFile(path.join(planted, '.seekwide', 'imports', 'server_logs.json'), ' '.repeat(store.LOG_STORE_BYTES + 1));
       await assert.rejects(store.loadLogImport(planted), { code: 'STORE_FILE_TOO_LARGE' });
+    } finally {
+      await rm(planted, { recursive: true, force: true });
+    }
+  });
+
+  it('no kind is read through a .seekwide that is a link', async () => {
+    const planted = await mkdtemp(path.join(os.tmpdir(), 'seekwide-import-link-'));
+    const linked = path.join(planted, 'project');
+    const outside = path.join(planted, 'outside');
+    /** @type {[keyof typeof store, string, object][]} */
+    const files = KINDS.map(({ load, valid }) => [load, valid.source, valid]);
+    files.push(['loadPageImports', 'google_search_console_pages', { schema_version: 1, pages: [] }]);
+    try {
+      await mkdir(path.join(outside, 'imports'), { recursive: true });
+      await mkdir(linked);
+      await symlink(outside, path.join(linked, '.seekwide'));
+      for (const [load, source, value] of files) {
+        await writeFile(path.join(outside, 'imports', `${source}.json`), JSON.stringify(value));
+        await assert.rejects(/** @type {any} */ (store[load])(linked, source), { code: 'UNSAFE_STORE' }, source);
+      }
     } finally {
       await rm(planted, { recursive: true, force: true });
     }

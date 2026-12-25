@@ -57,11 +57,11 @@ function datesProblem(rows, source) {
  * @returns {string|null}
  */
 function periodProblem(period, dates) {
-  const known = hasKeys(period, ['start', 'end', 'from']);
+  const hasPeriodKeys = hasKeys(period, ['start', 'end', 'from']);
   if (dates.length > 0) {
-    return known && period.from === 'file' && period.start === dates[0].date && period.end === dates[dates.length - 1].date ? null : 'period does not match the dates';
+    return hasPeriodKeys && period.from === 'file' && period.start === dates[0].date && period.end === dates[dates.length - 1].date ? null : 'period does not match the dates';
   }
-  return period === null || (known && period.from === 'user' && isRange(period)) ? null : 'period is not a valid range of dates';
+  return period === null || (hasPeriodKeys && period.from === 'user' && isRange(period)) ? null : 'period is not a valid range of dates';
 }
 
 /**

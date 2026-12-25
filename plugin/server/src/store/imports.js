@@ -54,35 +54,38 @@ export const LOG_STORE_BYTES = 1024 * 1024;
  * @typedef {Object} ImportKind
  * @property {readonly string[]} sources  Its sources, each the name of a file.
  * @property {(value: unknown, source: any) => string|null} problemOf  What is wrong with a record of that source, or null.
- * @property {string} from       What a source of it is called in the error for an unknown one.
- * @property {string} [what]     What the messages call a record of it; "import" when not given.
- * @property {string} [whole]    What the message about a record that is too large calls it; `what` when not given.
- * @property {string} [damaged]  What the message about a damaged file calls it; "imported search data" when not given.
- * @property {number} [maxBytes] `IMPORT_STORE_BYTES` when not given.
+ * @property {string} sourceName      What a source of it is called in the error for an unknown one.
+ * @property {string} [what]          What the messages call a record of it; "import" when not given.
+ * @property {string} [tooLargeName]  What the message about a record that is too large calls it; `what` when not given.
+ * @property {string} [damagedName]   What the message about a damaged file calls it; "imported search data" when not given.
+ * @property {number} [maxBytes]      `IMPORT_STORE_BYTES` when not given.
  */
 
 /** @type {ImportKind} */
-const SEARCH = { sources: IMPORT_SOURCES, problemOf: importProblem, from: 'import' };
+const SEARCH = { sources: IMPORT_SOURCES, problemOf: importProblem, sourceName: 'import' };
 /** The page exports of Search Console, one entry per page: a file of its own beside the site-wide import. @type {ImportKind} */
-const PAGES = { sources: ['google_search_console_pages'], problemOf: pageImportsProblem, from: 'page import', what: 'page import', whole: 'page imports' };
+const PAGES = { sources: ['google_search_console_pages'], problemOf: pageImportsProblem, sourceName: 'page import', what: 'page import', tooLargeName: 'page imports' };
 /** @type {ImportKind} */
-const LOGS = { sources: ['server_logs'], problemOf: logImportProblem, from: 'log import', what: 'log import', damaged: 'log import', maxBytes: LOG_STORE_BYTES };
+const LOGS = { sources: ['server_logs'], problemOf: logImportProblem, sourceName: 'log import', what: 'log import', damagedName: 'log import', maxBytes: LOG_STORE_BYTES };
 /** @type {ImportKind} */
-const AI = { sources: AI_SOURCES, problemOf: aiImportProblem, from: 'AI import' };
+const AI = { sources: AI_SOURCES, problemOf: aiImportProblem, sourceName: 'AI import' };
 /** @type {ImportKind} */
-const LINKS = { sources: LINK_SOURCES, problemOf: linkImportProblem, from: 'Links report' };
+const LINKS = { sources: LINK_SOURCES, problemOf: linkImportProblem, sourceName: 'Links report' };
 /** @type {ImportKind} */
-const REVIEWS = { sources: REVIEW_SOURCES, problemOf: reviewImportProblem, from: 'reviews report' };
+const REVIEWS = { sources: REVIEW_SOURCES, problemOf: reviewImportProblem, sourceName: 'reviews report' };
 /** @type {ImportKind} */
-const YOUTUBE = { sources: YOUTUBE_SOURCES, problemOf: youtubeImportProblem, from: 'YouTube Studio' };
+const YOUTUBE = { sources: YOUTUBE_SOURCES, problemOf: youtubeImportProblem, sourceName: 'YouTube Studio' };
 /** @type {ImportKind} */
-const SOCIAL = { sources: SOCIAL_SOURCES, problemOf: socialImportProblem, from: 'social search' };
+const SOCIAL = { sources: SOCIAL_SOURCES, problemOf: socialImportProblem, sourceName: 'social search' };
 /** @type {ImportKind} */
-const REACH = { sources: REACH_SOURCES, problemOf: reachImportProblem, from: 'social reach' };
+const REACH = { sources: REACH_SOURCES, problemOf: reachImportProblem, sourceName: 'social reach' };
 /** @type {ImportKind} */
-const KEYWORDS = { sources: KEYWORD_SOURCES, problemOf: keywordImportProblem, from: 'keyword research' };
+const KEYWORDS = { sources: KEYWORD_SOURCES, problemOf: keywordImportProblem, sourceName: 'keyword research' };
 /** @type {ImportKind} */
-const TRENDS = { sources: TRENDS_SOURCES, problemOf: trendsImportProblem, from: 'Google Trends' };
+const TRENDS = { sources: TRENDS_SOURCES, problemOf: trendsImportProblem, sourceName: 'Google Trends' };
+
+/** The largest file a kind may have, in bytes. @param {ImportKind} kind */
+const maxBytesOf = ({ maxBytes = IMPORT_STORE_BYTES }) => maxBytes;
 
 /**
  * @param {string} projectDir
@@ -90,7 +93,7 @@ const TRENDS = { sources: TRENDS_SOURCES, problemOf: trendsImportProblem, from: 
  * @param {string} source
  */
 function importPaths(projectDir, kind, source) {
-  if (!kind.sources.includes(source)) throw new TypeError(`Unknown ${kind.from} source ${JSON.stringify(source)}.`);
+  if (!kind.sources.includes(source)) throw new TypeError(`Unknown ${kind.sourceName} source ${JSON.stringify(source)}.`);
   const paths = projectPaths(projectDir);
   const dir = path.join(paths.root, 'imports');
   return { dir, file: path.join(dir, `${source}.json`), relative: `.seekwide/imports/${source}.json`, paths };
@@ -111,12 +114,13 @@ function importPaths(projectDir, kind, source) {
  */
 async function saveImport(projectDir, kind, source, record) {
   const { dir, file, relative, paths } = importPaths(projectDir, kind, source);
-  const { what = 'import', whole = what, maxBytes = IMPORT_STORE_BYTES } = kind;
+  const { what = 'import', tooLargeName = what } = kind;
+  const maxBytes = maxBytesOf(kind);
   const problem = kind.problemOf(record, source);
   if (problem !== null) throw storeError('IMPORT_INVALID', `The ${what} could not be saved: ${problem}.`);
   const text = `${JSON.stringify(record)}\n`;
   if (Buffer.byteLength(text, 'utf8') > maxBytes) {
-    throw storeError('IMPORT_TOO_LARGE', `The ${whole} would take more than ${maxBytes / 1048576} MB, the most Seekwide stores.`);
+    throw storeError('IMPORT_TOO_LARGE', `The ${tooLargeName} would take more than ${maxBytes / 1048576} MB, the most Seekwide stores.`);
   }
   await ensureProject(projectDir);
   await makeRealDirs([paths.root, dir], paths.projectDir);
@@ -142,17 +146,19 @@ async function loadImport(projectDir, kind, source) {
   if (!(await assertRealDir(paths.root, paths.projectDir)) || !(await assertRealDir(dir, paths.projectDir))) return null;
   let text;
   try {
-    text = await readStoreFile(file, kind.maxBytes ?? IMPORT_STORE_BYTES, paths.projectDir);
+    text = await readStoreFile(file, maxBytesOf(kind), paths.projectDir);
   } catch (error) {
     if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return null;
     throw error;
   }
   const { value, problem } = parseRecord(text, (record) => kind.problemOf(record, source));
   if (problem === null) return value;
-  throw storeError('IMPORT_CORRUPT', `The ${kind.damaged ?? 'imported search data'} in ${relative} is damaged or was not written by Seekwide: ${problem}.`);
+  throw storeError('IMPORT_CORRUPT', `The ${kind.damagedName ?? 'imported search data'} in ${relative} is damaged or was not written by Seekwide: ${problem}.`);
 }
 
 /**
+ * The record in a stored text and what is wrong with it: the problem of a valid record is null, and a text that is not
+ * JSON has a problem but no record.
  * @param {string} text
  * @param {(value: unknown) => string|null} problemOf
  * @returns {{value?: any, problem: string|null}}

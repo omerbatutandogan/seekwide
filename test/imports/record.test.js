@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { IMPORT_MAX_BYTES } from '../../plugin/server/src/imports/read-file.js';
-import { hasCounts, hasKeys, headProblem, isDate, isFileEntry, isFilledText, isFilterList, isList, isObject, isPeriod, isText, isTime, isTrimmedText, isUrl } from '../../plugin/server/src/imports/record.js';
+import { hasCounts, hasKeys, headProblem, isDate, isFileEntry, isFilledList, isFilledText, isFilterList, isObject, isPeriod, isText, isTime, isTrimmedText, isUrl } from '../../plugin/server/src/imports/record.js';
 
 const FILE = { path: 'exports/report.csv', format: 'csv', bytes: 10, sha256: 'a'.repeat(64) };
 
@@ -32,7 +32,7 @@ describe('the small forms of a stored import', () => {
 
   it('take normalized web addresses, lists that are not empty and short filters', () => {
     assert.deepEqual(['https://a.example/', 'https://A.example', 'javascript:1', `https://a.example/${'x'.repeat(3000)}`, null].map(isUrl), [true, false, false, false, false]);
-    assert.deepEqual([[1], [], [1, 2, 3], { length: 1 }, null].map((value) => isList(value, 2)), [true, false, false, false, false]);
+    assert.deepEqual([[1], [], [1, 2, 3], { length: 1 }, null].map((value) => isFilledList(value, 2)), [true, false, false, false, false]);
     assert.equal(isFilterList([{ name: 'Country', value: '' }], 1), true);
     for (const filters of [null, [{ name: 'a', value: 'b' }, { name: 'c', value: 'd' }], [{ name: 'a' }], [{ name: 'a', value: 1 }], [{ name: 'a\nb', value: 'c' }]]) assert.equal(isFilterList(filters, 1), false);
   });

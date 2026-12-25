@@ -4,7 +4,7 @@
 // checked against the form the plugin writes, and a file with any other form
 // is refused as damaged. The problem names the field, never its value.
 
-/** @import { ImportSource, SearchImport } from '../imports/parse.js' */
+/** @import { ImportSource } from '../imports/parse.js' */
 
 import { TABLE_LIMITS } from '../imports/csv.js';
 import { IMPORT_SCHEMA_VERSION, MAX_PAGE_IMPORTS, PAGE_IMPORT_SCHEMA_VERSION } from '../imports/parse.js';
@@ -154,13 +154,4 @@ export function pageImportsProblem(value) {
     if (i > 0 && data.pages[i - 1].url >= entry.url) return 'pages are not in order of address or name an address twice';
   }
   return null;
-}
-
-/**
- * @param {unknown} value
- * @param {ImportSource} source
- * @returns {value is SearchImport}
- */
-export function isSearchImport(value, source) {
-  return importProblem(value, source) === null;
 }

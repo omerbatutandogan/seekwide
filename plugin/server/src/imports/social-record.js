@@ -7,7 +7,7 @@
 /** @import { SocialSource, SocialTables } from './social-data.js' */
 
 import { TABLE_LIMITS } from './csv.js';
-import { hasCounts, hasKeys, headProblem, isCount, isList, isPeriod, isTrimmedText } from './record.js';
+import { hasCounts, hasKeys, headProblem, isCount, isFilledList, isPeriod, isTrimmedText } from './record.js';
 import { SOCIAL_PLATFORMS, SOCIAL_SOURCES, TERM_CHARS } from './social-data.js';
 
 export const SOCIAL_IMPORT_SCHEMA_VERSION = 1;
@@ -44,7 +44,7 @@ export function socialImportProblem(value, source) {
   if (head !== null) return head;
   const data = /** @type {Record<string, any>} */ (value);
   if (!isPeriod(data.period)) return 'period is not valid';
-  if (!isList(data.rows, TABLE_LIMITS.maxRows)) return 'rows is not a list';
+  if (!isFilledList(data.rows, TABLE_LIMITS.maxRows)) return 'rows is not a list';
   /** @type {Set<string>} */
   const keys = new Set();
   let last = null;

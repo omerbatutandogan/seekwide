@@ -5,7 +5,7 @@
 
 /** @import { ReviewSource, ReviewTables } from './reviews-data.js' */
 
-import { hasCounts, hasKeys, headProblem, isCount, isDate, isList, isText } from './record.js';
+import { hasCounts, hasKeys, headProblem, isCount, isDate, isFilledList, isText } from './record.js';
 import { MAX_APPS, REVIEW_SOURCES, UNANSWERED_KEPT } from './reviews-data.js';
 import { parseDate } from './values.js';
 
@@ -53,7 +53,7 @@ const lowRatings = (month) => month.stars[0] + month.stars[1];
  * @returns {string|null}
  */
 function monthsProblem(months) {
-  if (!isList(months, MAX_MONTHS)) return 'apps has an entry without months';
+  if (!isFilledList(months, MAX_MONTHS)) return 'apps has an entry without months';
   let last = '';
   for (const month of months) {
     if (!hasKeys(month, ['month', 'reviews', 'stars', 'replied']) || !isMonth(month.month) || month.month <= last) return 'months are not valid or not in order';
@@ -115,7 +115,7 @@ export function reviewImportProblem(value, source) {
   const head = headProblem(value, source, FORM);
   if (head !== null) return head;
   const { apps, counts } = /** @type {Record<string, any>} */ (value);
-  if (!isList(apps, MAX_APPS)) return 'apps is not a list of apps';
+  if (!isFilledList(apps, MAX_APPS)) return 'apps is not a list of apps';
   let last = '';
   let reviews = 0;
   for (const app of apps) {

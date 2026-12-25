@@ -8,7 +8,7 @@
 
 import { fold } from './columns.js';
 import { KEYWORD_SOURCES, MAX_KEYWORDS, MAX_TREND, compareKeywords } from './keywords-data.js';
-import { hasCounts, hasKeys, headProblem, isCount, isFilledText, isList, isPeriod } from './record.js';
+import { hasCounts, hasKeys, headProblem, isCount, isFilledList, isFilledText, isPeriod } from './record.js';
 import { QUERY_CHARS, queryText } from './search-data.js';
 
 export const KEYWORD_IMPORT_SCHEMA_VERSION = 1;
@@ -40,7 +40,7 @@ export function keywordImportProblem(value, source) {
   if (head !== null) return head;
   const data = /** @type {Record<string, any>} */ (value);
   if (!isPeriod(data.period)) return 'period is not valid';
-  if (!isList(data.keywords, MAX_KEYWORDS)) return 'keywords is not a list';
+  if (!isFilledList(data.keywords, MAX_KEYWORDS)) return 'keywords is not a list';
   /** @type {Set<string>} */
   const seen = new Set();
   for (let i = 0; i < data.keywords.length; i += 1) {

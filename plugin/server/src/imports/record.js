@@ -48,12 +48,14 @@ export const isFilterList = (filters, max) => Array.isArray(filters) && filters.
 /** A web address as the imports write it: normalized, http(s) and not too long. @param {unknown} value */
 export const isUrl = (value) => typeof value === 'string' && value.length <= MAX_URL_LENGTH && normalizeUrl(value) === value;
 /** A list with at least one and at most `max` entries. @param {unknown} value @param {number} max @returns {value is any[]} */
-export const isList = (value, max) => Array.isArray(value) && value.length > 0 && value.length <= max;
+export const isFilledList = (value, max) => Array.isArray(value) && value.length > 0 && value.length <= max;
 
 /**
  * Whether a value describes an imported file as the plugin does.
  * @param {unknown} file
- * @param {(path: unknown, max: number) => boolean} isPath  How the import writes the file's path.
+ * @param {(path: unknown, max: number) => boolean} isPath  The kind's own check of the path. Every import cleans the path
+ *   in the same way before it is stored; the checks differ in strictness because each kind once had a copy of its own, and
+ *   that was kept. Only Google Trends has a reason for its own: it stores the file's name without the folders.
  */
 export function isFileEntry(file, isPath) {
   if (!hasKeys(file, ['path', 'format', 'bytes', 'sha256'])) return false;

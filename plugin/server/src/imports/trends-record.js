@@ -9,7 +9,7 @@
 
 import { fold } from './columns.js';
 import { GEO, MAX_TRENDS_ROWS, TRENDS_KINDS, TRENDS_SOURCES, compareTrends } from './trends-data.js';
-import { hasCounts, hasKeys, isCount, isFileEntry, isFilledText, isList, isPeriod, isTime } from './record.js';
+import { hasCounts, hasKeys, isCount, isFileEntry, isFilledList, isFilledText, isPeriod, isTime } from './record.js';
 import { QUERY_CHARS, queryText } from './search-data.js';
 
 export const TRENDS_IMPORT_SCHEMA_VERSION = 1;
@@ -46,7 +46,7 @@ function listProblem(list, where) {
   if (!isFileEntry(list.file, isFileName)) return `${where} has a file that is not a valid description of the imported file`;
   if (!isPeriod(list.period)) return `${where} has a period that is not valid`;
   if (!(list.geo === null || (typeof list.geo === 'string' && GEO.test(list.geo)))) return `${where} has a geo that is not a region code`;
-  if (!isList(list.rows, MAX_TRENDS_ROWS)) return `${where} has rows that are not a list`;
+  if (!isFilledList(list.rows, MAX_TRENDS_ROWS)) return `${where} has rows that are not a list`;
   const order = compareTrends(list.kind);
   /** @type {Set<string>} */
   const seen = new Set();
@@ -76,7 +76,7 @@ export function trendsImportProblem(value) {
   const data = /** @type {Record<string, any>} */ (value);
   if (data.schema_version !== TRENDS_IMPORT_SCHEMA_VERSION) return 'schema_version is not one this version reads';
   if (!TRENDS_SOURCES.includes(data.source)) return 'source does not match the file name';
-  if (!isList(data.lists, TRENDS_KINDS.length)) return 'lists is not a list';
+  if (!isFilledList(data.lists, TRENDS_KINDS.length)) return 'lists is not a list';
   let last = -1;
   for (let i = 0; i < data.lists.length; i += 1) {
     const list = data.lists[i];

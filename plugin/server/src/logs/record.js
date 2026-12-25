@@ -6,7 +6,7 @@
 
 /** @import { LogCounts, LoggedBot } from './summary.js' */
 
-import { hasCounts, hasKeys, isCount, isFilledText, isList, isTime } from '../imports/record.js';
+import { hasCounts, hasKeys, isCount, isFilledList, isFilledText, isTime } from '../imports/record.js';
 import { AI_BOTS } from '../util/ai-bots.js';
 import { LOGGED_BOTS } from './bots.js';
 import { LOG_MAX_BYTES, LOG_MAX_FILES } from './read.js';
@@ -31,7 +31,11 @@ const BOT_KEYS = ['token', 'requests', 'robots_txt', 'statuses', 'first_seen', '
 const COUNT_KEYS = ['lines', 'unparsed', 'without_agent', 'ai_requests', 'truncated'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A day that exists, of any year: the log of a server with a wrong clock can hold one before 2000, which `isDate` refuses. @param {unknown} value */
+/**
+ * A day that exists, of any year: the log of a server with a wrong clock can hold one before 2000, which `isDate`
+ * refuses. For a month or a day that no calendar has, such as month 13, it throws a RangeError instead of answering.
+ * @param {unknown} value
+ */
 const isDay = (value) => typeof value === 'string' && DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 
 /**
@@ -70,7 +74,7 @@ export function logImportProblem(value) {
   if (data.schema_version !== LOG_SCHEMA_VERSION) return 'schema_version is not one this version reads';
   if (data.source !== 'server_logs') return 'source does not match the file name';
   if (!isTime(data.imported_at)) return 'imported_at is not a date';
-  if (!isList(data.files, LOG_MAX_FILES) ||
+  if (!isFilledList(data.files, LOG_MAX_FILES) ||
     !data.files.every((file) => hasKeys(file, ['path', 'bytes', 'gzip']) && isFilledText(file.path, 300) && isCount(file.bytes) && file.bytes > 0 && file.bytes <= LOG_MAX_BYTES && typeof file.gzip === 'boolean')) {
     return 'files is not a valid list of the files read';
   }

@@ -7,7 +7,7 @@
 /** @import { InstagramTables, ReachSource, TiktokTables, XTables } from './reach-data.js' */
 
 import { IG_COUNTS, IG_POST, IG_TYPE_KEYS, MAX_DAYS, REACH_SOURCES, TOP_POSTS } from './reach-data.js';
-import { hasCounts, hasKeys, headProblem, isCount, isDate, isList, isRange } from './record.js';
+import { hasCounts, hasKeys, headProblem, isCount, isDate, isFilledList, isRange } from './record.js';
 
 export const REACH_IMPORT_SCHEMA_VERSION = 1;
 
@@ -63,7 +63,7 @@ export function reachImportProblem(value, source) {
 
 /** @param {Record<string, any>} data */
 function tiktokProblem({ days, period, totals, counts }) {
-  if (!isList(days, MAX_DAYS)) return 'days is not a list';
+  if (!isFilledList(days, MAX_DAYS)) return 'days is not a list';
   const isDayEntry = (/** @type {any} */ day, /** @type {number} */ index) => hasKeys(day, ['date', ...TIKTOK_KEYS]) && day.date === addDays(period.start, index) && TIKTOK_KEYS.every((key) => isSigned(day[key]));
   if (!days.every(isDayEntry)) return 'days has an entry that is not valid';
   if (days[days.length - 1].date !== period.end) return 'period does not match the days';
@@ -74,10 +74,10 @@ function tiktokProblem({ days, period, totals, counts }) {
 }
 
 /** What an entry of `top` holds. X's posts are ordered by clicks and impressions, Instagram's by views and reach. */
-const X_POSTS = { keys: ['date', 'url', ...X_FIGURES], figures: X_FIGURES, address: X_POST, order: ['url_clicks', 'impressions'] };
-const IG_POSTS = { keys: ['date', 'url', 'type', ...IG_COUNTS], figures: IG_COUNTS, address: IG_POST, order: ['views', 'reach'] };
+const X_POST_FORM = { keys: ['date', 'url', ...X_FIGURES], figures: X_FIGURES, address: X_POST, order: ['url_clicks', 'impressions'] };
+const IG_POST_FORM = { keys: ['date', 'url', 'type', ...IG_COUNTS], figures: IG_COUNTS, address: IG_POST, order: ['views', 'reach'] };
 
-/** @param {any} post @param {Record<string, any>} data @param {typeof X_POSTS | typeof IG_POSTS} form */
+/** @param {any} post @param {Record<string, any>} data @param {typeof X_POST_FORM | typeof IG_POST_FORM} form */
 const isPost = (post, { period, totals }, { keys, figures, address }) => hasKeys(post, keys)
   && isDate(post.date) && post.date >= period.start && post.date <= period.end
   && (post.url === null || (typeof post.url === 'string' && address.test(post.url)))
@@ -93,12 +93,12 @@ const comparePosts = (a, b, order) => order.map((key) => b[key] - a[key]).find((
 /**
  * The first problem of the most successful posts of an export and of its counts.
  * @param {Record<string, any>} data  An export whose totals are valid.
- * @param {typeof X_POSTS | typeof IG_POSTS} form
+ * @param {typeof X_POST_FORM | typeof IG_POST_FORM} form
  * @returns {string|null}
  */
 function postsProblem(data, form) {
   const { top, totals, counts } = data;
-  if (!isList(top, Math.min(TOP_POSTS, totals.posts))) return 'top is not a list';
+  if (!isFilledList(top, Math.min(TOP_POSTS, totals.posts))) return 'top is not a list';
   let last = null;
   for (const post of top) {
     if (!isPost(post, data, form)) return 'top has an entry that is not valid';
@@ -113,7 +113,7 @@ const isTotals = (totals, keys) => hasCounts(totals, keys) && totals.posts > 0;
 
 /** @param {Record<string, any>} data */
 function xProblem(data) {
-  return isTotals(data.totals, X_TOTALS) ? postsProblem(data, X_POSTS) : 'totals is not valid';
+  return isTotals(data.totals, X_TOTALS) ? postsProblem(data, X_POST_FORM) : 'totals is not valid';
 }
 
 /** @param {Record<string, any>} data */
@@ -126,5 +126,5 @@ function instagramProblem(data) {
     if (!entries.every((entry) => hasKeys(entry, IG_TYPE_FIGURES) && isCount(entry[key]))) return 'by_type is not valid';
     if (entries.reduce((sum, entry) => sum + entry[key], 0) !== totals[key]) return 'by_type does not add up to the totals';
   }
-  return postsProblem(data, IG_POSTS);
+  return postsProblem(data, IG_POST_FORM);
 }

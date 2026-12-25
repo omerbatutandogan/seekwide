@@ -6,7 +6,7 @@
 /** @import { YoutubeSource, YoutubeTables } from './youtube-data.js' */
 
 import { TABLE_LIMITS } from './csv.js';
-import { hasCounts, hasKeys, headProblem, isCount, isList, isPeriod, isTrimmedText } from './record.js';
+import { hasCounts, hasKeys, headProblem, isCount, isFilledList, isPeriod, isTrimmedText } from './record.js';
 import { NAME_CHARS, YOUTUBE_SOURCES } from './youtube-data.js';
 
 export const YOUTUBE_IMPORT_SCHEMA_VERSION = 1;
@@ -39,7 +39,7 @@ export function youtubeImportProblem(value, source) {
   const data = /** @type {Record<string, any>} */ (value);
   if (!isPeriod(data.period)) return 'period is not valid';
   if (!hasKeys(data.total, ['views', 'watch_hours']) || !isCount(data.total.views) || !isHours(data.total.watch_hours)) return 'total is not valid';
-  if (!isList(data.rows, TABLE_LIMITS.maxRows)) return 'rows is not a list';
+  if (!isFilledList(data.rows, TABLE_LIMITS.maxRows)) return 'rows is not a list';
   /** @type {Set<string>} */
   const names = new Set();
   let last = null;
