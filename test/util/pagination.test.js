@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { listsAsOnePage } from '../../plugin/server/src/util/pagination.js';
 
 const SITE = 'https://example.test';
-/** Those of `others` that count for the page at `path`. @param {string} path @param {string[]} others */
-const counted = (path, others) => listsAsOnePage()(`${SITE}${path}`, others.map((other) => `${SITE}${other}`)).map((url) => url.slice(SITE.length));
+/** Those of `others` that count for the page at `path`; only an address on another host is a whole one. @param {string} path @param {string[]} others */
+const counted = (path, others) => listsAsOnePage()(new URL(path, SITE).href, others.map((other) => new URL(other, SITE).href)).map((url) => url.replace(SITE, ''));
 
 test('two addresses are pages of one list when the address calls the number that tells them apart a page', () => {
   for (const [what, a, b] of [
@@ -25,6 +25,7 @@ test('two addresses are pages of one list when the address calls the number that
     ['the German word in a parameter', '/news?seite=2', '/news?seite=3'],
     ['WordPress without permalinks', '/?cat=3', '/?cat=3&paged=2'],
     ['TYPO3 without routes', '/news', '/news?tx_news_pi1%5BcurrentPage%5D=2&cHash=ab12'],
+    ['two lists on one page of TYPO3, the second one turned', '/start?tx_news_pi1%5BcurrentPage%5D=2&tx_dates%5BcurrentPage%5D=2', '/start?tx_news_pi1%5BcurrentPage%5D=2&tx_dates%5BcurrentPage%5D=3'],
     ['Google\'s example', '/kettles?page=2', '/kettles?page=3'],
     ['Drupal, which counts from 0', '/x?page=0', '/x?page=1'],
     // Known limits of the note in CHECKS-SPEC.md: the address alone does not show that these are something else.
@@ -36,10 +37,13 @@ test('two addresses are pages of one list when the address calls the number that
   ]) assert.deepEqual([counted(a, [b]), counted(b, [a])], [[], []], `${what}: ${a} and ${b}`);
 });
 
-test('two addresses are two pages when nothing in them says that the number is a page\'s', () => {
+test('two addresses both count when they are one page, are in two lists or have a number that is not called a page\'s', () => {
   for (const [what, a, b] of [
     ['one page with and without a slash', '/blog', '/blog/'],
     ['the second page with and without one', '/blog/page/2', '/blog/page/2/'],
+    ['the first page with and without its number', '/blog/', '/blog/page/1'],
+    ['the first page of TYPO3 with and without it', '/news', '/news/page-1'],
+    ['the first page of Drupal, which counts from 0', '/x', '/x?page=0'],
     ['a bare number', '/blog/1/', '/blog/2/'],
     ['a number after a page', '/kettle', '/kettle/2'],
     ['a name that was taken', '/red-kite/', '/red-kite-2/'],
@@ -54,9 +58,10 @@ test('two addresses are two pages when nothing in them says that the number is a
     ['one list shown twice', '/c?per_page=24', '/c?per_page=48'],
     ['names of pages', '/index.php?page=about', '/index.php?page=team'],
     ['a value that only starts with a number', '/c?page=2', '/c?page=2a'],
-    ['two lists', '/shoes?page=2', '/hats?page=2'],
-    ['a list in two languages', '/de/page/2/', '/en/page/2/'],
-    ['two filters', '/c?color=red&page=2', '/c?color=blue&page=2'],
+    ['two lists', '/shoes?page=2', '/hats?page=3'],
+    ['a list in two languages', '/de/page/2/', '/en/page/3/'],
+    ['two filters', '/c?color=red&page=2', '/c?color=blue&page=3'],
+    ['lists of two hosts', '/news', 'https://shop.example.test/news/page/2/'],
     ['a checksum without a page number', '/n?cHash=1', '/n?cHash=2'],
     // Known limits of the note in CHECKS-SPEC.md: lists in forms that are not read, reported as before.
     ['a parameter with a capital', '/x', '/x?Page=2'],
@@ -68,7 +73,7 @@ test('two addresses are two pages when nothing in them says that the number is a
   ]) assert.deepEqual([counted(a, [b]), counted(b, [a])], [[b], [a]], `${what}: ${a} and ${b}`);
 });
 
-test('another list counts as one page and is named by its address without a number', () => {
+test('another list counts as one page and is named by the address of its first page', () => {
   assert.deepEqual(counted('/about', ['/j/', '/j/page/2/', '/j/page/3/']), ['/j/']);
   assert.deepEqual(counted('/about', ['/j/page/2/', '/j/page/3/']), ['/j/page/2/'], 'its first address when there is none without a number');
   assert.deepEqual(counted('/about', ['/c?page=2&sort=new', '/c?sort=new']), ['/c?sort=new'], 'wherever it stands in the order');

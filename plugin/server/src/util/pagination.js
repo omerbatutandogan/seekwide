@@ -18,7 +18,7 @@ const CHECKSUM = 'cHash';
 /**
  * @typedef {Object} Place
  * @property {string} list    The address without the page's number: the same for every page of one list.
- * @property {string} number  The number as written, empty when the address has none (the first page of a list, or no list).
+ * @property {string} number  The number as written, empty for the first page of a list and for an address that is in none.
  */
 
 /**
@@ -35,14 +35,17 @@ function placeInList(url) {
     if (PARAMETER.test(name) && /^\d+$/.test(value)) numbers.push(value);
     else if (name !== CHECKSUM) others.append(name, value);
   }
-  return { list: `${origin}${inPath ? path.slice(0, inPath.index) : path}?${others}`, number: numbers.join() };
+  const written = numbers.join();
+  // The first page can have a number too: 1 in a path, 0 in a parameter (Drupal). `?page=1` is not taken for it, because
+  // it is the second page where the count starts at 0.
+  const number = written === (inPath ? '1' : '0') ? '' : written;
+  return { list: `${origin}${inPath ? path.slice(0, inPath.index) : path}?${others}`, number };
 }
 
 /**
  * A function that takes a page's address and those of the pages like it, and gives the ones that count: not the other
- * pages of its own list, and one address for each other list, the one without a number when it is there. Two addresses
- * with the same number, or both without one (`/blog` and `/blog/`), are not two pages of a list and all count. Each
- * address is read once.
+ * pages of its own list, and one address for each other list, that of its first page when it is there. The addresses
+ * of a first page (`/blog`, `/blog/`, `/blog/page/1`) are not several pages and all count. Each address is read once.
  * @returns {(url: string, others: string[]) => string[]}
  */
 export function listsAsOnePage() {

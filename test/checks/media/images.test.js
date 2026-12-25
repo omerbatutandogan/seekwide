@@ -97,8 +97,8 @@ test('placeholder alt text follows WCAG F30 and the file name rule', () => {
   assert.equal(reason('hero', '/hero-banner-2.png'), null);
 });
 
-/** Why an alt is no description of the image at an address of the site or of another one. @param {string} alt @param {string} address */
-const reasonOn = (alt, address) => placeholderReason(mediaImage({ alt, src: address, url: new URL(address, SITE).href }));
+/** Why an alt is no description of the image at an address of the site or of another one, or without one (''). @param {string} alt @param {string} address */
+const reasonOn = (alt, address) => placeholderReason(mediaImage({ alt, src: address, url: address === '' ? null : new URL(address, SITE).href }));
 
 test('a file name with an underscore is found on a copy of the file, in a parameter and in an encoded path (rule set 0.3.10)', () => {
   const FETCH = 'https://res.cloudinary.com/d/image/fetch/w_300/https%3A%2F%2Fexample.com%2F';
@@ -113,7 +113,11 @@ test('a file name with an underscore is found on a copy of the file, in a parame
     ['red_boat', '/_next/image?url=%2Fimg%2Fred_boat.jpg&w=640&q=75'],
     ['red_boat', '/.netlify/images?url=https%3A%2F%2Fcdn.test%2Fred_boat.JPG%3Fv%3D2&w=8'],
     ['red_boat', `${FETCH}red_boat.jpg`],
+    // Known limit of the note in CHECKS-SPEC.md: a user's handle or a map of a game has an underscore too.
+    ['jane_doe', '/_next/image?url=%2Favatars%2Fjane_doe.jpg&w=64'],
+    ['de_dust2', '/de_dust2-1024x576.jpg'],
     ['XR-500', '/XR-500.jpg'], // Its own name, as written: an underscore is not needed, as before.
+    ['XR-500', '/XR-500.jpg?ver=6.4.2'],
   ]) assert.equal(reasonOn(alt, address), 'the file name', `${alt} on ${address}`);
 
   for (const [alt, address] of [
@@ -161,6 +165,10 @@ test('an alt with a space that ends in an image extension is a file name only wh
     ['Export dialog.webp', '/export-dialog.webp'],
     ['Image 1.jpg', '/3f2a9c1b7d.jpg'],
     ['Alt text.png', '/3f2a9c1b7d.jpg'],
+    ['Blue door 800x600.jpg', '/Blue-door-800x600.jpg'],
+    // A path as Windows writes it.
+    ['sales\\oct 2024\\top3.jpg', '/top3.jpg'],
+    ['C:\\Users\\Jane Doe\\Pictures\\logo.jpg', '/image001.jpg'],
   ]) assert.equal(reasonOn(alt, address), 'a file name', `${alt} on ${address}`);
 
   for (const [alt, address] of [
@@ -172,6 +180,7 @@ test('an alt with a space that ends in an image extension is a file name only wh
     ['Holiday 2026.png', '/3f2a9c1b7d.jpg'],
     ['Neue Büros.jpg', '/neue-bueros.jpg'],
     ['Oct sales.jpg', 'data:image/gif;base64,R0lGODlhAQABAAAAACw='], // The src of an image that a script loads later.
+    ['Oct sales.jpg', ''], // An image without src.
   ]) assert.equal(reasonOn(alt, address), null, `${alt} on ${address}`);
 });
 

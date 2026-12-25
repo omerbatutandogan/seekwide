@@ -61,14 +61,14 @@ const lettersOf = (text) => text.normalize('NFD').toLowerCase().replace(/[^\p{L}
 
 /**
  * Whether an `alt` that ends in an image extension is the name of a file. With a space in it, it can be a description
- * ("Folder with the new logo.svg"). It is a file name when the rest is a placeholder ("Image 1.jpg") or part of the name
- * of the image's own file, to which a system may have added a number or an id. A space right before the extension names a
- * format ("Button that saves as .png"), even on a file named after that sentence.
+ * ("Folder with the new logo.svg"). It is a file name when a backslash makes it a path, or when the rest is a placeholder
+ * ("Image 1.jpg") or part of the name of the image's own file, to which a system may have added a number or an id. A
+ * space right before the extension names a format ("Button that saves as .png"), even on a file named after that sentence.
  * @param {string} name  The `alt` in small letters, without the extension.
  * @param {string} address
  */
 function isFileName(name, address) {
-  if (!name.includes(' ') || PLACEHOLDERS.has(withoutTrailingNumber(name))) return true;
+  if (!name.includes(' ') || name.includes('\\') || PLACEHOLDERS.has(withoutTrailingNumber(name))) return true;
   const letters = lettersOf(name);
   return !name.endsWith(' ') && fileNames(address).some((own) => lettersOf(own).includes(letters));
 }
