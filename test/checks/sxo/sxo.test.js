@@ -78,7 +78,7 @@ test('sxo.title.year_stale reads the digits of every script', () => {
     ['Fair ২০২৪', 'Fair 2026'], ['Report 2024²', 'Report 2026 with a footnote in the title'],
   ];
   assert.deepEqual(staleHeadings(stale), stale.map(([, h1]) => h1).sort());
-  assert.deepEqual(staleHeadings([['मेला २०२६', 'मेला २०२६'], ['ID ٢٠٢٤٥', 'معرض ٢٠٢٦']]), [], 'the same year, and four digits of a longer number');
+  assert.deepEqual(staleHeadings([['मेला २०२६', 'मेला २०२६'], ['ID ٢٠٢٤٥', 'معرض ٢٠٢٦'], ['ID 12024', 'Fair 2026'], ['Baujahr 1987', 'Fair 2026']]), [], 'the same year, four digits of a longer number, and a year before 1990');
 });
 
 /** Whether sxo.title.year_stale reports a page with this title and heading. @param {string} title @param {string} h1 */
@@ -87,7 +87,7 @@ const isStale = (title, h1) => staleHeadings([[title, h1]]).length === 1;
 test('a year that a founding word belongs to is not the year of the page, however recent it is', () => {
   const titles = [
     'متجر منذ ٢٠٢٣', 'متجر منذ عام ٢٠٢٣', 'متجر تأسس ٢٠٢٣', 'شركة تأسست في ٢٠٢٣', 'شركة تأسست سنة 2023', 'दुकान स्थापित २०२३', '२०२३ में स्थापित दुकान',
-    'দোকান স্থাপিত ২০২৩', 'প্রতিষ্ঠিত ২০২৩', '২০২৩ সালে স্থাপিত দোকান', '২০২৩ সালে প্রতিষ্ঠিত দোকান',
+    'দোকান স্থাপিত ২০২৩', 'প্রতিষ্ঠিত ২০২৩', '২০২৩ সালে স্থাপিত দোকান', '২০২৩ সালে প্রতিষ্ঠিত দোকান', '（Ｃ）2023 園芸の道具',
   ];
   for (const title of titles) assert.ok(!isStale(title, 'Programme 2026'), title);
   for (const title of ['متجر ٢٠٢٣', 'दुकान २०२३', 'দোকান ২০২৩', 'Shop 2023', 'पुनर्स्थापित २०२३', '২০২৩ সালে স্থাপিতব্য কেন্দ্র']) {
@@ -96,17 +96,43 @@ test('a year that a founding word belongs to is not the year of the page, howeve
 });
 
 test('a year beside a word that can also stand for the year of the page counts for five years', () => {
-  /** @type {((year: number) => string)[]} */
+  /** @type {((year: number|string) => string)[]} */
   const titles = [
     (year) => `दुकान की स्थापना ${year}`, (year) => `विद्यालय, स्थापना वर्ष ${year}`, (year) => `創業${year}年の宿`, (year) => `設立 ${year}年`, (year) => `創立：西暦${year}年`,
     (year) => `${year} से दुकान`, (year) => `${year} पासून दुकान`, (year) => `${year} देखि पसल`, (year) => `দোকান ${year} থেকে`, (year) => `${year} সাল থেকে দোকান`,
     (year) => `${year} سے دکان`, (year) => `${year}ء سے دکان`, (year) => `${year}年創業の宿`, (year) => `${year}設立`, (year) => `${year}年に創立`, (year) => `${year}年の創業`,
   ];
-  for (const title of titles) assert.deepEqual([isStale(title(2021), 'Programme 2026'), isStale(title(2020), 'Programme 2026')], [true, false], title(2020));
+  for (const title of titles) {
+    assert.deepEqual([isStale(title(2021), 'Programme 2026'), isStale(title(2020), 'Programme 2026')], [true, false], title(2020));
+    assert.ok(!isStale(title('२०२५'), 'Programme 2026'), `${title('२०२५')}: in other digits too the year is left unread`);
+  }
   assert.deepEqual([isStale('Rules 2021', '2026 से नए नियम'), isStale('Rules 2020', '2026 से नए नियम')], [true, false], 'the heading names the uncertain year');
   assert.deepEqual([isStale('मेला २०२१', 'मेला 2026'), isStale('मेला २०२०', 'मेला 2026')], [true, false], 'so do digits of a language whose founding words are not all known');
   assert.ok(isStale('Fair 1998', 'Fair 2026'), 'nothing makes this year uncertain');
   assert.ok(isStale('創業1998年 カタログ2019', 'カタログ2026'), 'the word belongs to 1998, not to 2019');
+});
+
+test('a longer word that begins or ends with such a word leaves no doubt about the year', () => {
+  const titles = [
+    // A sale, an army, a service; look, is seen, visible; has stayed.
+    'मानसून 2019 सेल', '2019 सेना भर्ती', '2019 सेवा केंद्र', 'आतिशबाज़ी 2019 देखिए', 'आतिशबाज़ी 2019 देखिये', 'ग्रहण 2019 देखियो', 'ग्रहण 2019 देखिने समय', 'শীর্ষে 2019 থেকেছে যে দল',
+    // A feast, a restoration, a foundation day in Hindi and in Marathi.
+    'घटस्थापना मुहूर्त 2019', 'पुनर्स्थापना 2019', 'राज्य स्थापना दिवस 2019', 'राज्य स्थापना दिन 2019',
+    // A founder, a sale, anniversaries, support, a subsidy, a grant, a loan (also in Chinese), a course, a seminar, a competition.
+    '創業者インタビュー2019', '創業祭2019', '2019年創立記念式典', '設立記念2019', '2019年の創業支援', '創業補助金2019', '創業助成金2019', '創業融資2019', '2019創業貸款', '2019年創業塾', '創業セミナー2019', '2019創業比賽',
+  ];
+  for (const title of titles) assert.ok(isStale(title, 'Programme 2026'), title);
+  for (const title of ['2019 देखिको पसल', '2019 देखिका पसल', '2019 देखिकी अध्यक्ष', '2019 देखिकै पसल', '2019 देखिनै पसल', '2019 থেকেই দোকান', '2019 पासूनचे दुकान', 'स्थापना दिनांक 2019', '2019年創業家具店', '2019年創業以来の味']) {
+    assert.ok(!isStale(title, 'Programme 2026'), `${title}: since with an ending, a founding date, a shop and a taste since a founding`);
+  }
+});
+
+test('sxo.title.year_stale judges each mention of a year by its own digits and words, and a sure one settles it', () => {
+  assert.ok(isStale('२०१९ से आपके साथ | मानसून सेल 2019', 'मानसून सेल 2026'), 'one left unread and one sure');
+  assert.ok(isStale('2019 से आपके साथ | मानसून सेल 2019', 'मानसून सेल 2026'), 'one uncertain and one sure');
+  assert.ok(!isStale('दुकान २०२३ से | Since 2023', 'Programme 2026'), 'one left unread and one a founding year');
+  assert.ok(!isStale('ISO 9001:2015 | 2019 से दुकान', 'Programme 2026'), 'the newest year decides, and it is uncertain');
+  assert.ok(isStale('𝟏𝟎 Tipps 2019', 'Tipps 2026'), 'behind digits that take two places each');
 });
 
 test('sxo.title.year_stale tells a year nobody updated from a founding year and a price', () => {
@@ -114,7 +140,8 @@ test('sxo.title.year_stale tells a year nobody updated from a founding year and 
   const table = [
     ['গ্রামের বিদ্যালয় | স্থাপিতঃ ১৯৯৮ ইং', 'ভর্তি বিজ্ঞপ্তি ২০২৬', false], ['हमारा विद्यालय | स्थापना वर्ष १९९८', 'प्रवेश सूचना २०२६', false], ['कंपनी स्थापना १९९८', 'मेला 2026', false],
     ['مطعمنا | تأسيس ١٩٩٨', 'عروض ٢٠٢٦', false], ['مطعمنا – تأسيس 1998', 'عروض رمضان ٢٠٢٦', false], ['ہماری دکان | قائم شدہ ۱۹۹۸', 'سیل ۲۰۲۶', false], ['દુકાન ૧૯૯૮ થી', 'મેળો 2026', false],
-    ['１９９８年開店', '２０２６年おせち料理のご予約', false], ['ランチ２０００円から | 駅前の食堂', '２０２６年 春の献立', false],
+    ['１９９８年開店', '２０２６年おせち料理のご予約', false], ['ランチ２０００円から | 駅前の食堂', '２０２６年 春の献立', false], ['हम २०२३ से आपके शहर में', 'त्योहार के ऑफर २०२६', false],
+    ['२०२५ से नए नियम', '२०२६ से नए नियम', false], // out of date, but nothing tells it from the line above
     ['1 अप्रैल 2025 से लागू नए नियम', '1 अप्रैल 2026 से लागू नए नियम', true], ['गणेश जी की स्थापना 2024', 'गणेश जी की स्थापना 2025', true], ['कलश स्थापना 2024 का मुहूर्त', 'कलश स्थापना 2025 का मुहूर्त', true],
     ['2024年設立の法人', '2025年設立の法人', true], ['起業・創業2024セミナー', '起業・創業2025セミナー', true], ['会社設立2024年版ガイド', '会社設立2025年版ガイド', true], ['創業2023年', 'Programme 2026', true],
     ['2024年創業補助金のご案内', '2025年創業補助金のご案内', true], ['2024年設立記念', '2025年設立記念', true], ['2024創業比賽', '2025創業比賽', true],
@@ -278,6 +305,8 @@ test('sxo.title.no_heading_overlap counts the letters of a word as written, not 
   // "Maß" has three letters, MASS four. Without the part that two titles share, this title has no word of four.
   const { stat, findings } = run([titled('/mass', 'Maß | Unsere Werkstatt', 'Maßanfertigung'), titled('/holz', 'Holzarten | Unsere Werkstatt', 'Holzarten')], 'sxo.title.no_heading_overlap');
   assert.deepEqual([stat?.applicable, findings.length], [1, 0]);
+  // Nor has a heading of these three: it is compared word for word.
+  assert.equal(run([titled('/cut', 'Maß und Schnitt | Unsere Werkstatt', 'Maß')], 'sxo.title.no_heading_overlap').findings.length, 0);
 });
 
 test('each check names the day its documentation was last read against its rule', () => {
