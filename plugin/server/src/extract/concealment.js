@@ -62,7 +62,10 @@ const ELEMENT_CHARS = 120;
 const RELATIVE_FONT = /^(?:inherit|unset|smaller|larger|-?[\d.]+(?:em|%|ex|ch))$/;
 /** Positions under which `left`, `top`, `right` and `bottom` move the box. */
 const MOVING_POSITIONS = new Set(['absolute', 'fixed', 'relative']);
-/** Those under which opposite offsets both hold the box. Under `relative`, `left` wins over `right` and `top` over `bottom`. */
+/**
+ * Those under which opposite offsets both hold the box. Under `relative`, `top` wins over `bottom` and `left` over `right`
+ * (`right` over `left` on a page written from right to left, which is not looked at).
+ */
 const HOLDING_POSITIONS = new Set(['absolute', 'fixed']);
 /** Values that leave an offset or a minimum size unset. */
 const UNSET = new Set(['auto', 'initial', 'unset']);

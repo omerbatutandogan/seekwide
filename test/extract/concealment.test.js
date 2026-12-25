@@ -29,6 +29,7 @@ const assertHiding = (table) => assert.deepEqual(Object.fromEntries(Object.keys(
 test('inline styles are parsed like CSS: names in any case, the last declaration wins, !important and comments dropped', () => {
   assert.deepEqual([...parseStyle(' DISPLAY : Block ; display:none !important; /* x; y */ color:red;;bad')], [['display', 'none'], ['color', 'red']]);
   assert.deepEqual([...parseStyle('display:none; /* never closed')], [['display', 'none']]);
+  assert.deepEqual([...parseStyle('display:none/* never closed')], [['display', 'none']]);
   assert.equal(parseStyle(null).size, 0);
 });
 
@@ -140,6 +141,7 @@ test('offset, margin and padding of a side are added up, where the markup says w
     'position:absolute;right:0;margin:0 0 0 -1000px;width:400px': null, 'position:fixed;bottom:0;margin-top:-3000px': null,
     'position:relative;right:0;margin:0 0 0 -3000px': 'off-screen', 'position:relative;bottom:0;margin-top:-3000px': 'off-screen',
     // An offset from the right or the bottom pushes a box out when the other side does not hold it.
+    'position:absolute;right:1000px': 'off-screen', 'position:absolute;right:999px': null,
     'position:absolute;right:3000px;left:auto': 'off-screen', 'position:absolute;inset:0 0 1200px 0': null, 'position:absolute;top:0;bottom:1200px': null,
     'position:relative;left:0;right:3000px': null, 'right:3000px;bottom:3000px': null,
   });
@@ -189,6 +191,7 @@ test('a box is as large as its minimum size at least, and padding by a shorthand
     'height:0;overflow:hidden;padding-bottom:56.25%;padding:0': 'zero size', 'height:0;overflow:hidden;padding:0 20px': 'zero size',
     'width:0;overflow:hidden;padding:20px 0': 'zero size', 'width:0;overflow:hidden;padding:0 20px': null,
     'height:0;overflow:hidden;padding:0;padding-bottom:calc(50% + 10px)': null,
+    'width:0;overflow:hidden;padding-left:9px': null, 'width:0;overflow:hidden;padding-right:9px': null,
   });
 });
 
@@ -235,7 +238,7 @@ test('a frame is as large as its minimum size at least, and no larger than its m
   /** The `width` attribute, the style, and whether the frame is tiny. @type {[string|null, string, boolean][]} */
   const rows = [
     [null, 'width:1px;min-width:100%;height:640px', false], ['0', 'min-width:100%', false], [null, 'height:0;min-height:300px', false], [null, 'height:1px;min-height:50vh', false],
-    [null, 'width:1px;min-width:3px', false], [null, 'width:1px;min-width:2px', true], ['0', 'width:0;min-width:0', true], ['1', 'height:300px', true],
+    [null, 'width:1px;min-width:3px', false], [null, 'width:1px;min-width:2px', true], ['0', 'width:0;min-width:0', true], ['1', 'height:300px', true], ['1px', 'height:300px', true],
     [null, 'max-height:0', true], [null, 'max-width:2px', true], [null, 'max-width:3px', false], [null, 'max-width:0;min-width:200px', false],
     [null, 'width:0!important;width:300px', true], [null, 'width:300px!important;width:0', false],
     ['0', 'width:auto', false], ['1', 'width:var(--w)', false], [null, 'width:calc(1px + 10%)', false],

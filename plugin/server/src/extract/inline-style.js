@@ -35,7 +35,7 @@ const FONT_SIZE = /^[^(]*?(?<!\S)(0|[\d.]+(?:[a-z]+|%))(?=(?:\/\S*)?\s)/;
 /**
  * The font size that `font` sets, when it is above 0. A size of 0 counts as none, because `font: 0/0 a` puts a picture in
  * the place of a text or closes the gaps between inline blocks. `medium` stands for none, and for one that cannot be read:
- * a name, a function, or a value that CSS refuses.
+ * a name, a function, or a number without a unit. Whether CSS accepts the rest of the value is not checked.
  * @param {string} value
  */
 function fontSizeOf(value) {
@@ -46,8 +46,8 @@ function fontSizeOf(value) {
 
 /**
  * Sets what one declaration says: of a shorthand its longhands, else the property itself. A side left out has the value of
- * the opposite one. A shorthand that cannot be read whole (`var()`, `calc()`, a value that CSS refuses) is not taken
- * apart: each longhand gets all of it, which is no length.
+ * the opposite one. A shorthand that cannot be read whole (`var()`, `calc()`, a word other than `auto`, a number without a
+ * unit) is not taken apart: each longhand gets all of it, which is no length.
  * @param {Map<string, string>} declarations @param {string} name @param {string} value
  */
 function declare(declarations, name, value) {
