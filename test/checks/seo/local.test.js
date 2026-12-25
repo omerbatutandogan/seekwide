@@ -83,6 +83,22 @@ test('seo.local.inconsistent: one location with two addresses; two locations are
   });
 });
 
+test('seo.local.inconsistent reads an address in capitals as the same address', () => {
+  /** How many addresses the location has when two pages write it so. @param {string} first @param {string} second */
+  const addresses = (first, second) => {
+    const { stat, findings } = audit('seo.local.inconsistent', { pages: [page('/', { ...FULL, address: first }), page('/contact', { ...FULL, address: second })] });
+    assert.equal(stat.applicable, 1);
+    return /** @type {{addresses: unknown[]}|undefined} */ (findings[0]?.evidence.observed)?.addresses.length ?? 1;
+  };
+  for (const [first, second] of [
+    ['Rıhtım Cad. 5, Kadıköy', 'RIHTIM CAD 5 KADIKÖY'],
+    ['Königstraße 4', 'KÖNIGSTRASSE 4'], ['Königstraße 4', 'KÖNIGSTRAẞE 4'],
+    ['Κηφισίας 12', 'ΚΗΦΙΣΙΑΣ 12'],
+    ['İnönü Cad. 7'.normalize('NFC'), 'İnönü Cad. 7'.normalize('NFD')], ['İnönü Cad. 7'.normalize('NFD'), 'İNÖNÜ CAD 7'], ['İnönü Cad. 7', 'INÖNÜ CAD 7'],
+  ]) assert.equal(addresses(first, second), 1, `${first} and ${second}`);
+  for (const [first, second] of [['Gül Sok. 4', 'Göl Sok. 4'], ['Königstraße 4', 'Königstraße 14']]) assert.equal(addresses(first, second), 2, `${first} and ${second}`);
+});
+
 test('the local checks are skipped for a crawl made before rule set 0.2.3', () => {
   const old = makePage({ jsonld: [{ valid: true, types: ['Restaurant'], error: null, line: 1, profiles: [{ type: 'Restaurant', same_as: 0, id: null, name: 'R', url: null, logo: null }] }] });
   assert.equal(audit('seo.local.required_missing', { pages: [old] }).stat.status, 'skipped');

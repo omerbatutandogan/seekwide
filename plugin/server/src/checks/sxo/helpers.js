@@ -2,6 +2,8 @@
 
 /** @import { PageRecord } from '../../types.js' */
 
+import { plainForms } from '../../util/strings.js';
+
 /** The date every rule of this module was read against its documentation. */
 export const VERIFIED = '2026-11-14';
 
@@ -19,41 +21,21 @@ export const DOCS = Object.freeze({
   AXE_META_VIEWPORT: 'https://dequeuniversity.com/rules/axe/4.10/meta-viewport',
 });
 
-/** Separators that split a title wherever they stand. */
-const ALWAYS = new Set(['|', '·', '•', '–', '—']);
-/** Separators only with a space on at least one side: "e-commerce", "1/2" and "10:30" are words. */
-const SPACED = new Set(['-', ':', '/']);
+/**
+ * What stands between the parts of a title: `|`, `·`, `•`, `–` and `—` anywhere; `-`, `:` and `/` with a space on at
+ * least one side, since "e-commerce", "1/2" and "10:30" are words. Adjacent ones ("||", "--") are one separator. A
+ * hyphen or en dash at the start or after a space is none but a minus sign when a number stands right behind it, alone
+ * or with a currency or percent sign before it: "Offer: -15 %", "–€ 5" (as Dutch writes it), "-%30" (as Turkish does).
+ */
+const SEPARATORS = /(?:(?!(?<=^|\s)[-–](?:[\p{Sc}%٪]\s?)?\d)(?:[|·•–—]|(?<=\s)[-:/]|[-:/](?=\s)))+/u;
 
 /**
- * The parts of a title between its separators, trimmed, empty parts included.
- * Adjacent separators ("||", "--") are one; separators with only spaces
- * between them leave an empty part.
+ * The parts of a title between its separators, trimmed, empty parts included: separators with only spaces between
+ * them leave an empty part. Full-width separators (｜) and the digits of every script are read as the plain ones.
  * @param {string} title
  * @returns {string[]}
  */
-export function titleParts(title) {
-  const chars = [...title];
-  /** @type {string[]} */
-  const parts = [];
-  let current = '';
-  let lastWasSeparator = false;
-  chars.forEach((char, i) => {
-    const space = (/** @type {string|undefined} */ c) => c !== undefined && /\s/.test(c);
-    const separator = ALWAYS.has(char) || (SPACED.has(char) && (space(chars[i - 1]) || space(chars[i + 1])));
-    if (!separator) {
-      current += char;
-      lastWasSeparator = false;
-      return;
-    }
-    if (!lastWasSeparator) {
-      parts.push(current.trim());
-      current = '';
-    }
-    lastWasSeparator = true;
-  });
-  parts.push(current.trim());
-  return parts;
-}
+export const titleParts = (title) => plainForms(title).split(SEPARATORS).map((part) => part.trim());
 
 /**
  * The first `<h1>` of a page with text, or null.
@@ -71,7 +53,14 @@ export function firstTitle(page) {
 }
 
 /**
- * Lower case without accents, for comparing words: "İletişim" reads "iletisim".
+ * Small letters without accents, for finding a word of one text in another: "İletişim" reads "iletisim". By way of the
+ * capitals, where letters that share one meet: ı and i (KAPI, kapı), ß and ss (STRASSE, Straße); small letters come
+ * first because the capital ẞ is SS only by way of ß. Characters that show nothing are left out, like the soft hyphen
+ * of "Bäcke&shy;rei", but not the two that stand between words or their parts: the zero-width space in Khmer and the
+ * zero-width non-joiner in Persian.
+ *
+ * Looser than what makes two titles (`sameTextKeys` in seo/common.js) or two addresses (`addressKey` in seo/local.js)
+ * the same: here one shared word is enough, and a word met by mistake only keeps a hint back.
  * @param {string} value
  */
-export const fold = (value) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+export const fold = (value) => value.normalize('NFKD').replace(/(?![\u200B\u200C])[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '').toLowerCase().toUpperCase().toLowerCase();

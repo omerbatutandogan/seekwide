@@ -1,8 +1,9 @@
 /** @import { CheckDef, PageRecord } from '../../types.js' */
+/** @import { DuplicateKeys } from './common.js' */
 
 import { firstNonEmpty } from '../page-helpers.js';
-import { clip, collapseWhitespace } from '../../util/strings.js';
-import { DOCS, SEO, duplicateResults, otherPages } from './common.js';
+import { clip } from '../../util/strings.js';
+import { DOCS, SEO, duplicateResults, otherPages, sameTextKeys } from './common.js';
 
 const SELECTOR = 'meta[name=description]';
 const MAX_CHARACTERS = 160;
@@ -105,13 +106,14 @@ const duplicate = {
   scope: 'page',
   requires: [],
   doc_ref: DOCS.SNIPPET,
+  last_verified: '2026-12-25',
   recommendation: 'Write a description for each page that summarizes what is specific to it.',
   run(ctx) {
     const units = describedPages(ctx.indexablePages);
-    const keyOf = new Map(units.map(({ page, description }) => [page, collapseWhitespace(description).toLowerCase()]));
+    const keysOf = new Map(units.map(({ page, description }) => [page, sameTextKeys(description, page.html_lang)]));
     return duplicateResults(
       units.map(({ page }) => page),
-      (page) => /** @type {string} */ (keyOf.get(page)),
+      (page) => /** @type {DuplicateKeys} */ (keysOf.get(page)),
       (_page, others) => ({
         selector: SELECTOR,
         evidence: {

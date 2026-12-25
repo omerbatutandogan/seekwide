@@ -27,7 +27,7 @@ const duplicateBody = {
     const units = ctx.indexablePages.filter((page) => page.word_count >= MIN_WORDS_FOR_DUPLICATE && page.text_hash !== '');
     return duplicateResults(
       units,
-      (page) => page.text_hash,
+      (page) => ({ found: [page.text_hash], sought: [page.text_hash] }),
       (page, others) => ({
         evidence: {
           observed: { pages_with_same_text: others.length + 1, word_count: page.word_count },

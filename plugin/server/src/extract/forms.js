@@ -11,6 +11,7 @@
 
 import { clip, collapseWhitespace } from '../util/strings.js';
 import { normalizeUrl } from '../util/url.js';
+import { countWords } from '../util/words.js';
 import { attr, lineOf } from './dom.js';
 import { isValidAutocomplete } from '../util/autofill.js';
 import { filled, givesName, isInside, isLabelable, isSearchForm, labelHasText, markLabelable, roleOf, surroundings } from './form-markup.js';
@@ -299,10 +300,9 @@ function nameSource(control, state) {
  * first action element with the words before it in `text`.
  * @param {FormsState} state
  * @param {string[]} text  The pieces of visible text the walk collected.
- * @param {RegExp} word    What counts as a word (global).
  * @returns {FormsRecord}
  */
-export function formsRecord(state, text, word) {
+export function formsRecord(state, text) {
   if (state.failed) return { ...emptyForms(), failed: true };
   try {
     /** Radio button groups already counted, as `<form index> <name>`: a group is one field (since rule set 0.2.6). */
@@ -326,7 +326,7 @@ export function formsRecord(state, text, word) {
       ...(state.unjudged > 0 ? { unjudged_controls: state.unjudged } : {}),
       ...(state.pending.length > MAX_CONTROLS ? { visible_controls: state.pending.length } : {}),
       ...(state.unread > 0 ? { unread_controls: state.unread } : {}),
-      tcf_stub: state.tcf, first_action: firstAction(state, text, word), buttons: buttonsRecord(state),
+      tcf_stub: state.tcf, first_action: firstAction(state, text), buttons: buttonsRecord(state),
     };
   } catch {
     return { ...emptyForms(), failed: true };
@@ -357,17 +357,17 @@ function buttonsRecord(state) {
 }
 
 /**
- * @param {FormsState} state @param {string[]} text @param {RegExp} word
+ * @param {FormsState} state @param {string[]} text
  * @returns {FirstAction|null}
  */
-function firstAction(state, text, word) {
+function firstAction(state, text) {
   const { action, main } = state;
   // With a main element, only an action inside it counts: one in the header comes before the page's own content.
   if (action === null || (main !== null && !action.inMain)) return null;
   const from = action.inMain && main !== null ? main : { elements: 0, text: 0 };
   const before = text.slice(from.text, action.text).join('');
   return {
-    in_main: action.inMain, tag: action.tag, words_before: before.match(word)?.length ?? 0,
+    in_main: action.inMain, tag: action.tag, words_before: countWords(before),
     elements_before: Math.max(0, action.elements - from.elements), line: action.line,
   };
 }

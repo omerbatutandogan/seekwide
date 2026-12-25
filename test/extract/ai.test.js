@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import { extractPage, unreadableRecord } from '../../plugin/server/src/extract/page.js';
 import { parseBingRobots, parseXRobots } from '../../plugin/server/src/extract/headers.js';
+import { MAX_COUNTED_CHARS } from '../../plugin/server/src/util/words.js';
+import { JAPANESE } from '../helpers/unspaced-text.js';
 import { PAGE_URL, makeFetch, makeInput } from './fetch-result.js';
 
 /** @param {string} body @param {string} [head] @param {Partial<import('../../plugin/server/src/types.js').FetchResult>} [overrides] */
@@ -38,6 +40,23 @@ test('scripts in the body and an empty application mount element', () => {
   const rendered = extract('<div id="__next"><main><h1>Rendered</h1></main></div><script src="/a.js"></script>');
   assert.deepEqual([rendered.ai?.body_scripts, rendered.ai?.empty_mount], [1, null]);
   assert.equal(extract('<div id="other"></div>').ai?.empty_mount, null);
+});
+
+test('words under data-nosnippet are counted like those of the page, however long a text without spaces is', () => {
+  /** @param {number} open @param {number} marked  How often the paragraph stands outside and inside the element. */
+  const read = (open, marked) => extract(`<p>${JAPANESE.repeat(open)}</p><div data-nosnippet>${JAPANESE.repeat(marked)}</div>`);
+  assert.ok(JAPANESE.length * 40 > MAX_COUNTED_CHARS, 'both parts are longer than what is read to count their words');
+  const most = read(40, 60);
+  assert.ok((most.ai?.nosnippet_words ?? 0) * 2 > most.word_count);
+  const less = read(60, 40);
+  assert.ok((less.ai?.nosnippet_words ?? 0) * 2 < less.word_count);
+});
+
+test('a page of Japanese text next to an empty mount element has the words of a page, a notice only a few', () => {
+  const words = (/** @type {string} */ text) => extract(`<div id="root"></div><p>${text}</p><script src="/a.js"></script>`).word_count;
+  // Under 50 words the page counts as an application shell (ai.content.script_only, and the note on the start page).
+  assert.ok(words(JAPANESE.slice(0, 180)) >= 50);
+  assert.ok(words('JavaScriptを有効にしてください。') < 50);
 });
 
 test('a record that is not html has an empty AI record, apart from the header directives', () => {

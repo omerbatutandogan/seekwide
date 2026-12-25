@@ -1,5 +1,6 @@
 /** @import { CheckDef, CheckResult, PageRecord } from '../../types.js' */
 
+import { splitWords } from '../../util/words.js';
 import { DOCS, SEO } from './common.js';
 
 /** Fewest pages with nearly the same text under one URL pattern that are reported. */
@@ -14,8 +15,6 @@ const MIN_SHINGLES = 20;
 const MAX_PAGES_PER_PATTERN = 300;
 /** Pages outside a pattern needed to tell the site's shared text (menus, footer) from the pattern's. */
 const MIN_OUTSIDE_PAGES = 3;
-
-const WORD = /[\p{L}\p{N}]+/gu;
 
 /**
  * The URL pattern of a page: its host and path with the last segment replaced by `*`
@@ -41,7 +40,7 @@ export function urlPattern(url) {
  * @returns {Set<string>}
  */
 export function shingles(text) {
-  const words = text.toLowerCase().match(WORD) ?? [];
+  const words = splitWords(text.toLowerCase());
   /** @type {Set<string>} */
   const out = new Set();
   for (let i = 0; i + 2 < words.length; i++) out.add(`${words[i]} ${words[i + 1]} ${words[i + 2]}`);
@@ -87,7 +86,7 @@ const templateNearDuplicate = {
   scope: 'site',
   requires: [],
   doc_ref: DOCS.SPAM_POLICIES,
-  last_verified: '2026-11-24',
+  last_verified: '2026-12-25',
   recommendation:
     'Check whether each of these pages gives visitors something the others do not, such as information only true for its place or item. If not, merge them into one page, or give each its own content.',
   run(ctx) {

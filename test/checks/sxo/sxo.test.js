@@ -8,6 +8,7 @@ import { zoomBlocker } from '../../../plugin/server/src/checks/sxo/experience.js
 import { titleParts } from '../../../plugin/server/src/checks/sxo/helpers.js';
 import { checks } from '../../../plugin/server/src/checks/sxo/index.js';
 import { SITE, makeCrawl, makePage, makeRedirect, makeSecurity } from '../../helpers/factories.js';
+import { JAPANESE, readPage } from '../../helpers/unspaced-text.js';
 
 /** @param {import('../../../plugin/server/src/types.js').PageRecord[]} pages @param {string} id */
 function run(pages, id) {
@@ -35,6 +36,21 @@ test('sxo.title.half_empty fails a title that starts or ends with a separator or
   assert.deepEqual([stat?.applicable, findings.map((finding) => finding.url)], [5, [`${SITE}/a`, `${SITE}/b`, `${SITE}/c`]], 'an empty title and a noindex page are not units');
 });
 
+test('a title splits at full-width separators and not at a minus sign', () => {
+  assert.deepEqual(titleParts('｜山田旅館'), ['', '山田旅館']);
+  assert.deepEqual(titleParts('営業時間：平日と土曜'), ['営業時間:平日と土曜'], 'a full-width colon needs a space beside it like the plain one');
+  assert.deepEqual(titleParts('Sale: -€30 on tents'), ['Sale', '-€30 on tents']);
+  assert.deepEqual(titleParts('Actie: –€ 30 op tenten'), ['Actie', '–€ 30 op tenten'], 'Dutch puts a space after the currency sign');
+  assert.deepEqual(titleParts('İndirim: -%30'), ['İndirim', '-%30'], 'Turkish writes the percent sign first');
+  assert.deepEqual(titleParts('خصم: -٣٠٪'), ['خصم', '-30٪']);
+  assert.deepEqual(titleParts('Sale - '), ['Sale', '']);
+  assert.deepEqual(titleParts('– 5 Tipps'), ['', '5 Tipps'], 'a dash with a space behind it is no minus sign');
+  const titles = { '/bar': '｜山田旅館', '/colon': '営業時間：平日と土曜', '/euro': 'Sale: -€30 on tents', '/percent': 'İndirim: -%30', '/arabic': 'خصم: -٣٠٪', '/tips': '– 5 Tipps' };
+  const { stat, findings } = run(Object.entries(titles).map(([path, title]) => titled(path, title)), 'sxo.title.half_empty');
+  assert.deepEqual([stat?.applicable, findings.map((finding) => finding.url)], [6, [`${SITE}/bar`, `${SITE}/tips`]]);
+  assert.equal(/** @type {any} */ (findings[0].evidence.observed).title, '｜山田旅館', 'the evidence quotes the title as written');
+});
+
 test('sxo.title.year_stale fails a title year older than the heading\'s, and passes when the heading names the title\'s year', () => {
   const { stat, findings } = run([
     titled('/old', '2020 admissions criteria - University', '2021 admissions criteria'),
@@ -44,6 +60,58 @@ test('sxo.title.year_stale fails a title year older than the heading\'s, and pas
     titled('/older-h1', 'Guide 2026', 'Since 1998'),
   ], 'sxo.title.year_stale');
   assert.deepEqual([stat?.applicable, findings.length, findings[0]?.url], [4, 1, `${SITE}/old`]);
+});
+
+/** The headings of the pages, titled with the other text of each pair, that sxo.title.year_stale reports. @param {[title: string, h1: string][]} pairs */
+const staleHeadings = (pairs) => run(pairs.map(([title, h1], i) => titled(`/${i}`, title, h1)), 'sxo.title.year_stale')
+  .findings.map((finding) => /** @type {any} */ (finding.evidence.observed).h1).sort();
+
+test('sxo.title.year_stale reads the digits of every script', () => {
+  /** @type {[string, string][]} */
+  const stale = [
+    ['معرض الكتاب ٢٠٢٤', 'معرض الكتاب ٢٠٢٦'], ['मेला २०२४', 'मेला २०२६'], ['祭り２０２４', '祭り２０２６'],
+    ['Fair ২০২৪', 'Fair 2026'], ['Report 2024²', 'Report 2026 with a footnote in the title'],
+  ];
+  assert.deepEqual(staleHeadings(stale), stale.map(([, h1]) => h1).sort());
+  assert.deepEqual(staleHeadings([['मेला २०२६', 'मेला २०२६'], ['ID ٢٠٢٤٥', 'معرض ٢٠٢٦']]), [], 'the same year, and four digits of a longer number');
+});
+
+test('a founding year in the digits of another script is not the year the page is about', () => {
+  const titles = [
+    'متجر منذ ١٩٩٨', 'متجر منذ عام ١٩٩٨', 'متجر تأسس ١٩٩٨', 'شركة تأسست عام ١٩٩٨',
+    'दुकान स्थापित १९९८', 'दुकान, स्थापना: १९९८', 'दुकान की स्थापना १९९८', '१९९८ से दुकान', '१९९८ में स्थापित दुकान', '१९९८ पासून दुकान', '२०५५ देखि पसल',
+    'দোকান স্থাপিত ১৯৯৮', 'প্রতিষ্ঠিত ১৯৯৮', 'দোকান ১৯৯৮ থেকে', '১৯৯৮ সাল থেকে দোকান', '১৯৯৮ সালে প্রতিষ্ঠিত দোকান',
+    '۱۹۹۸ سے دکان', '۱۹۹۸ء سے دکان',
+    '創業１９９８年の宿', '設立 1998年', '創立：1998年', '1998年創業の宿', '1998年設立', '1998年創立、海辺の宿',
+  ];
+  for (const title of titles) {
+    const year = /\p{Nd}{4}/u.exec(title)?.[0] ?? '';
+    // 2055 is a year of the Nepali calendar, so its heading names one too.
+    const heading = year === '२०५५' ? 'भर्ना २०८१' : 'Programme 2026';
+    assert.deepEqual(staleHeadings([[title, heading]]), [], title);
+    assert.deepEqual(staleHeadings([[year, heading]]), [heading], `${year} without the word is the year of the page`);
+  }
+  /** @type {[string, string][]} */
+  const partOfMore = [
+    ['2024年創業補助金のご案内', '2025年創業補助金のご案内'], ['2024年設立記念', '2025年設立記念'], ['2024創業比賽', '2025創業比賽'],
+    ['会社設立2024年版ガイド', '会社設立2025年版ガイド'], ['कलश स्थापना 2024 का मुहूर्त', 'कलश स्थापना 2025 का मुहूर्त'],
+    ['२०२४ सेवा', '२०२५ सेवा'], ['पुनर्स्थापित २०२४', 'पुनर्स्थापित २०२५'],
+  ];
+  assert.deepEqual(staleHeadings(partOfMore), partOfMore.map(([, h1]) => h1).sort(), 'the word is part of another: a subsidy for founders, an anniversary, a contest, a guide to founding a company, a feast, a service, a restoration');
+});
+
+test('sxo.title.year_stale does not compare the years of two calendars', () => {
+  // The Nepali calendar runs 56 to 57 years ahead: 2081 there began in 2024.
+  assert.deepEqual(staleHeadings([['नतिजा 2024', 'नतिजा २०८१'], ['नतिजा २०८१', 'नतिजा 2025']]), []);
+  assert.deepEqual(staleHeadings([['नतिजा २०८०', 'नतिजा २०८१']]), ['नतिजा २०८१'], 'both in the Nepali calendar');
+  const { findings } = run([titled('/both', 'नतिजा 2024', 'नतिजा २०८२ (2025)')], 'sxo.title.year_stale');
+  assert.equal(findings[0]?.evidence.expected, 'The heading\'s year (2025) in the title', 'the heading names the year in both');
+});
+
+test('sxo.title.script_mismatch judges a page whose text has no spaces between words', () => {
+  const text = `<h1>園芸の道具</h1><p>${JAPANESE.slice(0, 230)}</p>`;
+  const { stat, findings } = run([readPage('/ja/tools', text, { title: 'Garden tools' }), readPage('/ja/tools-2', text, { title: '園芸の道具 | Garden tools' })], 'sxo.title.script_mismatch');
+  assert.deepEqual([stat?.applicable, findings.map((finding) => finding.url)], [2, [`${SITE}/ja/tools`]]);
 });
 
 test('sxo.title.script_mismatch fails a title without a letter of the page\'s primary writing system', () => {
@@ -66,6 +134,19 @@ test('sxo.title.no_heading_overlap is info and compares the title without its re
     titled('/ja', '会社概要 | Acme', '会社について'),
   ], 'sxo.title.no_heading_overlap');
   assert.deepEqual([stat?.applicable, findings.length, findings[0]?.url, findings[0]?.weight], [2, 1, `${SITE}/about`, 0]);
+});
+
+test('sxo.title.no_heading_overlap meets words in capitals and words with invisible characters', () => {
+  const pairs = {
+    '/fest': ['Straßenfest im Juni', 'STRASSENFEST'], '/fest-2': ['Straßenfest im Mai', 'STRAẞENFEST'],
+    '/kiralik': ['Kiralık evler', 'KİRALIK DAİRE'], '/kapi': ['KAPI KOLU', 'Kapı kolu çeşitleri'],
+    '/backen': ['Bäckerei am Markt', 'Bäcke\u00ADrei'],
+    // Between words: the zero-width space in Khmer (a hotel and a restaurant in Phnom Penh), the zero-width non-joiner in Persian (universities, a university).
+    '/km': ['សណ្ឋាគារ\u200Bនៅ\u200Bភ្នំពេញ', 'ភោជនីយដ្ឋាន\u200Bភ្នំពេញ'], '/fa': ['دانشگاه\u200Cها', 'دانشگاه'],
+    '/other': ['Kapı zilleri', 'Merhaba deniz'],
+  };
+  const { stat, findings } = run(Object.entries(pairs).map(([path, [title, h1]]) => titled(path, title, h1)), 'sxo.title.no_heading_overlap');
+  assert.deepEqual([stat?.applicable, findings.map((finding) => finding.url)], [8, [`${SITE}/other`]]);
 });
 
 test('sxo.title.no_heading_overlap passes a start page whose heading is the site name, and only the start page', () => {
@@ -167,6 +248,12 @@ test('a founding or copyright year is not read as the year the page is about', (
     titled('/real', 'Best laptops 2025 - Acme', 'Best laptops 2026'),
   ], 'sxo.title.year_stale');
   assert.deepEqual([stat?.applicable, findings.map((finding) => finding.url)], [1, [`${SITE}/real`]]);
+});
+
+test('each check names the day its documentation was last read against its rule', () => {
+  const read = Object.fromEntries(checks.map((check) => [check.id, check.last_verified]));
+  for (const id of ['sxo.title.half_empty', 'sxo.title.year_stale', 'sxo.title.no_heading_overlap']) assert.equal(read[id], '2026-12-25', id);
+  assert.equal(read['sxo.title.script_mismatch'], '2026-11-14', 'only the word count it reads changed since');
 });
 
 test('the viewport rule fails a blocking value even when a later one allows zooming, as axe-core (2026-10-09) and the ACT rule do', () => {

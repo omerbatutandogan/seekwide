@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { SITE, makePage, makeRedirect } from '../../helpers/factories.js';
+import { CHINESE, JAPANESE, readPage } from '../../helpers/unspaced-text.js';
 import { audit } from './helpers.js';
 
 const NOINDEX = { indexable: false, reasons: ['noindex_meta'] };
@@ -72,6 +73,22 @@ test('seo.content.thin fails indexable pages under 100 words', () => {
   assert.deepEqual(units, [`${SITE}/enough`, `${SITE}/thin`]);
   assert.deepEqual(failed, [`${SITE}/thin`]);
   assert.deepEqual(findings[0].evidence.observed, { word_count: 99 });
+});
+
+test('the word limits hold for a text without spaces between words', () => {
+  const korean = '저희 목공방은 낡은 의자와 책상을 고쳐 드립니다. 수리 비용은 먼저 알려 드리고 손님이 동의하신 뒤에 일을 시작합니다. 작은 물건은 당일에 끝나고 큰 가구는 일주일쯤 걸립니다. 토요일에는 나무를 다루는 법을 배우는 수업도 열립니다. 자세한 내용은 전화로 문의해 주세요.';
+  const pages = [
+    readPage('/zh/shop', CHINESE.slice(0, 230), { lang: 'zh' }),
+    readPage('/zh/closed', '本店今天休息，明天上午九点照常营业，欢迎再来。', { lang: 'zh' }),
+    readPage('/ko/shop', korean, { lang: 'ko' }),
+    readPage('/ja/shop', JAPANESE.slice(0, 230)),
+    readPage('/ja/shop-print', JAPANESE.slice(0, 230)),
+  ];
+  assert.equal(pages[2].word_count, 37, 'Korean puts spaces between words, so nothing changes for it');
+  assert.deepEqual(audit('seo.content.thin', { pages }).failed, [`${SITE}/ko/shop`, `${SITE}/zh/closed`]);
+  const copies = audit('seo.content.duplicate_body', { pages });
+  assert.deepEqual(copies.failed, [`${SITE}/ja/shop`, `${SITE}/ja/shop-print`]);
+  assert.deepEqual(copies.findings[0].related_urls, [`${SITE}/ja/shop-print`]);
 });
 
 test('seo.structured_data.invalid_json has one unit per block and fails invalid blocks', () => {

@@ -47,6 +47,19 @@ test('seo.meta_description.duplicate fails every page of a group and lists the o
   assert.deepEqual(findings[1].evidence.observed, { pages_with_same_description: 2 });
 });
 
+test('seo.meta_description.duplicate compares letter case by the page\'s language', () => {
+  const described = (/** @type {string} */ path, /** @type {string} */ description, /** @type {string} */ lang) => makePage({ url: `${SITE}${path}`, meta_descriptions: [description], html_lang: lang });
+  const { failed } = audit('seo.meta_description.duplicate', { pages: [
+    described('/isitici', 'Isıtıcı kiralama ve onarım.', 'tr'),
+    described('/kis', 'ISITICI KİRALAMA VE ONARIM.', 'tr'),
+    described('/tr/hakkimizda', 'İstanbul\'da üç mağazamız var.', 'tr'),
+    described('/en/about', 'İstanbul\'da üç mağazamız var.', 'en'),
+    described('/sutlu', 'Ilık süt tarifleri.', 'tr'),
+    described('/corba', 'İlik süt tarifleri.', 'tr'),
+  ] });
+  assert.deepEqual(failed, [`${SITE}/en/about`, `${SITE}/isitici`, `${SITE}/kis`, `${SITE}/tr/hakkimizda`]);
+});
+
 test('seo.meta_description.too_long fails descriptions over 160 characters', () => {
   const pages = [
     makePage({ url: `${SITE}/long`, meta_descriptions: ['x'.repeat(161)] }),
