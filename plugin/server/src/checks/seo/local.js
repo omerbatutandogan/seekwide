@@ -182,7 +182,7 @@ const priceRangeLong = {
  * site in two languages write one address alike, so the language of a page cannot say which small letter an I stands for.
  * @param {string} text
  */
-const addressKey = (text) => text.toLowerCase().replace(/[\s,.]+/g, ' ').trim().toLocaleUpperCase('el').normalize('NFC').replaceAll('İ', 'I');
+const addressKey = (text) => text.normalize('NFC').replace(/[\s,.]+/g, ' ').trim().toLowerCase().toLocaleUpperCase('el').normalize('NFC').replaceAll('İ', 'I');
 /** @param {string} phone */
 const phoneKey = (phone) => phone.replace(/^tel:/i, '').replace(/^00/, '+').replace(/[^\d+]/g, '');
 

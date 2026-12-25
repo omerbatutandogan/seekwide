@@ -78,6 +78,7 @@ test('seo.title.duplicate compares letter case by the page\'s language', () => {
   const pairs = [
     [['İletişim', 'tr-TR'], ['İLETİŞİM', 'tr-TR'], 'in Turkish İ is the capital of i'],
     [['Çıxış qapısı', 'az'], ['ÇIXIŞ QAPISI', 'az'], 'in Azerbaijani I is the capital of ı'],
+    [['Kapı Kolu', 'tr'], ['KAPI kolu', 'tr'], 'capitals in a part of the title'],
     [['Straßenkarte', 'de'], ['STRASSENKARTE', 'de'], 'ß is SS in capitals'],
     [['Straßenkarte', 'de'], ['STRAẞENKARTE', 'de'], 'or ẞ'],
     [['Τιμές', 'el'], ['ΤΙΜΕΣ', 'el'], 'Greek capitals have no accents'],
@@ -90,12 +91,21 @@ test('seo.title.duplicate compares letter case by the page\'s language', () => {
   for (const [first, second, why] of pairs) assert.ok(shareTitle(first, second), `${first} and ${second}: ${why}`);
 });
 
+test('seo.title.duplicate joins titles with the same default small letters on a page of any language', () => {
+  // Capitals and small letters are often made without the rules of a language: İLETIŞIM, istanbul şubesi, DIŞ for diş.
+  for (const title of ['İletişim', 'Istanbul Şubesi', 'Hôtel à Nice Midi', 'Diş', 'Ìmones']) {
+    for (const other of [title.toUpperCase(), title.toLowerCase()]) {
+      assert.equal(other.toLowerCase(), title.toLowerCase());
+      for (const lang of ['tr', 'az', 'lt', 'el', null]) assert.ok(shareTitle([title, lang], [other, lang]), `${title} and ${other} on ${lang}`);
+    }
+  }
+});
+
 test('seo.title.duplicate keeps different words apart', () => {
   /** @type {[[string, string], [string, string], string][]} */
   const pairs = [
     [['İlik süt', 'tr'], ['Ilık süt', 'tr'], 'ilik is marrow, ılık is warm'],
     [['İlik nakli', 'tr'], ['ILIK NAKLI', 'tr'], 'ILIK is ılık in capitals; its default small letters, ilik, are not compared with Turkish ones'],
-    [['Diş', 'tr'], ['DIŞ', 'tr'], 'DIŞ is dış (outside) in capitals, not diş (tooth)'],
     [['Maße und Gewichte', 'de'], ['Masse und Gewichte', 'de'], 'equal only in capitals'],
     [['Πότε', 'el'], ['Ποτέ', 'el'], 'equal only in capitals'],
     [['~Home', 'en'], ['Home', 'en'], 'a title that starts like the mark of a key'],

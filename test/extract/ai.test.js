@@ -47,6 +47,7 @@ test('words under data-nosnippet are counted like those of the page, however lon
   const read = (open, marked) => extract(`<p>${JAPANESE.repeat(open)}</p><div data-nosnippet>${JAPANESE.repeat(marked)}</div>`);
   assert.ok(JAPANESE.length * 40 > MAX_COUNTED_CHARS, 'both parts are longer than what is read to count their words');
   const most = read(40, 60);
+  assert.ok(most.word_count > 5000, `${most.word_count} words: not one for each stretch between two punctuation marks`);
   assert.ok((most.ai?.nosnippet_words ?? 0) * 2 > most.word_count);
   const less = read(60, 40);
   assert.ok((less.ai?.nosnippet_words ?? 0) * 2 < less.word_count);

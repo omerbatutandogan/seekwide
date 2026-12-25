@@ -53,14 +53,19 @@ export function firstTitle(page) {
 }
 
 /**
- * Small letters without accents, for finding a word of one text in another: "İletişim" reads "iletisim". By way of the
+ * A text without accents and without the characters that show nothing, like the soft hyphen of "Bäcke&shy;rei". The two
+ * that stand between words or their parts stay: the zero-width space in Khmer, the zero-width non-joiner in Persian.
+ * @param {string} value
+ */
+export const bareLetters = (value) => value.normalize('NFKD').replace(/(?![\u200B\u200C])[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '');
+
+/**
+ * Its bare letters as small ones, for finding a word of one text in another: "İletişim" reads "iletisim". By way of the
  * capitals, where letters that share one meet: ı and i (KAPI, kapı), ß and ss (STRASSE, Straße); small letters come
- * first because the capital ẞ is SS only by way of ß. Characters that show nothing are left out, like the soft hyphen
- * of "Bäcke&shy;rei", but not the two that stand between words or their parts: the zero-width space in Khmer and the
- * zero-width non-joiner in Persian.
+ * first because the capital ẞ is SS only by way of ß.
  *
  * Looser than what makes two titles (`sameTextKeys` in seo/common.js) or two addresses (`addressKey` in seo/local.js)
  * the same: here one shared word is enough, and a word met by mistake only keeps a hint back.
  * @param {string} value
  */
-export const fold = (value) => value.normalize('NFKD').replace(/(?![\u200B\u200C])[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '').toLowerCase().toUpperCase().toLowerCase();
+export const fold = (value) => bareLetters(value).toLowerCase().toUpperCase().toLowerCase();

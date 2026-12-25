@@ -95,6 +95,7 @@ test('seo.local.inconsistent reads an address in capitals as the same address', 
     ['Königstraße 4', 'KÖNIGSTRASSE 4'], ['Königstraße 4', 'KÖNIGSTRAẞE 4'],
     ['Κηφισίας 12', 'ΚΗΦΙΣΙΑΣ 12'],
     ['İnönü Cad. 7'.normalize('NFC'), 'İnönü Cad. 7'.normalize('NFD')], ['İnönü Cad. 7'.normalize('NFD'), 'İNÖNÜ CAD 7'], ['İnönü Cad. 7', 'INÖNÜ CAD 7'],
+    ['Δρο\u0301\u0323μος 4', 'Δρο\u0323\u0301μος 4'], // the same two marks in another order
   ]) assert.equal(addresses(first, second), 1, `${first} and ${second}`);
   for (const [first, second] of [['Gül Sok. 4', 'Göl Sok. 4'], ['Königstraße 4', 'Königstraße 14']]) assert.equal(addresses(first, second), 2, `${first} and ${second}`);
 });

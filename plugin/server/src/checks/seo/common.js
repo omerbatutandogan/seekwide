@@ -63,18 +63,15 @@ export const DOCS = Object.freeze({
  * @typedef {{found: string[], sought: string[]}} DuplicateKeys
  */
 
-/** A letter other than A to Z and a to z. */
-const OTHER_LETTER = /[^\P{L}A-Za-z]/u;
-
 /**
  * The keys that make a page's title or description the same as another's, letter case and spacing aside. The first
  * character of a key says what follows it, so that only like is compared with like:
  * - `_` the text in small letters by the rules of the page's language (tr: I and ı, İ and i are the pairs).
- * - `~` a text of the letters A to Z alone in small letters by the default rules too, since a Turkish page can have an
- *   English title. Not compared with `_`: on a Turkish page ILIK is ılık (warm) and not ilik (marrow).
- * - `=` the text as written. A text is always the same as itself, whatever the languages of the two pages.
- * - `^` its capitals. A text written in capitals is the same as every text whose capitals it is (STRASSE and Straße,
- *   ΤΙΜΕΣ and Τιμές), but two texts are not the same because their capitals are (Maße and Masse).
+ * - `~` the text in small letters by the default rules too, so that a text is the same as itself whatever the languages
+ *   of the two pages. A Turkish page can have an English title, and capitals are often made without the rules of a
+ *   language (İLETIŞIM). Not compared with `_`: on a Turkish page ILIK is ılık (warm) and not ilik (marrow).
+ * - `=` the text as written and `^` its capitals. A text written in capitals is the same as every text whose capitals it
+ *   is (STRASSE and Straße, ΤΙΜΕΣ and Τιμές), but two texts are not the same because their capitals are (Maße and Masse).
  *
  * The page's language decides here, unlike in an address (`addressKey` in local.js) or in the words a title shares with
  * a heading (`fold` in sxo/helpers.js), because titles that differ in one letter, like Diş and Dış, name different pages.
@@ -85,9 +82,8 @@ export function sameTextKeys(text, lang) {
   const written = collapseWhitespace(text);
   const language = caseLanguage(lang);
   const capitals = written.toLocaleUpperCase(language);
-  const small = [`_${written.toLocaleLowerCase(language)}`];
-  if (!OTHER_LETTER.test(written)) small.push(`~${written.toLowerCase()}`);
-  return { found: [...small, `=${written}`, `^${capitals}`], sought: [...small, `=${written}`, `=${capitals}`, `^${written}`] };
+  const small = [`_${written.toLocaleLowerCase(language)}`, `~${written.toLowerCase()}`];
+  return { found: [...small, `=${written}`, `^${capitals}`], sought: [...small, `=${capitals}`, `^${written}`] };
 }
 
 /**
