@@ -155,7 +155,8 @@ export {};
  */
 
 /**
- * What Google's local business rules read of a LocalBusiness.
+ * What Google's local business rules read of a LocalBusiness. An `address` or a `geo` given by its `@id` is read from the
+ * object of the block that describes it (since rule set 0.3.9).
  * @typedef {Object} LocalBusinessFields
  * @property {'text'|'parts'|null} address  A text address, a PostalAddress with one or more of its parts, or none.
  * @property {string[]} address_parts  The PostalAddress parts given: streetAddress, addressLocality, addressRegion, postalCode,
@@ -171,7 +172,8 @@ export {};
 
 /**
  * An Article, NewsArticle or BlogPosting described in JSON-LD, and what it says of its authors and dates (seo module's
- * article checks).
+ * article checks). An author given by its `@id` is read from the object of the block that describes it (since rule set
+ * 0.2.6), and one with a name of its own can have its link there (since rule set 0.3.9).
  * @typedef {Object} ArticleSummary
  * @property {string} type
  * @property {number} authors         `author` entries given: text, or a Person or Organization object.

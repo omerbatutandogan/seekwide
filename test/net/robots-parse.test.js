@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 import { agentToken, groupFor, parseRobotsTxt } from '../../plugin/server/src/net/robots-parse.js';
 import { loadRobots } from '../../plugin/server/src/net/robots.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { fakeFetch } from './fake-fetch.js';
 
 const ORIGIN = 'https://example.test';
@@ -60,6 +61,17 @@ test('only a rule ends the run of User-agent lines: a Crawl-delay does not, and 
     ['records of other crawlers', 'User-agent: a\nHost: s.test\nClean-param: ref /\nRequest-rate: 1/5\nUser-agent: b\nDisallow: /x', { a: 'Disallow /x', b: 'Disallow /x' }],
   ];
   for (const [what, text, expected] of files) assert.deepEqual(groupsOf(text), expected, what);
+});
+
+test('a rule with a long path is encoded once, however many agents its group names', () => {
+  const agents = Array.from({ length: 1000 }, (_, i) => `User-agent: bot${i}`);
+  const rules = Array.from({ length: 100 }, (_, i) => `Disallow: /${i}${'/é'.repeat(500)}`);
+  const started = cpuNow();
+  const { groups } = parseRobotsTxt([...agents, ...rules].join('\n'));
+  // 50 ms here; 15 seconds when each agent had the rule encoded again.
+  assertWithin(cpuNow() - started, 2000, '100 rules for 1000 agents');
+  assert.deepEqual([groups.size, groups.get('bot999')?.rules.length], [1000, 100]);
+  assert.deepEqual(groups.get('bot999')?.rules[7], { pattern: `/7${'/%C3%A9'.repeat(500)}`, allow: false });
 });
 
 test('lines are read as robots-parser 3.0.1 read them', () => {

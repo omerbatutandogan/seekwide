@@ -104,13 +104,14 @@ function imageDoubt(finding, page) {
 }
 
 /**
- * Why a fixed "no sitemap" finding cannot be called closed although it is gone, or null when it can.
+ * Why a fixed "no sitemap" finding cannot be called closed although it is gone, or null when it can. A file of type
+ * `invalid` that lists addresses was read all the same, and the `seo.sitemap.file_error` it gets replaces the finding.
  * @param {CrawlResult} crawl
  * @returns {string|null}
  */
 function sitemapDoubt(crawl) {
   if (!crawl.sitemap.loaded) return 'The re-audit could not look for a sitemap.';
-  if (crawl.sitemap.files.some((file) => file.type === 'urlset' || file.type === 'index')) return null;
+  if (crawl.sitemap.files.some(({ type, count }) => type === 'urlset' || type === 'index' || (type === 'invalid' && count > 0))) return null;
   const external = crawl.sitemap.files.find((file) => file.type === 'external');
   if (external) {
     return `robots.txt now names a sitemap on another host (${external.url}), which a crawl of the local server does not read. Crawl again with site_url set to the deployed address, so that the sitemap is read from the local server.`;

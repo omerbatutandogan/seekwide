@@ -143,10 +143,12 @@ export function parseRobotsTxt(text) {
     }
     if (name === 'allow' || name === 'disallow') {
       afterRule = true;
+      // Built once, not for each agent: a group can name thousands.
+      const rule = { pattern: storedPattern(value), allow: name === 'allow' };
       for (const agent of agents) {
         const group = groupOf(agent);
         ruled.add(agent);
-        if (value !== '') group.rules.push({ pattern: storedPattern(value), allow: name === 'allow' });
+        if (value !== '') group.rules.push(rule);
       }
     } else if (name === 'crawl-delay') {
       afterDelay = true;

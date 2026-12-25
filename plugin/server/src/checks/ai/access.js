@@ -49,7 +49,7 @@ const searchBotBlocked = {
   scope: 'site',
   requires: ['ai_robots'],
   doc_ref: DOCS.OPENAI_BOTS,
-  recommendation: `Check whether the block is what you want. To let the crawler in, remove the rule that disallows it, or add a group with its token and "Allow: /". ${CHECK_INTENT}`,
+  recommendation: `Check whether the block is what you want. To let the crawler in, add a group with its token and "Allow: /", or remove the rule that disallows it if it is not meant for another crawler. ${CHECK_INTENT}`,
   run(ctx) {
     if (!ctx.crawl.ai_robots || searchBlockIntended(ctx)) return [];
     const url = startUrlOf(ctx);

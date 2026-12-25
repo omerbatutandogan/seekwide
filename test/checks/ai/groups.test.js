@@ -111,6 +111,10 @@ test('ai.access.search_bot_blocked: a crawler named before a Crawl-delay shares 
   const id = 'ai.access.search_bot_blocked';
   const shared = audit(await recorded('User-agent: Claude-SearchBot\nCrawl-delay: 5\n\nUser-agent: ExampleBot\nDisallow: /\n'));
   assert.deepEqual(findings(shared, id).map((finding) => finding.selector), ['Claude-SearchBot']);
+  // Removing the rule would let ExampleBot in as well, so the advice begins with the way that does not.
+  assert.match(findings(shared, id)[0].recommendation, /To let the crawler in, add a group with its token and "Allow: \/", or remove the rule that disallows it if it is not meant for another crawler\./);
+  const added = audit(await recorded('User-agent: Claude-SearchBot\nCrawl-delay: 5\n\nUser-agent: ExampleBot\nDisallow: /\n\nUser-agent: Claude-SearchBot\nAllow: /\n'));
+  assert.deepEqual(findings(added, id), [], 'the group the advice asks for lets it in');
   const own = audit(await recorded('User-agent: Claude-SearchBot\nAllow: /\nCrawl-delay: 5\n\nUser-agent: ExampleBot\nDisallow: /\n'));
   assert.deepEqual(findings(own, id), [], 'a rule of its own ends the run, so the Disallow is another group\'s');
 });

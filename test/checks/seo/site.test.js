@@ -37,11 +37,19 @@ test('seo.robots.disallow_all fails for all crawlers or Googlebot', () => {
 });
 
 test('seo.robots.disallow_all fails when only a Crawl-delay stands between "User-agent: *" and the group of a bot that is shut out', async () => {
-  const text = 'User-agent: *\nCrawl-delay: 10\n\nUser-agent: BadBot\nDisallow: /\n';
-  const { summary } = await loadRobots(SITE, { fetch: fakeFetch({ [ROBOTS_URL]: { text } }).fetch });
+  /** @param {string} text @param {string} [productToken] */
+  const read = (text, productToken) => loadRobots(SITE, { fetch: fakeFetch({ [ROBOTS_URL]: { text } }).fetch, productToken });
+  const { summary } = await read('User-agent: *\nCrawl-delay: 10\n\nUser-agent: BadBot\nDisallow: /\n');
   const { findings } = audit('seo.robots.disallow_all', { robots: summary });
   assert.deepEqual(findings.map(({ url, severity }) => [url, severity]), [[ROBOTS_URL, 'critical']]);
   assert.equal(summary.crawl_delay_sec, 10, 'the delay is kept');
+  assert.match(findings[0].recommendation, /If that rule stands below the name of another crawler, both names are in one group: .* Then keep the rule and write an empty "Disallow:" line above the User-agent line of that crawler\.$/);
+
+  const followed = 'User-agent: *\nCrawl-delay: 10\n\nDisallow:\nUser-agent: BadBot\nDisallow: /\n';
+  const { summary: open } = await read(followed);
+  const { stat } = audit('seo.robots.disallow_all', { robots: open });
+  assert.deepEqual([stat.applicable, stat.failed, open.crawl_delay_sec], [1, 0, 10], 'the advice opens the site and keeps the delay');
+  assert.equal((await read(followed, 'BadBot')).isAllowed(`${SITE}/`), false, 'and the bot stays out');
 });
 
 test('seo.robots.disallow_all passes an open robots.txt and has no unit unless robots.txt is ok', () => {
