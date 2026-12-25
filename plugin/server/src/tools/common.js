@@ -4,6 +4,7 @@
 
 import path from 'node:path';
 import { LIMITS } from '../config.js';
+import { ImportError } from '../imports/errors.js';
 import { ToolError } from '../mcp/stdio.js';
 import { clip } from '../util/strings.js';
 
@@ -110,20 +111,86 @@ const STORE_ERROR_ADVICE = {
  * Anything else is re-thrown unchanged and becomes a generic error.
  * @template T
  * @param {() => Promise<T>|T} call
+ * @param {Partial<typeof STORE_ERROR_ADVICE>} [ownAdvice]  What to do next where the general advice does not fit this call.
  * @returns {Promise<T>}
  */
-export async function withStoreErrors(call) {
+export async function withStoreErrors(call, ownAdvice = {}) {
   try {
     return await call();
   } catch (error) {
     const code = /** @type {{code?: unknown}} */ (error)?.code;
     if (typeof code === 'string' && Object.hasOwn(STORE_ERROR_ADVICE, code)) {
-      const advice = STORE_ERROR_ADVICE[/** @type {keyof typeof STORE_ERROR_ADVICE} */ (code)];
+      const advice = { ...STORE_ERROR_ADVICE, ...ownAdvice }[/** @type {keyof typeof STORE_ERROR_ADVICE} */ (code)];
       const message = /** @type {Error} */ (error).message;
       throw new ToolError(advice ? `${message} ${advice}` : message);
     }
     throw error;
   }
+}
+
+/**
+ * Read a file the user supplied and turn an ImportError, which says what is wrong with the file, into a ToolError with
+ * the same message. Anything else is a bug: it is re-thrown unchanged and becomes a generic error.
+ * @template T
+ * @param {() => Promise<T>} read
+ * @returns {Promise<T>}
+ */
+export async function withImportErrors(read) {
+  try {
+    return await read();
+  } catch (error) {
+    if (!(error instanceof ImportError)) throw error;
+    throw new ToolError(error.message);
+  }
+}
+
+/**
+ * Whether the store could not read an import because its file is damaged or too large. Such an import can be replaced or
+ * left out; any other store error, such as a symbolic link where the file should be, has to stop the call.
+ * Ask this about the store's own error: the ToolError `withStoreErrors` makes of it has no code.
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function isUnreadableImport(error) {
+  const code = /** @type {{code?: unknown}} */ (error)?.code;
+  return code === 'IMPORT_CORRUPT' || code === 'STORE_FILE_TOO_LARGE';
+}
+
+/**
+ * The stored import that a new one is about to replace, or null when there is none.
+ *
+ * Guarantees: an import that is damaged or too large counts as none, and `unreadableNote` is added to `notes`; any other
+ * store error becomes a ToolError here, before anything is written.
+ * @template T
+ * @param {() => Promise<T|null>} load
+ * @param {string[]} notes
+ * @param {string} unreadableNote
+ * @returns {Promise<T|null>}
+ */
+export function earlierImport(load, notes, unreadableNote) {
+  return withStoreErrors(async () => {
+    try {
+      return await load();
+    } catch (error) {
+      if (!isUnreadableImport(error)) throw error;
+      notes.push(unreadableNote);
+      return null;
+    }
+  });
+}
+
+/**
+ * The saved audit an import is set beside: the one the call names, else the latest, or null when the project has none.
+ * A named audit that is not saved is a ToolError.
+ * @param {ToolDeps} deps
+ * @param {string} projectDir
+ * @param {string|undefined} runId  The audit the call names, if it names one.
+ * @returns {Promise<Run|null>}
+ */
+export async function auditBesideImport(deps, projectDir, runId) {
+  if (runId !== undefined) return withStoreErrors(() => deps.loadRun(projectDir, runId));
+  const runs = await withStoreErrors(() => deps.listRuns(projectDir));
+  return runs.length === 0 ? null : withStoreErrors(() => deps.loadRun(projectDir, 'last'));
 }
 
 /**

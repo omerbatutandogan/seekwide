@@ -1,10 +1,8 @@
 /** @import { Run } from '../types.js' */
 /** @import { RunComparison } from '../store/compare.js' */
-/** @import { SearchEntry } from './search.js' */
 
 import { countText } from '../checks/scoring.js';
 import { SEVERITIES } from '../config.js';
-import { InputError } from '../util/errors.js';
 import { clip, collapseWhitespace } from '../util/strings.js';
 import { aiLayer, viewAi } from './ai.js';
 import { viewLogs } from './logs.js';
@@ -19,6 +17,7 @@ import { viewTrends } from './trends.js';
 import { viewInternalLinks } from './internal-links.js';
 import { viewProgress } from './progress.js';
 import { viewObservations } from './observations.js';
+import { readOptions } from './options.js';
 import { aiAccessNotJudged } from '../util/ai-summary.js';
 import { methodSections, reportTitle } from './copy.js';
 import { WORDFENCE_CHECKS, wordfenceCopyrights } from './wordfence.js';
@@ -30,10 +29,8 @@ import { compareText, num, obj, str, text } from './values.js';
 import { prioritize, searchLayer, viewSearch } from './search.js';
 import { describeVitals, viewLayers, viewVitals } from './vitals.js';
 
-const DEFAULT_MAX_URLS = 10;
 const TOP_FIX_GROUPS = 10;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const LOGO = /^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 /**
  * The distinct copyrights of the Wordfence records a run's findings show, whole, or null when no finding shows a record.
@@ -54,105 +51,6 @@ function formatDate(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return { long: clip(iso, 40), iso: clip(iso, 40) };
   return { long: `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`, iso: date.toISOString().slice(0, 10) };
-}
-
-/**
- * Check and normalize the options. Throws `InputError` for text of the caller's
- * that cannot be rendered faithfully (a recommendation without a title or
- * detail), so a caller mistake is never hidden in a report, and `TypeError` for
- * an option of the wrong type, which the tool never passes.
- * @param {Run} run
- * @param {object} options
- */
-function readOptions(run, options) {
-  if (options === null || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('The report options must be an object.');
-  const o = obj(options);
-  if (o.brandName !== undefined && typeof o.brandName !== 'string') throw new TypeError('brandName must be a string.');
-  const maxUrls = o.maxUrlsPerCheck ?? DEFAULT_MAX_URLS;
-  if (!Number.isInteger(maxUrls) || /** @type {number} */ (maxUrls) < 1) throw new TypeError('maxUrlsPerCheck must be a positive integer.');
-  if (o.executiveSummary !== undefined && typeof o.executiveSummary !== 'string') throw new TypeError('executiveSummary must be a string.');
-  if (o.logoDataUri !== undefined && !(typeof o.logoDataUri === 'string' && LOGO.test(o.logoDataUri))) {
-    throw new TypeError('logoDataUri must be a base64 data URI of a PNG, JPEG, WebP or SVG image.');
-  }
-  const recommendations = o.recommendations ?? [];
-  if (!Array.isArray(recommendations)) throw new TypeError('recommendations must be an array of {title, detail}.');
-  const search = o.search ?? [];
-  if (!Array.isArray(search) || !search.every((entry) => obj(entry).data !== undefined && obj(entry).match !== undefined)) {
-    throw new TypeError('search must be an array of {data, match}.');
-  }
-  const aiSearch = o.aiSearch ?? [];
-  if (!Array.isArray(aiSearch) || !aiSearch.every((entry) => typeof obj(entry).source === 'string' && Array.isArray(obj(entry).dates))) throw new TypeError('aiSearch must be an array of AI report imports.');
-  const links = o.links ?? [];
-  if (!Array.isArray(links) || !links.every((entry) => typeof obj(obj(entry).data).source === 'string' && (obj(entry).states === null || obj(entry).states instanceof Map))) {
-    throw new TypeError('links must be an array of {data, states}.');
-  }
-  const reviews = o.reviews ?? null;
-  if (reviews !== null && (obj(obj(reviews).data).source !== 'google_play_reviews' || !(obj(reviews).declared === null || (Array.isArray(obj(reviews).declared) && /** @type {unknown[]} */ (obj(reviews).declared).every((item) => typeof item === 'string'))))) {
-    throw new TypeError('reviews must be {data, declared} with a Play reviews import.');
-  }
-  const youtube = o.youtube ?? [];
-  if (!Array.isArray(youtube) || !youtube.every((entry) => typeof obj(entry).source === 'string' && Array.isArray(obj(entry).rows))) throw new TypeError('youtube must be an array of YouTube Studio imports.');
-  const social = o.social ?? null;
-  if (social !== null && (obj(social).source !== 'social_search_terms' || !Array.isArray(obj(social).rows))) throw new TypeError('social must be an import of social search terms.');
-  const keywords = o.keywords ?? null;
-  if (keywords !== null) {
-    const k = obj(keywords);
-    const places = k.places;
-    if (obj(k.data).source !== 'bing_keyword_research' || !(k.google === null || obj(k.google).source === 'google_search_console') || !(places === null || (Array.isArray(places) && places.every((item) => typeof item === 'string')))) {
-      throw new TypeError('keywords must be {data, google, places} with a keyword research import.');
-    }
-  }
-  const trends = o.trends ?? null;
-  if (trends !== null) {
-    const t = obj(trends);
-    if (!(t.data === null ? typeof t.note === 'string' : obj(t.data).source === 'google_trends_related' && Array.isArray(obj(t.data).lists) && t.note === null)) {
-      throw new TypeError('trends must be {data, note} with a Google Trends import, or data null and a note.');
-    }
-  }
-  const reach = o.reach ?? [];
-  if (!Array.isArray(reach) || !reach.every((entry) => ['tiktok_overview', 'x_post_analytics', 'instagram_content'].includes(String(obj(entry).source)))) throw new TypeError('reach must be an array of social reach imports.');
-  const logs = o.logs ?? null;
-  if (logs !== null && (obj(logs).source !== 'server_logs' || !Array.isArray(obj(logs).bots))) throw new TypeError('logs must be a log import.');
-  const comparison = o.comparison ?? null;
-  if (comparison !== null && obj(comparison).run_id !== run.run_id) {
-    throw new TypeError(`The comparison belongs to run ${String(obj(comparison).run_id)}, not to run ${run.run_id}.`);
-  }
-  const progress = o.progress ?? null;
-  if (progress !== null) {
-    const p = obj(progress);
-    const runs = p.runs;
-    if (!Array.isArray(runs) || !runs.every((entry) => typeof obj(entry).run_id === 'string') || !Number.isSafeInteger(p.total) || !Number.isSafeInteger(p.unreadable)) {
-      throw new TypeError('progress must be {runs, total, unreadable}.');
-    }
-    if (runs.length > 0 && obj(runs[runs.length - 1]).run_id !== run.run_id) {
-      throw new TypeError(`The progress history must end with run ${run.run_id}.`);
-    }
-  }
-  return {
-    maxUrls: /** @type {number} */ (maxUrls),
-    summary: str(o.executiveSummary).trim(),
-    logo: /** @type {string|undefined} */ (o.logoDataUri),
-    brand: text(o.brandName).slice(0, 200),
-    comparison: /** @type {RunComparison|null} */ (comparison),
-    search: /** @type {SearchEntry[]} */ (search),
-    logs: /** @type {import('../logs/record.js').LogImport|null} */ (logs),
-    aiSearch: /** @type {import('../imports/ai-record.js').AiImport[]} */ (aiSearch),
-    links: /** @type {Parameters<typeof viewLinks>[0]} */ (links),
-    youtube: /** @type {import('../imports/youtube-record.js').YoutubeImport[]} */ (youtube),
-    social: /** @type {import('../imports/social-record.js').SocialImport|null} */ (social),
-    reach: /** @type {import('../imports/reach-record.js').ReachImport[]} */ (reach),
-    keywords: /** @type {Parameters<typeof viewKeywords>[0]} */ (keywords),
-    trends: /** @type {Parameters<typeof viewTrends>[0]} */ (trends),
-    progress: /** @type {{runs: import('./progress.js').ProgressRun[], total: number, unreadable: number}|null} */ (progress),
-    reviews: /** @type {{data: import('../imports/reviews-record.js').ReviewImport, declared: string[]|null}|null} */ (reviews),
-    recommendations: recommendations.map((item, index) => {
-      const entry = obj(item);
-      const title = text(entry.title);
-      const detail = str(entry.detail).trim();
-      if (!title || !detail) throw new InputError(`recommendations[${index}] needs a non-empty title and detail.`);
-      return { title, detail };
-    }),
-  };
 }
 
 /**
