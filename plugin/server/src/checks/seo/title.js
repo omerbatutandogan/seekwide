@@ -2,6 +2,7 @@
 /** @import { DuplicateKeys } from './common.js' */
 
 import { firstNonEmpty } from '../page-helpers.js';
+import { listsAsOnePage } from '../../util/pagination.js';
 import { clip } from '../../util/strings.js';
 import { arialWidthPx } from './arial-widths.js';
 import { DOCS, SEO, duplicateResults, otherPages, sameTextKeys } from './common.js';
@@ -99,7 +100,7 @@ const duplicate = {
   id: 'seo.title.duplicate',
   title: 'Title is shared with other pages',
   description:
-    'Compares the titles of indexable pages, ignoring case and spacing. Pages with the same title are hard to tell apart in search results.',
+    'Compares the titles of indexable pages, ignoring case and spacing. Pages with the same title are hard to tell apart in search results. The pages of one paginated list may share a title, as Google says, and count as one page.',
   severity: 'medium',
   weight: 3,
   impact: 2,
@@ -125,6 +126,7 @@ const duplicate = {
           detail: `${otherPages(others.length, 'uses', 'use')} the same title.`,
         },
       }),
+      listsAsOnePage(),
     );
   },
 };

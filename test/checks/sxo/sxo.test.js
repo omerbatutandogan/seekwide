@@ -313,6 +313,39 @@ test('redirects to an error page, a sign-on page or a checkout are not gates; an
   assert.equal(units('https://pay.example.org/subscribe?return=').findings.length, 1);
 });
 
+test('a parameter carries the address of a page only as an address or a path, not as a word (rule set 0.3.10)', () => {
+  const enc = encodeURIComponent;
+  /** The parameters that are reported when each path redirects to its target. @param {string[]} paths @param {(path: string) => string} target */
+  const reported = (paths, target) => {
+    const { stat, findings } = run(paths.map((path) => makeRedirect(`${SITE}${path}`, `${SITE}${target(path)}`)), 'sxo.interstitial.redirect_gate');
+    assert.equal(stat?.applicable, 1, 'the page they redirect to is looked at');
+    return findings.map((finding) => /** @type {any} */ (finding.evidence.observed).parameters);
+  };
+  /** @type {[string, string[], (path: string) => string][]} */
+  const carried = [
+    ['a path', ['/', '/a', '/b'], (path) => `/ask?x=1&r=${enc(path)}`],
+    ['a path encoded twice', ['/', '/a', '/b'], (path) => `/ask?r=${enc(enc(path))}`],
+    ['an address', ['/', '/a', '/b'], (path) => `/ask?r=${enc(`${SITE}${path}`)}`],
+    ['an address encoded twice', ['/', '/a', '/b'], (path) => `/ask?r=${enc(enc(`${SITE}${path}`))}`],
+    ['an address with a scheme in capitals', ['/', '/a', '/b'], (path) => `/ask?r=${enc(`HTTPS://example.test${path}`)}`],
+    ['an address without a scheme', ['/', '/a', '/b'], (path) => `/ask?r=${enc(`//example.test${path}`)}`],
+    ['the path of three pages', ['/about', '/team', '/jobs'], (path) => `/consent?r=${enc(path)}`],
+  ];
+  for (const [what, paths, target] of carried) assert.deepEqual(reported(paths, target), [['r']], what);
+  /** @type {[string, string[], (path: string) => string][]} */
+  const words = [
+    ['a language', ['/de', '/fr', '/tr'], (path) => `/choose?lang=${path.slice(1)}`],
+    ['the name of a page', ['/about', '/team', '/jobs'], (path) => `/index.php?p=${path.slice(1)}`],
+    ['an id', ['/123', '/124', '/125'], (path) => `/item?id=${path.slice(1)}`],
+    ['a search word', ['/topic/kilns.html', '/topic/glazes.html', '/topic/clays.html'], (path) => `/search?q=${path.slice(7)}`],
+    ['a path without its first slash', ['/shoes', '/hats', '/bags'], (path) => `/shop?path=${enc(`${path.slice(1)}/`)}`],
+    ['the path of another page', ['/a', '/b', '/c'], () => '/ask?r=%2Fz'],
+    // Known limit of the row in CHECKS-SPEC.md: nothing tells the address of a gate from the words above.
+    ['an address relative to the page', ['/about', '/team', '/jobs'], (path) => `/consent?redirect=${path.slice(1)}`],
+  ];
+  for (const [what, paths, target] of words) assert.deepEqual(reported(paths, target), [], what);
+});
+
 test('a founding or copyright year is not read as the year the page is about', () => {
   const { findings, stat } = run([
     titled('/since', 'Since 1999 - Acme', 'Acme: established 2005'),
@@ -334,7 +367,7 @@ test('sxo.title.no_heading_overlap counts the letters of a word as written, not 
 
 test('each check names the day its documentation was last read against its rule', () => {
   const read = Object.fromEntries(checks.map((check) => [check.id, check.last_verified]));
-  for (const id of ['sxo.title.half_empty', 'sxo.title.year_stale', 'sxo.title.no_heading_overlap']) assert.equal(read[id], '2026-12-25', id);
+  for (const id of ['sxo.title.half_empty', 'sxo.title.year_stale', 'sxo.title.no_heading_overlap', 'sxo.interstitial.redirect_gate']) assert.equal(read[id], '2026-12-25', id);
   assert.equal(read['sxo.title.script_mismatch'], '2026-11-14', 'only the word count it reads changed since');
 });
 

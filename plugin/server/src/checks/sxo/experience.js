@@ -87,6 +87,9 @@ const zoomDisabled = {
   },
 };
 
+/** The start of an address or of a path. A bare word is neither, although a browser would resolve it against the page: `teapots` in `/search?q=teapots`. */
+const ADDRESS = /^(?:https?:\/)?\//i;
+
 /**
  * The names of the query parameters of `target` that carry `source`: its whole
  * URL, its path with the query, or its path (decoded once or twice).
@@ -105,7 +108,7 @@ function carriers(source, target) {
     } catch {
       // Compared as decoded once.
     }
-    const candidates = [value, decoded].flatMap((text) => [text, normalizeUrl(text, source) ?? text]);
+    const candidates = [value, decoded].filter((text) => ADDRESS.test(text)).flatMap((text) => [text, normalizeUrl(text, source) ?? text]);
     if (candidates.some((text) => forms.has(text))) names.push(name);
   }
   return names;
@@ -139,6 +142,7 @@ const redirectGate = {
   scope: 'site',
   requires: [],
   doc_ref: DOCS.GOOGLE_INTERSTITIALS,
+  last_verified: '2026-12-25',
   recommendation: 'Let each of these pages answer at its own address. If visitors must answer something first, ask it on the page itself (a banner or dialog that leaves the content readable) instead of redirecting them, so that search engines can reach every page.',
   run(ctx) {
     /** @type {Map<string, {source: string, carriers: string[]}[]>} */

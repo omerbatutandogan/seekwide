@@ -21,23 +21,68 @@ function withoutTrailingNumber(text) {
 }
 
 /**
- * The name of the image file without its extension, as written, when it looks
- * machine-made (no space; a digit, `-` or `_`). Null otherwise.
- * @param {ImageRecord} image
- * @returns {string|null}
+ * What is added to a file's name when a copy of the image is made: a size, `-scaled`, `-rotated` or the time of an edit
+ * (WordPress), `_800x` (Shopify), a density (`@2x`), a hash after a dot (webpack, Next.js). Three at most: without a
+ * limit the time would grow with the square of a name made of them.
  */
-function machineFileName(image) {
-  const raw = image.url ?? image.src;
-  let segment = raw.split(/[?#]/, 1)[0];
-  segment = segment.slice(segment.lastIndexOf('/') + 1);
+const COPY_SUFFIX = /(?:[-_](?:\d+x\d*|x\d+|scaled|rotated|e\d{13})|@\dx|\.[0-9a-f]{8,}){1,3}$/;
+
+/**
+ * The last part of an address, decoded and without its extension; empty when it cannot be decoded.
+ * @param {string} address
+ */
+function nameIn(address) {
   try {
-    segment = decodeURIComponent(segment);
+    const [path] = address.split(/[?#]/, 1);
+    const last = decodeURIComponent(path.slice(path.lastIndexOf('/') + 1));
+    return last.replace(/(?<=.)\.[^.]*$/, '');
   } catch {
-    return null;
+    return '';
   }
-  const dot = segment.lastIndexOf('.');
-  const name = dot > 0 ? segment.slice(0, dot) : segment;
-  return name !== '' && !/\s/.test(name) && /[\d_-]/.test(name) ? name : null;
+}
+
+/**
+ * The names an image's file goes by: the one in its address and the one in an address that an image service gets as a
+ * parameter (`/_next/image?url=%2Fimg%2Fpier.jpg`), each also without what was added to it for a copy.
+ * @param {string} address
+ */
+function fileNames(address) {
+  const parameters = URL.canParse(address) ? [...new URL(address).searchParams.values()] : [];
+  const images = parameters.filter((value) => IMAGE_EXTENSION.test(value.split(/[?#]/, 1)[0].toLowerCase()));
+  return [address, ...images].map(nameIn).flatMap((path) => {
+    // The last part can be a whole path or address, encoded (Firebase Storage, Cloudinary).
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    return [name, name.replace(COPY_SUFFIX, '')];
+  });
+}
+
+/** Letters and digits only, without accents: content systems write "Fête (1)" as Fete-1. @param {string} text */
+const lettersOf = (text) => text.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/**
+ * Whether an `alt` that ends in an image extension is the name of a file. With a space in it, it can be a description
+ * ("Folder with the new logo.svg"). It is a file name when a backslash makes it a path, or when the rest is a placeholder
+ * ("Image 1.jpg") or part of the name of the image's own file, to which a system may have added a number or an id. A
+ * space right before the extension names a format ("Button that saves as .png"), even on a file named after that sentence.
+ * @param {string} name  The `alt` in small letters, without the extension.
+ * @param {string} address
+ */
+function isFileName(name, address) {
+  if (!name.includes(' ') || name.includes('\\') || PLACEHOLDERS.has(withoutTrailingNumber(name))) return true;
+  const letters = lettersOf(name);
+  return !name.endsWith(' ') && fileNames(address).some((own) => lettersOf(own).includes(letters));
+}
+
+/**
+ * Whether an `alt` is the name of the image's file, as written, and looks machine-made. "Coca-Cola" on coca-cola.svg is
+ * a brand name, "DSC_0423" on DSC_0423.jpg is the file name. A name that only a copy, a parameter or an encoded path
+ * gives needs an underscore: "pot-au-feu" on pot-au-feu-600x400.jpg is a dish.
+ * @param {string} written
+ * @param {string} address
+ */
+function isOwnFileName(written, address) {
+  if (written.includes(' ') || !/[\d_-]/.test(written)) return false;
+  return written === nameIn(address) || (written.includes('_') && fileNames(address).includes(written));
 }
 
 /**
@@ -48,12 +93,11 @@ function machineFileName(image) {
 export function placeholderReason(image) {
   const written = /** @type {string} */ (image.alt).trim().replace(/\s+/g, ' ');
   const alt = written.toLowerCase();
-  if (IMAGE_EXTENSION.test(alt)) return 'a file name';
+  const address = image.url ?? image.src;
+  if (IMAGE_EXTENSION.test(alt) && isFileName(alt.replace(IMAGE_EXTENSION, ''), address)) return 'a file name';
   if (/^\d+$/.test(alt)) return 'a number';
   if (PLACEHOLDERS.has(withoutTrailingNumber(alt))) return 'a placeholder';
-  // Compared as written: "Coca-Cola" on coca-cola.svg is a brand name, "IMG_0423" on IMG_0423.jpg is the file name.
-  if (written === machineFileName(image)) return 'the file name';
-  return null;
+  return isOwnFileName(written, address) ? 'the file name' : null;
 }
 
 /**
@@ -122,6 +166,7 @@ const altPlaceholder = {
   scope: 'page',
   requires: [],
   doc_ref: DOCS.F30,
+  last_verified: '2026-12-25',
   recommendation:
     'Replace the alt text with a short description of what the image shows, or with alt="" when the image is only decoration. Check the setting of your CMS or image component that fills alt text from the file name.',
   run(ctx) {
