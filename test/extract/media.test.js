@@ -58,6 +58,7 @@ test('an image records its priority hint and whether a preload before it names i
 test('an image is the only content of a captioned figure, alone or in wrappers that hold nothing else', () => {
   assert.equal(image('<figure><img src="/a.jpg"><figcaption>Sales in October</figcaption></figure>').figure_caption, true);
   assert.equal(image('<figure><img src="/a.jpg"><figcaption> </figcaption></figure>').figure_caption, false, 'the caption needs text');
+  assert.equal(image('<figure><img src="/a.jpg"><figcaption><br><div></div></figcaption></figure>').figure_caption, false, 'a line break and a block are no text');
   assert.equal(image('<figure><img src="/a.jpg"><p>More</p><figcaption>Sales</figcaption></figure>').figure_caption, false);
   assert.equal(image('<figure>Text <img src="/a.jpg"><figcaption>Sales</figcaption></figure>').figure_caption, false);
   // A linked thumbnail with a caption, as wikis and galleries write it.

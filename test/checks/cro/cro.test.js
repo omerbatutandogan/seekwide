@@ -83,6 +83,30 @@ test('cro.form.input_type_generic fails an email or phone field typed as text, b
   assert.deepEqual(findings.map((finding) => /** @type {any} */ (finding.evidence.observed).examples[0].asks_for), ['email', 'phone'], 'by URL: /ac, then /bad');
 });
 
+test('an input type that HTML does not define is a text field for the checks, and the evidence shows it as written (rule set 0.3.9)', () => {
+  /** The form checks that report the page. @param {ReturnType<typeof page>} record */
+  const reported = (record) => runChecks(checks, buildContext(makeCrawl({ pages: [record] })), { modules: ['cro'], detectedAt: '2026-12-25T00:00:00.000Z' })
+    .findings.map((finding) => finding.check_id.replace('cro.form.', '')).sort();
+  /** The field, what is reported on it, and what rule set 0.3.8 reported where that was another. @type {[string, string[], string[]?][]} */
+  const rows = [
+    ['<input type="phone" name="phone">', ['autocomplete_missing', 'input_type_generic'], []],
+    ['<input type="mail" name="mail" autocomplete="email" onpaste="return false">', ['input_type_generic', 'paste_blocked'], []],
+    ['<input type="email " name="email" autocomplete="email">', ['input_type_generic'], []],
+    ['<input type="zip" name="zip">', ['autocomplete_missing'], []],
+    ['<input type="EMAIL" name="email" autocomplete="email">', []], ['<input type="datetime" name="arrival">', []],
+    ['<input type="{{f.type}}" name="phone">', []], ['<input type="[[type]]" name="phone">', []], ['<input type="{%type%}" name="phone">', []], ['<input type="<%= t %>" name="phone">', []],
+    ['<input type="search" name="phone">', []], ['<input type="number" name="phone" autocomplete="tel">', []], ['<input type="phone" name="email_or_username" autocomplete="username">', []],
+  ];
+  for (const [field, ids] of rows) assert.deepEqual(reported(page('/f', `<label>Field ${field}</label>`)), ids, field);
+  const { findings } = run([page('/f', '<input type="Phone" name="phone">')], 'cro.form.input_type_generic');
+  assert.deepEqual(/** @type {any} */ (findings[0].evidence.observed).examples[0], { tag: 'input', type: 'text', name: 'phone', line: 1, type_written: 'Phone', asks_for: 'phone' });
+  // A crawl made before rule set 0.3.9 keeps the type as written, in lower case: nothing is said about it.
+  const older = page('/f', '<label>Field <input name="phone" autocomplete="tel"></label>');
+  /** @type {NonNullable<typeof older.forms>} */ (older.forms).controls[0].type = 'phone';
+  assert.deepEqual(reported(older), []);
+  assert.deepEqual(checks.filter((check) => check.last_verified === '2026-12-25').map((check) => check.id), ['cro.form.input_type_generic']);
+});
+
 test('cro.form.paste_blocked fails a password or email field whose inline handler blocks pasting', () => {
   const { stat, findings } = run([
     page('/ok', '<input type="password" name="pw" onpaste="track()">'),

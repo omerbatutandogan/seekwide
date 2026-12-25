@@ -57,7 +57,10 @@ export {};
  * @property {number|null} form       Index in `FormsRecord.forms` of the form it belongs to (its `form` attribute, else the
  *   form around it); null when it belongs to none or that form was past the cap.
  * @property {'input'|'select'|'textarea'} tag
- * @property {string} type            Lower-cased `type` of an input ('text' when absent); the tag for the others.
+ * @property {string} type            The type a browser gives an input, 'text' when it has none or one HTML does not define; the
+ *   tag for the others. The placeholder of a template ({{type}}) stays as written, in lower case.
+ * @property {string} [type_written]  The `type` attribute of an input as written, clipped to 30 characters, when HTML does not
+ *   define it. Absent otherwise and in records made before rule set 0.3.9, whose `type` is the one written, whatever it says.
  * @property {string|null} name       `name` attribute, trimmed and clipped to 100 characters.
  * @property {string|null} id         `id` attribute, the same way.
  * @property {string|null} autocomplete  `autocomplete` attribute, whitespace-collapsed and clipped to 100 characters; null when absent.

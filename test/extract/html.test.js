@@ -373,6 +373,41 @@ test('bounded text collection still reads the whole text of an indented card lin
   assert.equal(page(`<body><h1>${words}</h1></body>`).headings[0].text.length, 300);
 });
 
+test('a line break or a block divides the words of a heading and of a link, an inline element does not (rule set 0.3.9)', () => {
+  /** Markup, its text, and its text in rule set 0.3.8 where that was another. @type {[string, string, string?][]} */
+  const rows = [
+    ['Nos<br/>horaires', 'Nos horaires', 'Noshoraires'],
+    ['<b>Read<br></b>more', 'Read more', 'Readmore'],
+    ['<div>Yeni</div><div>Tarifesi</div>', 'Yeni Tarifesi', 'YeniTarifesi'],
+    ['Boats<div style="color:red">for hire</div>today', 'Boats for hire today', 'Boatsfor hiretoday'],
+    ['<div><div>Sails</div></div><ul><li>ropes</li><li>paint</li></ul>', 'Sails ropes paint', 'Sailsropespaint'],
+    ['<table><tr><td>Mon</td><td>Tue</td></tr></table>', 'Mon Tue', 'MonTue'],
+    ['Preise 2025<br>2026', 'Preise 2025 2026', 'Preise 20252026'],
+    // The page shows two words, so a word that a break cuts is two, with a soft hyphen before the break too.
+    ['Fahr<br>plan', 'Fahr plan', 'Fahrplan'],
+    ['Donau&shy;<br>dampf', 'Donau\u00AD dampf', 'Donau\u00ADdampf'],
+    // In a writing system without spaces between words, a break is no sign that a word ends. ー belongs to two of them, 𠮷 is a rare character.
+    ['東京の<br>歯医者', '東京の歯医者'], ['冬の<br>時刻表', '冬の時刻表'], ['会社<br>概要', '会社概要'], ['日本<div>料理</div>', '日本料理'],
+    ['お問い<br>合わせ', 'お問い合わせ'], ['ตาราง<br>เวลา', 'ตารางเวลา'], ['サーバー<br>構築', 'サーバー構築'], ['<div>𠮷</div><div>𠮷野家</div>', '𠮷𠮷野家'],
+    ['東京の<br>\n  歯医者', '東京の 歯医者'],
+    ['2026<br>年', '2026 年', '2026年'],
+    ['<span>Win</span>ter', 'Winter'], ['Win<wbr>ter', 'Winter'], ['<big>W</big>inter', 'Winter'], ['<x-letter>W</x-letter>inter', 'Winter'], ['H<sub>2</sub>O', 'H2O'],
+    ['Win&shy;ter', 'Win\u00ADter'], ['Win\0ter', 'Winter'],
+    // The letters of an animated heading, and a class, which says nothing here.
+    ['<div style="display:inline-block">Win</div><div style="DISPLAY: inline-block">ter</div>', 'Winter'],
+    ['<span class="block">Winter</span><span class="block">Plan</span>', 'WinterPlan'],
+    ['<br>', ''],
+    // Breaks and blocks take nothing from the part of a large card that is read.
+    [`${'<div></div>'.repeat(2000)}<h3>Our boats</h3>`, 'Our boats'],
+  ];
+  for (const [markup, text] of rows) {
+    const record = page(`<body><h1>${markup}</h1><a href="/x">${markup}</a></body>`);
+    // A heading in a heading ends the first one, so the card is read as a link only.
+    if (!markup.includes('<h3>')) assert.equal(record.headings[0].text, text, `heading: ${markup}`);
+    assert.equal(record.links[0].text, text, `link: ${markup.slice(-80)}`);
+  }
+});
+
 test('per-page caps keep the first entries in document order', () => {
   const repeat = (/** @type {string} */ s, /** @type {number} */ n) => Array.from({ length: n }, (_, i) => s.replaceAll('#', String(i))).join('');
   const record = page(`<head>${repeat('<title>T#</title>', 25)}${repeat('<meta name="description" content="D#">', 25)}

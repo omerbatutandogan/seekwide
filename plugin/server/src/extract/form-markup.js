@@ -1,27 +1,53 @@
 // What the markup around a form control says (cro module, rule set 0.2.1):
-// whether an element hides itself, whether a label or a referenced element
-// gives a name, the form and label around a control, and whether a form is a
-// search form. Pure; used by forms.js while the document is walked.
+// whether an element hides itself, the type of an input, whether a label or a
+// referenced element gives a name, the form and label around a control, and
+// whether a form is a search form. Pure; used by forms.js while the document is
+// walked, and by html.js for the words `aria-labelledby` gives a link.
 
 /** @import { DomNode } from './dom.js' */
 /** @import { FormsState } from './forms.js' */
 
+import { clip, collapseWhitespace, hasVisibleText } from '../util/strings.js';
 import { offscreen, parseStyle } from './concealment.js';
-import { attr, isAriaHidden, textOf } from './dom.js';
+import { NON_TEXT_ELEMENTS, attr, isAriaHidden, textOf } from './dom.js';
 
 /** Elements looked at above a control; a control deeper than this is not judged. */
 export const MAX_ANCESTORS = 200;
-const MAX_LABEL_NODES = 500;
+/** Nodes looked at inside an element for something that names it. */
+const MAX_NAME_NODES = 800;
+/** Characters kept of the words `aria-labelledby` gives a link. */
+export const MAX_NAME_CHARS = 100;
+const MAX_TYPE_CHARS = 30;
 /** Elements whose text is not the text of a label around a control. */
-const NOT_LABEL_TEXT = new Set(['script', 'style', 'template', 'noscript', 'select', 'textarea', 'datalist', 'option', 'optgroup']);
+const NOT_LABEL_TEXT = new Set([...NON_TEXT_ELEMENTS, 'select', 'textarea', 'datalist', 'option', 'optgroup']);
 /** Elements a label can label (HTML: labelable elements; an input of type hidden is not one). */
 const LABELABLE = new Set(['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea']);
 
-/** @param {string|null} value */
-export const filled = (value) => value !== null && value.trim() !== '';
+/** True for a value that says something: it is there and shows a character. @param {string|null} value */
+export const filled = (value) => value !== null && hasVisibleText(value);
 
 /** @param {DomNode} node */
 export const roleOf = (node) => (attr(node, 'role') ?? '').trim().toLowerCase().split(/\s+/, 1)[0];
+
+/** The input types HTML defines. */
+const INPUT_TYPES = new Set(['hidden', 'text', 'search', 'tel', 'url', 'email', 'password', 'date', 'month', 'week', 'time',
+  'datetime-local', 'number', 'range', 'color', 'checkbox', 'radio', 'file', 'submit', 'image', 'reset', 'button']);
+/** No type has one of these characters, and the placeholder of a template does: `{{type}}`, `[[type]]`, `<%= type %>`, `${type}`. */
+const IN_PLACEHOLDER = /[{[<%$]/;
+
+/**
+ * The type a browser gives an `<input>`, and the attribute as written where HTML does not define it: such an input is a
+ * text field, as one without the attribute is (HTML: the missing and the invalid value default are both the Text state; a
+ * space beside a type makes it invalid). A template's placeholder stays as written: a type not known here takes its place.
+ * @param {DomNode} node
+ * @returns {{type: string, type_written?: string}}
+ */
+export function inputType(node) {
+  const written = attr(node, 'type') ?? '';
+  const type = written.toLowerCase();
+  if (INPUT_TYPES.has(type) || IN_PLACEHOLDER.test(type)) return { type: clip(type, MAX_TYPE_CHARS) };
+  return written === '' ? { type: 'text' } : { type: 'text', type_written: clip(written, MAX_TYPE_CHARS) };
+}
 
 /**
  * True when the element's own markup takes it and its content out of what assistive technology reads: the `hidden`
@@ -55,29 +81,36 @@ export function hidesItself(node, state) {
  */
 export function isLabelable(node) {
   const tag = node.tagName ?? '';
-  return LABELABLE.has(tag) && !(tag === 'input' && (attr(node, 'type') ?? '').trim().toLowerCase() === 'hidden');
+  return LABELABLE.has(tag) && !(tag === 'input' && inputType(node).type === 'hidden');
 }
 
 /**
- * Whether a label gives a name of its own, as accessible name computation reads a label: its own `aria-label`, a text
- * node with something other than spaces, an image with an `alt`, or an element with an `aria-label` (an icon), outside
- * the controls it holds and outside what its markup takes out of the accessibility tree (`silent`).
- * @param {DomNode} label
+ * The `alt` of an image that has one, even an empty one, which says that the image has no name (HTML-AAM, `img`), else
+ * the `title` of the element.
+ * @param {DomNode} node
  */
-export function labelHasText(label) {
-  if (filled(attr(label, 'aria-label'))) return true;
-  // In document order, so that the label's own first text is found at once even when labels are nested deeply.
+const altOrTitle = (node) => attr(node, node.tagName === 'img' && attr(node, 'alt') !== null ? 'alt' : 'title');
+
+/**
+ * Whether something inside an element names it, as accessible name computation reads content (accname 1.2): text that
+ * shows something, or an element with an `aria-label`, an `alt` or a `title` (an icon; the `title` of a control names
+ * that control only). Left out are the elements of `notText` and what its markup takes out of the accessibility tree
+ * (`silent`), unless the element is taken out itself: then a label's `for` or a reference leads to it with all it holds.
+ * @param {DomNode} root @param {Set<string>} notText
+ */
+function contentNames(root, notText) {
+  const hidden = silent(root);
+  // In document order, so that the element's own first text is found at once even when labels are nested deeply.
   /** @type {DomNode[]} */
-  const stack = [...(label.childNodes ?? [])].reverse();
-  for (let budget = MAX_LABEL_NODES; stack.length > 0 && budget > 0; budget -= 1) {
+  const stack = [...(root.childNodes ?? [])].reverse();
+  for (let budget = MAX_NAME_NODES; stack.length > 0 && budget > 0; budget -= 1) {
     const node = /** @type {DomNode} */ (stack.pop());
     if (node.nodeName === '#text') {
-      if ((node.value ?? '').trim() !== '') return true;
+      if (hasVisibleText(node.value ?? '')) return true;
       continue;
     }
-    if (!node.tagName || NOT_LABEL_TEXT.has(node.tagName) || silent(node)) continue;
-    if (node.tagName === 'img' && filled(attr(node, 'alt'))) return true;
-    if (filled(attr(node, 'aria-label'))) return true;
+    if (!node.tagName || notText.has(node.tagName) || (!hidden && silent(node))) continue;
+    if (filled(attr(node, 'aria-label')) || (!LABELABLE.has(node.tagName) && filled(altOrTitle(node)))) return true;
     const children = node.childNodes ?? [];
     for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
   }
@@ -85,18 +118,65 @@ export function labelHasText(label) {
 }
 
 /**
- * Whether an element that `aria-labelledby` names gives a name: its own `aria-label` or `title`, its `alt` when it is
- * an image, or text (with the `alt` of contained images and contained `aria-label`s; an SVG `<title>` gives its text).
+ * Whether a label gives a name of its own: its `aria-label`, or its content outside the controls it holds.
+ * @param {DomNode} label
+ */
+export const labelHasText = (label) => filled(attr(label, 'aria-label')) || contentNames(label, NOT_LABEL_TEXT);
+
+/**
+ * Whether a button, or an element that `aria-labelledby` names, gives a name: its own `aria-label`, `title` or, for an
+ * image, `alt`, or its content (an SVG `<title>` gives its text).
  * Answered once per element (`state.namesGiven`): any number of controls may name the same large element.
  * @param {DomNode} node @param {FormsState} state
  */
 export function givesName(node, state) {
   const known = state.namesGiven.get(node);
   if (known !== undefined) return known;
-  const result = filled(attr(node, 'aria-label')) || filled(attr(node, 'title')) || (node.tagName === 'img' && filled(attr(node, 'alt')))
-    || textOf(node, true, 100, true).trim() !== '';
+  const result = filled(attr(node, 'aria-label')) || filled(altOrTitle(node)) || contentNames(node, NON_TEXT_ELEMENTS);
   state.namesGiven.set(node, result);
   return result;
+}
+
+/** The ids an element's `aria-labelledby` names, the first ten. @param {DomNode} node */
+export const labelledbyIds = (node) => (attr(node, 'aria-labelledby') ?? '').split(/[\t\n\f\r ]+/).filter(Boolean).slice(0, 10);
+
+/**
+ * What `aria-labelledby` gives an element, once every id of the page is known: a name from another element, none, or
+ * `unknown` when an id is past the remembered ones and could give it.
+ * @param {string[]} ids @param {DomNode} node @param {FormsState} state
+ * @returns {'name'|'unknown'|'none'}
+ */
+export function referencedName(ids, node, state) {
+  const targets = ids.map((id) => state.firstById.get(id));
+  if (targets.some((target) => target !== undefined && target !== node && givesName(target, state))) return 'name';
+  return state.idsFull && targets.includes(undefined) ? 'unknown' : 'none';
+}
+
+/**
+ * The words an element gives a link whose `aria-labelledby` names it: its `aria-label`, else its text, else its `alt` or
+ * `title`; '' when none says anything. Read once per element (`state.wordsGiven`): any number of links may name the same large one.
+ * @param {DomNode} node @param {FormsState} state
+ */
+function wordsGiven(node, state) {
+  const known = state.wordsGiven.get(node);
+  if (known !== undefined) return known;
+  const said = [attr(node, 'aria-label'), textOf(node, true, MAX_NAME_CHARS, true), altOrTitle(node)].find(filled) ?? '';
+  const words = clip(collapseWhitespace(said), MAX_NAME_CHARS);
+  state.wordsGiven.set(node, words);
+  return words;
+}
+
+/**
+ * The words `aria-labelledby` gives a link, once every id of the page is known: those of each element it names, in its
+ * order, the link itself too when it is listed. Null when they are not known, because an id is past the remembered ones
+ * or the reading of the ids failed; undefined when no element says anything.
+ * @param {string[]} ids @param {FormsState} state
+ */
+export function referencedWords(ids, state) {
+  const targets = ids.map((id) => state.firstById.get(id));
+  if (state.failed || (state.idsFull && targets.includes(undefined))) return null;
+  const words = targets.map((target) => (target === undefined ? '' : wordsGiven(target, state))).filter(filled);
+  return words.length === 0 ? undefined : clip(words.join(' '), MAX_NAME_CHARS);
 }
 
 /**

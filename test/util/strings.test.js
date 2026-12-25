@@ -1,9 +1,9 @@
-// The language of letter case and the plain forms of characters (rule set 0.3.8).
+// The language of letter case, the plain forms of characters (rule set 0.3.8) and whether a text shows anything (0.3.9).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { caseLanguage, plainForms } from '../../plugin/server/src/util/strings.js';
+import { caseLanguage, hasVisibleText, plainForms } from '../../plugin/server/src/util/strings.js';
 
 test('caseLanguage reads the language of a lang attribute', () => {
   assert.deepEqual(['tr', 'tr-TR', 'tr_TR', ' AZ', 'fil-PH'].map(caseLanguage), ['tr', 'tr', 'tr', 'AZ', 'fil']);
@@ -21,4 +21,10 @@ test('plainForms reads the digits of every script and full-width characters', ()
   assert.equal(plainForms('\u{116D9}\u{116DA}\u{116E3}'), '909', 'two sets of digits that follow each other without a gap');
   assert.equal(plainForms('｜：Ａ／－'), '|:A/-');
   for (const text of ['2024²', '½', 'é', 'Ⅳ', '「夏」', '٪', '😀']) assert.equal(plainForms(text), text, 'nothing else changes');
+});
+
+test('a text of white space and characters that Unicode has ignored in display shows nothing', () => {
+  for (const text of ['', ' \n\t', '\u00A0', '\u200B', '\uFEFF', '\u00AD', '\u2060', '\u3164', ' \u200B\u00A0']) assert.equal(hasVisibleText(text), false, JSON.stringify(text));
+  // A shopping cart, a sign of an icon font, a Persian word with a zero-width non-joiner.
+  for (const text of ['a', '.', '→', '🛒', '\uE001', 'می\u200Cخواهم', '\u200Ba']) assert.equal(hasVisibleText(text), true, JSON.stringify(text));
 });

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { buildContext, runChecks } from '../../../plugin/server/src/checks/engine.js';
 import { checks } from '../../../plugin/server/src/checks/ai/index.js';
 import { emptyForms } from '../../../plugin/server/src/extract/forms.js';
+import { extractHtml } from '../../../plugin/server/src/extract/html.js';
 import { SITE, makeCrawl, makePage } from '../../helpers/factories.js';
 
 /** @import { FormRecord, FormsRecord, PageRecord } from '../../../plugin/server/src/types.js' */
@@ -43,6 +44,19 @@ test('ai.agent.button_unnamed: an indexable page with a visible button that has 
   assert.equal(finding.line, 12);
   assert.deepEqual(finding.evidence.observed, { buttons: 3, unnamed: 2, examples: unnamed.examples });
   assert.equal(finding.severity, 'low');
+});
+
+test('ai.agent.button_unnamed reports a button whose content no screen reader reads, and not one that a label names (rule set 0.3.9)', () => {
+  const read = (/** @type {string} */ path, /** @type {string} */ body) => makePage({
+    url: `${SITE}${path}`, forms: extractHtml(`<html><head><title>T</title></head><body>${body}</body></html>`, { responseUrl: SITE, siteHost: 'example.test', includeSubdomains: false }).forms,
+  });
+  const result = audit([
+    read('/menu', '<button><span aria-hidden="true">☰</span></button>'), read('/close', '<button type="button"><span hidden>Close</span></button>'),
+    read('/player', '<label for="play">Play</label><button id="play"></button>'), read('/basket', '<button><svg aria-hidden="true"></svg>Basket</button>'),
+  ]);
+  assert.deepEqual(stat(result, 'ai.agent.button_unnamed'), [4, 2]);
+  assert.deepEqual(findings(result, 'ai.agent.button_unnamed').map((finding) => finding.url), [`${SITE}/close`, `${SITE}/menu`]);
+  assert.deepEqual(checks.filter((check) => check.id.startsWith('ai.agent.')).map((check) => [check.id, check.last_verified]), [['ai.agent.button_unnamed', '2026-12-25'], ['ai.agent.webmcp_incomplete', '2026-11-24']]);
 });
 
 test('ai.agent.webmcp_incomplete: a form with one of toolname and tooldescription', () => {

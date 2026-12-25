@@ -14,7 +14,7 @@ import { normalizeUrl } from '../util/url.js';
 import { countWords } from '../util/words.js';
 import { attr, lineOf } from './dom.js';
 import { isValidAutocomplete } from '../util/autofill.js';
-import { filled, givesName, isInside, isLabelable, isSearchForm, labelHasText, markLabelable, roleOf, surroundings } from './form-markup.js';
+import { filled, givesName, inputType, isInside, isLabelable, isSearchForm, labelHasText, labelledbyIds, markLabelable, referencedName, roleOf, surroundings } from './form-markup.js';
 
 export const MAX_FORMS = 50;
 export const MAX_CONTROLS = 200;
@@ -56,8 +56,9 @@ const PLACEHOLDER_BINDINGS = [':placeholder', 'v-bind:placeholder', 'x-bind:plac
  * A visible button whose name may depend on the ids `aria-labelledby` names, which are known only once the page is read.
  * @typedef {Object} PendingButton
  * @property {DomNode} node
+ * @property {string|null} rawId  Its `id` exactly as written, for a label's `for`.
  * @property {ButtonExample} example
- * @property {boolean} named      Its own attributes or content give it a name.
+ * @property {boolean} named      Its own attributes, a label around it or its content give it a name.
  * @property {string[]} labelledby
  */
 
@@ -75,6 +76,7 @@ const PLACEHOLDER_BINDINGS = [':placeholder', 'v-bind:placeholder', 'x-bind:plac
  * @property {WeakMap<DomNode, boolean>} labelText  Whether each label gives a name of its own.
  * @property {WeakMap<DomNode, DomNode>} labelFirst  The first labelable element of each label, the only one it labels.
  * @property {WeakMap<DomNode, boolean>} namesGiven  Whether each element `aria-labelledby` names gives a name, answered once.
+ * @property {WeakMap<DomNode, string>} wordsGiven  The words each element that a link's `aria-labelledby` names gives, read once.
  * @property {WeakMap<DomNode, boolean>} ownHidden  Whether each element looked at hides itself and its content.
  * @property {number} seen
  * @property {number} hidden
@@ -97,7 +99,7 @@ const PLACEHOLDER_BINDINGS = [':placeholder', 'v-bind:placeholder', 'x-bind:plac
 export function formsState(baseUrl) {
   return {
     baseUrl, forms: [], formIndex: new WeakMap(), formIds: new Map(), pending: [], firstById: new Map(), idsFull: false, labelFor: new Set(),
-    labelText: new WeakMap(), labelFirst: new WeakMap(), namesGiven: new WeakMap(), ownHidden: new WeakMap(), seen: 0, hidden: 0, unjudged: 0, unread: 0, tcf: false, elements: 0, main: null, action: null,
+    labelText: new WeakMap(), labelFirst: new WeakMap(), namesGiven: new WeakMap(), wordsGiven: new WeakMap(), ownHidden: new WeakMap(), seen: 0, hidden: 0, unjudged: 0, unread: 0, tcf: false, elements: 0, main: null, action: null,
     buttons: [], buttonsSeen: 0, limits: new Set(), failed: false,
   };
 }
@@ -143,9 +145,9 @@ function readForm(node, state) {
 }
 
 /**
- * @param {DomNode} node @param {'input'|'select'|'textarea'} tag @param {string} type @param {FormsState} state
+ * @param {DomNode} node @param {'input'|'select'|'textarea'} tag @param {{type: string, type_written?: string}} typed @param {FormsState} state
  */
-function readControl(node, tag, type, state) {
+function readControl(node, tag, typed, state) {
   if (state.seen >= MAX_SEEN_CONTROLS) {
     state.limits.add('forms.controls');
     state.unread += 1;
@@ -172,21 +174,21 @@ function readControl(node, tag, type, state) {
   state.pending.push({
     node,
     record: {
-      form: null, tag, type: clip(type, 30), name: short(attr(node, 'name')), id: short(rawId),
+      form: null, tag, ...typed, name: short(attr(node, 'name')), id: short(rawId),
       autocomplete: autocomplete === null ? null : clip(collapseWhitespace(autocomplete), SHORT),
       autocomplete_valid: autocomplete === null ? null : isValidAutocomplete(autocomplete), named_by: 'none',
       paste_blocked: tag !== 'select' && /return\s*false|preventdefault/i.test(attr(node, 'onpaste') ?? ''), line: lineOf(node),
     },
-    rawId, form, formAttr: attr(node, 'form'), labelledby: (attr(node, 'aria-labelledby') ?? '').split(/[\t\n\f\r ]+/).filter(Boolean).slice(0, 10),
+    rawId, form, formAttr: attr(node, 'form'), labelledby: labelledbyIds(node),
     own: /** @type {PendingControl['own']} */ (own), wrapped,
   });
 }
 
 /**
  * A `<button>`, or an `<input>` of type button or image: whether it is visible and, when it is, whether its own
- * attributes or content name it (HTML-AAM: `aria-label`, the content for a button, `value` for an input button, `alt`
- * for an image button, then `title`; a framework binding of any of them counts as a name). An input of type submit or
- * reset is named by the browser and is not read.
+ * attributes, a label around it or its content name it (HTML-AAM: `aria-label`, its label, the content for a button,
+ * `value` for an input button, `alt` for an image button, then `title`; a framework binding of any of them counts as a
+ * name). An input of type submit or reset is named by the browser and is not read.
  * @param {DomNode} node @param {'button'|'input'} tag @param {string} type @param {FormsState} state
  */
 function readButton(node, tag, type, state) {
@@ -195,15 +197,16 @@ function readButton(node, tag, type, state) {
     return;
   }
   state.buttonsSeen += 1;
-  const { hidden, complete } = surroundings(node, state, null);
+  const rawId = attr(node, 'id');
+  const { hidden, wrapped, complete } = surroundings(node, state, rawId);
   if (hidden || !complete) return;
   const content = tag === 'button' ? givesName(node, state)
     : type === 'image' ? filled(attr(node, 'alt'))
       : filled(attr(node, 'value')) || VALUE_BINDINGS.some((name) => attr(node, name) !== null);
-  const named = content || filled(attr(node, 'aria-label')) || filled(attr(node, 'title')) || NAME_BINDINGS.some((name) => attr(node, name) !== null);
+  const named = wrapped || content || filled(attr(node, 'aria-label')) || filled(attr(node, 'title')) || NAME_BINDINGS.some((name) => attr(node, name) !== null);
   state.buttons.push({
-    node, named, example: { tag, type: clip(type, 30), line: lineOf(node) },
-    labelledby: (attr(node, 'aria-labelledby') ?? '').split(/[\t\n\f\r ]+/).filter(Boolean).slice(0, 10),
+    node, rawId, named, example: { tag, type: clip(type, 30), line: lineOf(node) },
+    labelledby: labelledbyIds(node),
   });
 }
 
@@ -234,10 +237,11 @@ function read(node, frame, state, textAt) {
     actionElement(node, frame, state, 'button', textAt);
     if (frame.body) readButton(node, 'button', (attr(node, 'type') ?? '').trim().toLowerCase() || 'submit', state);
   } else if (tag === 'input' || tag === 'select' || tag === 'textarea') {
-    const type = tag === 'input' ? (attr(node, 'type') ?? '').trim().toLowerCase() || 'text' : tag;
+    const typed = tag === 'input' ? inputType(node) : { type: tag };
+    const { type } = typed;
     if (tag === 'input' && ACTION_INPUTS.has(type)) actionElement(node, frame, state, 'input', textAt);
     if (tag === 'input' && frame.body && (type === 'button' || type === 'image')) readButton(node, 'input', type, state);
-    if (!(tag === 'input' && NOT_FILLED.has(type))) readControl(node, tag, type, state);
+    if (!(tag === 'input' && NOT_FILLED.has(type))) readControl(node, tag, typed, state);
   }
 }
 
@@ -274,23 +278,30 @@ export function visitForms(node, frame, state, textAt) {
 }
 
 /**
+ * Whether a `<label for>` names a control or a button; `unknown` when its id is past the remembered ones, because an
+ * element before it may have the same id and would be the labelled one.
+ * @param {{rawId: string|null, node: DomNode}} control @param {FormsState} state
+ * @returns {'label'|'unknown'|'none'}
+ */
+function labelledByFor({ rawId, node }, state) {
+  if (rawId === null || !state.labelFor.has(rawId)) return 'none';
+  const first = state.firstById.get(rawId);
+  if (first === node) return 'label';
+  return first === undefined && state.idsFull ? 'unknown' : 'none';
+}
+
+/**
  * @param {PendingControl} control @param {FormsState} state
  * @returns {NameSource}
  */
 function nameSource(control, state) {
-  /** @param {string} id @returns {DomNode|undefined} */
-  const target = (id) => state.firstById.get(id);
-  // An id the page has but past the remembered ones could give the name: not known, so not judged.
-  const unknown = (/** @type {string} */ id) => state.idsFull && target(id) === undefined;
-  if (control.labelledby.some((id) => { const node = target(id); return node !== undefined && node !== control.node && givesName(node, state); })) return 'labelledby';
+  const referenced = referencedName(control.labelledby, control.node, state);
+  if (referenced === 'name') return 'labelledby';
   if (control.own === 'aria_label') return 'aria_label';
-  if (control.rawId !== null && state.labelFor.has(control.rawId)) {
-    if (target(control.rawId) === control.node) return 'label';
-    if (unknown(control.rawId)) return 'unknown';
-  }
+  const label = labelledByFor(control, state);
+  if (label !== 'none') return label;
   if (control.wrapped) return 'wrapping_label';
-  if (control.own !== null) return control.own;
-  return control.labelledby.some(unknown) ? 'unknown' : 'none';
+  return control.own ?? referenced;
 }
 
 /**
@@ -334,26 +345,30 @@ export function formsRecord(state, text) {
 }
 
 /**
- * The visible buttons of the page and those without a name. A button `aria-labelledby` could name through an id past
- * the remembered ones is not judged.
+ * Whether a button has a name, once every label and id of the page is known; `unknown` when an id past the remembered
+ * ones could give it.
+ * @param {PendingButton} button @param {FormsState} state
+ * @returns {'name'|'unknown'|'none'}
+ */
+function buttonName(button, state) {
+  if (button.named) return 'name';
+  const answers = [referencedName(button.labelledby, button.node, state), labelledByFor(button, state)];
+  if (answers.includes('name') || answers.includes('label')) return 'name';
+  return answers.includes('unknown') ? 'unknown' : 'none';
+}
+
+/**
+ * The visible buttons of the page and those without a name. A button whose name is not known is not judged.
  * @param {FormsState} state
  * @returns {ButtonsRecord}
  */
 function buttonsRecord(state) {
-  /** @type {ButtonExample[]} */
-  const examples = [];
-  let visible = 0;
-  let unnamed = 0;
-  const target = (/** @type {string} */ id) => state.firstById.get(id);
-  for (const button of state.buttons) {
-    const labelled = button.labelledby.some((id) => { const node = target(id); return node !== undefined && node !== button.node && givesName(node, state); });
-    if (!button.named && !labelled && state.idsFull && button.labelledby.some((id) => target(id) === undefined)) continue;
-    visible += 1;
-    if (button.named || labelled) continue;
-    unnamed += 1;
-    if (examples.length < MAX_BUTTON_EXAMPLES) examples.push(button.example);
-  }
-  return { visible, unnamed, examples };
+  const names = state.buttons.map((button) => buttonName(button, state));
+  const unnamed = state.buttons.filter((_, index) => names[index] === 'none');
+  return {
+    visible: names.filter((name) => name !== 'unknown').length, unnamed: unnamed.length,
+    examples: unnamed.slice(0, MAX_BUTTON_EXAMPLES).map((button) => button.example),
+  };
 }
 
 /**

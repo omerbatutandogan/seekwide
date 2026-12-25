@@ -2,6 +2,8 @@
 
 import { LIMITS } from '../config.js';
 import { clip } from '../util/strings.js';
+import { UNSPACED } from '../util/words.js';
+import { parseStyle } from './concealment.js';
 
 export const HTML_NS = 'http://www.w3.org/1999/xhtml';
 export const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -21,8 +23,51 @@ export const SVG_NS = 'http://www.w3.org/2000/svg';
  * @property {{startLine: number, endOffset?: number}|null} [sourceCodeLocation]
  */
 
-/** Elements whose text never contributes to anchor text, headings or titles. */
-const NON_TEXT_ELEMENTS = new Set(['script', 'style', 'template', 'noscript']);
+/** Elements whose text never contributes to anchor text, headings, titles or names. */
+export const NON_TEXT_ELEMENTS = new Set(['script', 'style', 'template', 'noscript']);
+
+/**
+ * The line break and the elements that the style sheet of the HTML standard (its section on rendering) lays out as a
+ * block, a list item or a part of a table: words on their two sides are two words. Any other element, a custom one too,
+ * is inline. The visible text of a page (html.js) is read by a coarser list, which its stored word counts and hashes rest on.
+ */
+const DIVIDES_WORDS = new Set([
+  'address', 'article', 'aside', 'blockquote', 'br', 'caption', 'center', 'dd', 'details', 'dialog', 'dir', 'div', 'dl', 'dt',
+  'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hgroup', 'hr', 'legend', 'li',
+  'listing', 'main', 'menu', 'nav', 'ol', 'optgroup', 'option', 'p', 'plaintext', 'pre', 'search', 'section', 'summary', 'table',
+  'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'ul', 'xmp',
+]);
+/** What `textOf` writes where such an element starts and ends: a character that the parser lets into no text. */
+const DIVIDER = '\0';
+/** On the stack of `textOf`, the place where such an element ends. @type {DomNode} */
+const DIVISION_END = { nodeName: '#division' };
+/**
+ * A character of the writing systems that put no space between words, by the scripts it is used with instead of the one
+ * it belongs to: two of them share the sound mark ー, which ends many Japanese words, so it belongs to neither.
+ */
+const UNSPACED_USE = UNSPACED.source.replaceAll('Script=', 'Script_Extensions=');
+/** A division between two of them. */
+const UNSPACED_DIVISION = new RegExp(`${UNSPACED_USE}${DIVIDER}+${UNSPACED_USE}`, 'u');
+
+/**
+ * True when a browser shows what stands before, in and after the element apart. One that its own style lays out in the
+ * line (`display: inline-block`, as scripts write around each letter of an animated heading) divides nothing.
+ * @param {DomNode} node
+ */
+function dividesWords(node) {
+  return DIVIDES_WORDS.has(node.tagName ?? '') && !parseStyle(attr(node, 'style')).get('display')?.startsWith('inline');
+}
+
+/**
+ * The text with a space for each run of dividers, and with nothing for one between two characters of writing systems
+ * that put no space between words: a line break there is no sign that a word ends (東京の<br>歯医者).
+ * @param {string} text
+ */
+const spaceDivisions = (text) => text.replace(/\0+/g, (run, at) => {
+  // Two code units on each side hold a whole character, a rare one outside the Basic Multilingual Plane too.
+  const sides = text.slice(Math.max(0, at - 2), at + run.length + 2);
+  return UNSPACED_DIVISION.test(sides) ? '' : ' ';
+});
 
 /**
  * @param {DomNode} node
@@ -78,6 +123,7 @@ export function tokens(value) {
  * `<svg role="img">` logo, an icon, an image) stands in for that element's
  * content, unless the element says `aria-hidden="true"`. The root's own
  * `aria-label` is never read.
+ * Where a line break or a block divides words (`dividesWords`), a space stands between them (`spaceDivisions`).
  * Returned raw: callers collapse whitespace and clip.
  *
  * The walk stops once about `2 * clipLength` characters of collapsed text are
@@ -107,8 +153,12 @@ export function textOf(root, withAlt, clipLength, withLabels = false) {
   /** @type {DomNode[]} */
   const stack = [...(root.childNodes ?? [])].reverse();
   while (stack.length > 0 && collected < wanted && nodeBudget > 0) {
-    nodeBudget -= 1;
     const node = /** @type {DomNode} */ (stack.pop());
+    if (node === DIVISION_END) {
+      parts.push(DIVIDER);
+      continue;
+    }
+    nodeBudget -= 1;
     if (node.nodeName === '#text') {
       add(node.value ?? '');
       continue;
@@ -126,10 +176,14 @@ export function textOf(root, withAlt, clipLength, withLabels = false) {
       if (alt) add(` ${alt.slice(0, wanted)} `);
       continue;
     }
+    if (dividesWords(node)) {
+      parts.push(DIVIDER);
+      stack.push(DIVISION_END);
+    }
     const children = node.childNodes ?? [];
     for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
   }
-  return parts.join('');
+  return spaceDivisions(parts.join(''));
 }
 
 /**

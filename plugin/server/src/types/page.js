@@ -15,6 +15,10 @@ export {};
  *   contained elements (which replaces their content), whitespace-collapsed, max 300 chars.
  * @property {string|null} aria_label `aria-label` attribute, trimmed; null when absent or empty.
  * @property {string|null} title_attr `title` attribute, trimmed and clipped; null when absent or empty. Google uses it as anchor text when the element has no text.
+ * @property {string|null} [labelledby]  The words `aria-labelledby` gives the link: those of each element it names, in its order (the
+ *   `aria-label`, else the text, else the `title` or `alt`), whitespace-collapsed, max 100 chars in all. Null when they are not known,
+ *   because an id is past the ones the reading remembers. Absent when the attribute is, when it leads to no words, and in crawls
+ *   made before rule set 0.3.9.
  * @property {string[]} rel           Lower-cased `rel` values, divided at white space and commas (before rule set 0.3.8 at white space only).
  * @property {boolean} internal       True when `url` belongs to the audited site.
  * @property {boolean} has_onclick    True when the element has an `onclick` attribute.
