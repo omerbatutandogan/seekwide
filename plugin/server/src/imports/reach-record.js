@@ -6,9 +6,8 @@
 
 /** @import { InstagramTables, ReachSource, TiktokTables, XTables } from './reach-data.js' */
 
-import { IMPORT_MAX_BYTES } from './read-file.js';
 import { IG_COUNTS, IG_POST, IG_TYPE_KEYS, MAX_DAYS, REACH_SOURCES, TOP_POSTS } from './reach-data.js';
-import { parseDate } from './values.js';
+import { hasCounts, hasKeys, headProblem, isCount, isDate, isList, isRange } from './record.js';
 
 export const REACH_IMPORT_SCHEMA_VERSION = 1;
 
@@ -20,27 +19,32 @@ export const REACH_IMPORT_SCHEMA_VERSION = 1;
  * @typedef {TiktokImport|XImport|InstagramImport} ReachImport
  */
 
-const SHA256 = /^[0-9a-f]{64}$/;
 const X_POST = /^https:\/\/(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d{1,25}$/;
 const PATH_BREAKS = /[\u0000-\u001f\u007f]/;
 const TIKTOK_KEYS = ['video_views', 'profile_views', 'likes', 'comments', 'shares'];
 const X_TOTALS = ['posts', 'impressions', 'likes', 'engagements', 'new_follows', 'profile_visits', 'url_clicks'];
+const X_FIGURES = ['impressions', 'engagements', 'url_clicks', 'profile_visits'];
 const IG_TOTALS = ['posts', ...IG_COUNTS];
+const IG_TYPE_FIGURES = ['posts', 'views', 'reach'];
 
 /** @param {unknown} value */
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-/** @param {unknown} value */
-const isCount = (value) => Number.isSafeInteger(value) && /** @type {number} */ (value) >= 0;
-/** @param {unknown} value */
 const isSigned = (value) => Number.isSafeInteger(value);
-/** @param {unknown} value @param {string[]} keys */
-const hasKeys = (value, keys) => isObject(value) && Object.keys(/** @type {object} */ (value)).length === keys.length && keys.every((key) => Object.hasOwn(/** @type {object} */ (value), key));
-/** @param {unknown} value */
-const isTime = (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
-/** @param {unknown} value */
-const isDay = (value) => typeof value === 'string' && parseDate(value) === value;
 /** @param {string} day @param {number} offset */
 const addDays = (day, offset) => new Date(Date.parse(`${day}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+
+/** A name of any characters but control characters. @param {unknown} value @param {number} max */
+const isPath = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && !PATH_BREAKS.test(value);
+
+const SHARED_KEYS = ['schema_version', 'source', 'imported_at', 'file', 'period', 'totals', 'counts'];
+/**
+ * The fields of each export, where its period can come from, and the check of its figures.
+ * @type {Record<ReachSource, {keys: string[], froms: string[], problem: (data: Record<string, any>) => string|null}>}
+ */
+const EXPORTS = {
+  tiktok_overview: { keys: [...SHARED_KEYS, 'days'], froms: ['file_name', 'user'], problem: tiktokProblem },
+  x_post_analytics: { keys: [...SHARED_KEYS, 'top'], froms: ['file_name', 'posts'], problem: xProblem },
+  instagram_content: { keys: [...SHARED_KEYS, 'by_type', 'top'], froms: ['file_name', 'posts'], problem: instagramProblem },
+};
 
 /**
  * @param {unknown} value
@@ -48,95 +52,79 @@ const addDays = (day, offset) => new Date(Date.parse(`${day}T00:00:00Z`) + offse
  * @returns {string|null}
  */
 export function reachImportProblem(value, source) {
-  if (!REACH_SOURCES.includes(source)) return 'the source is not a social reach export';
-  const keys = source === 'tiktok_overview'
-    ? ['schema_version', 'source', 'imported_at', 'file', 'period', 'days', 'totals', 'counts']
-    : source === 'x_post_analytics'
-      ? ['schema_version', 'source', 'imported_at', 'file', 'period', 'totals', 'top', 'counts']
-      : ['schema_version', 'source', 'imported_at', 'file', 'period', 'totals', 'by_type', 'top', 'counts'];
-  if (!hasKeys(value, keys)) return 'the file has fields the plugin does not write, or lacks some';
+  // An unknown source has no entry here; `headProblem` refuses it before it looks at the keys.
+  const { keys, froms, problem } = EXPORTS[source] ?? {};
+  const head = headProblem(value, source, { sources: REACH_SOURCES, what: 'a social reach export', keys, version: REACH_IMPORT_SCHEMA_VERSION, isPath });
+  if (head !== null) return head;
   const data = /** @type {Record<string, any>} */ (value);
-  if (data.schema_version !== REACH_IMPORT_SCHEMA_VERSION) return 'schema_version is not one this version reads';
-  if (data.source !== source) return 'source does not match the file name';
-  if (!isTime(data.imported_at)) return 'imported_at is not a date';
-  const file = data.file;
-  if (!hasKeys(file, ['path', 'format', 'bytes', 'sha256']) || typeof file.path !== 'string' || file.path.length === 0 || file.path.length > 300 || PATH_BREAKS.test(file.path)
-    || !['csv', 'zip', 'xlsx'].includes(file.format) || !isCount(file.bytes) || file.bytes > IMPORT_MAX_BYTES || !SHA256.test(String(file.sha256))) {
-    return 'file is not a valid description of the imported file';
-  }
-  const period = data.period;
-  const froms = source === 'tiktok_overview' ? ['file_name', 'user'] : ['file_name', 'posts'];
-  if (!hasKeys(period, ['start', 'end', 'from']) || !isDay(period.start) || !isDay(period.end) || period.start > period.end || !froms.includes(period.from)) return 'period is not valid';
-  return source === 'tiktok_overview' ? tiktokProblem(data) : source === 'x_post_analytics' ? xProblem(data) : instagramProblem(data);
+  if (!hasKeys(data.period, ['start', 'end', 'from']) || !isRange(data.period) || !froms.includes(data.period.from)) return 'period is not valid';
+  return problem(data);
 }
 
 /** @param {Record<string, any>} data */
-function tiktokProblem(data) {
-  if (!Array.isArray(data.days) || data.days.length === 0 || data.days.length > MAX_DAYS) return 'days is not a list';
-  /** @type {Record<string, number>} */
-  const sums = Object.fromEntries(TIKTOK_KEYS.map((key) => [key, 0]));
-  let negative = 0;
-  for (const [index, day] of data.days.entries()) {
-    if (!hasKeys(day, ['date', ...TIKTOK_KEYS]) || day.date !== addDays(data.period.start, index) || !TIKTOK_KEYS.every((key) => isSigned(day[key]))) return 'days has an entry that is not valid';
-    for (const key of TIKTOK_KEYS) {
-      sums[key] += day[key];
-      if (day[key] < 0) negative += 1;
-    }
-  }
-  if (data.days[data.days.length - 1].date !== data.period.end) return 'period does not match the days';
-  if (!hasKeys(data.totals, TIKTOK_KEYS) || !TIKTOK_KEYS.every((key) => data.totals[key] === sums[key])) return 'totals do not add up';
-  if (!hasKeys(data.counts, ['negative_values']) || data.counts.negative_values !== negative) return 'counts does not hold valid numbers';
-  return null;
+function tiktokProblem({ days, period, totals, counts }) {
+  if (!isList(days, MAX_DAYS)) return 'days is not a list';
+  const isDayEntry = (/** @type {any} */ day, /** @type {number} */ index) => hasKeys(day, ['date', ...TIKTOK_KEYS]) && day.date === addDays(period.start, index) && TIKTOK_KEYS.every((key) => isSigned(day[key]));
+  if (!days.every(isDayEntry)) return 'days has an entry that is not valid';
+  if (days[days.length - 1].date !== period.end) return 'period does not match the days';
+  const sum = (/** @type {string} */ key) => days.reduce((/** @type {number} */ total, /** @type {any} */ day) => total + day[key], 0);
+  if (!hasKeys(totals, TIKTOK_KEYS) || !TIKTOK_KEYS.every((key) => totals[key] === sum(key))) return 'totals do not add up';
+  const negative = days.flatMap((/** @type {any} */ day) => TIKTOK_KEYS.filter((key) => day[key] < 0)).length;
+  return hasKeys(counts, ['negative_values']) && counts.negative_values === negative ? null : 'counts does not hold valid numbers';
 }
+
+/** What an entry of `top` holds. X's posts are ordered by clicks and impressions, Instagram's by views and reach. */
+const X_POSTS = { keys: ['date', 'url', ...X_FIGURES], figures: X_FIGURES, address: X_POST, order: ['url_clicks', 'impressions'] };
+const IG_POSTS = { keys: ['date', 'url', 'type', ...IG_COUNTS], figures: IG_COUNTS, address: IG_POST, order: ['views', 'reach'] };
+
+/** @param {any} post @param {Record<string, any>} data @param {typeof X_POSTS | typeof IG_POSTS} form */
+const isPost = (post, { period, totals }, { keys, figures, address }) => hasKeys(post, keys)
+  && isDate(post.date) && post.date >= period.start && post.date <= period.end
+  && (post.url === null || (typeof post.url === 'string' && address.test(post.url)))
+  && (!keys.includes('type') || IG_TYPE_KEYS.includes(post.type))
+  && figures.every((key) => isCount(post[key]) && post[key] <= totals[key]);
+
+/** @param {string} a @param {string} b */
+const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+/** The order the import writes: the highest figures first, then the oldest, then by address. @param {any} a @param {any} b @param {string[]} order */
+const comparePosts = (a, b, order) => order.map((key) => b[key] - a[key]).find((difference) => difference !== 0)
+  ?? (compareText(a.date, b.date) || compareText(String(a.url), String(b.url)));
+
+/**
+ * The first problem of the most successful posts of an export and of its counts.
+ * @param {Record<string, any>} data  An export whose totals are valid.
+ * @param {typeof X_POSTS | typeof IG_POSTS} form
+ * @returns {string|null}
+ */
+function postsProblem(data, form) {
+  const { top, totals, counts } = data;
+  if (!isList(top, Math.min(TOP_POSTS, totals.posts))) return 'top is not a list';
+  let last = null;
+  for (const post of top) {
+    if (!isPost(post, data, form)) return 'top has an entry that is not valid';
+    if (last !== null && comparePosts(last, post, form.order) > 0) return 'top is not in order';
+    last = post;
+  }
+  return hasCounts(counts, ['skipped_rows']) ? null : 'counts does not hold valid numbers';
+}
+
+/** @param {Record<string, any>} totals @param {string[]} keys */
+const isTotals = (totals, keys) => hasCounts(totals, keys) && totals.posts > 0;
 
 /** @param {Record<string, any>} data */
 function xProblem(data) {
-  if (!hasKeys(data.totals, X_TOTALS) || !X_TOTALS.every((key) => isCount(data.totals[key])) || data.totals.posts === 0) return 'totals is not valid';
-  if (!Array.isArray(data.top) || data.top.length === 0 || data.top.length > Math.min(TOP_POSTS, data.totals.posts)) return 'top is not a list';
-  let last = null;
-  for (const post of data.top) {
-    if (!hasKeys(post, ['date', 'url', 'impressions', 'engagements', 'url_clicks', 'profile_visits']) || !isDay(post.date) || post.date < data.period.start || post.date > data.period.end
-      || !(post.url === null || (typeof post.url === 'string' && X_POST.test(post.url)))
-      || !['impressions', 'engagements', 'url_clicks', 'profile_visits'].every((key) => isCount(post[key]) && post[key] <= data.totals[key])) {
-      return 'top has an entry that is not valid';
-    }
-    if (last !== null) {
-      const order = post.url_clicks - last.url_clicks || post.impressions - last.impressions || (last.date < post.date ? -1 : last.date > post.date ? 1 : 0) || (String(last.url) < String(post.url) ? -1 : String(last.url) > String(post.url) ? 1 : 0);
-      if (order > 0) return 'top is not in order';
-    }
-    last = post;
-  }
-  if (!hasKeys(data.counts, ['skipped_rows']) || !isCount(data.counts.skipped_rows)) return 'counts does not hold valid numbers';
-  return null;
+  return isTotals(data.totals, X_TOTALS) ? postsProblem(data, X_POSTS) : 'totals is not valid';
 }
 
 /** @param {Record<string, any>} data */
 function instagramProblem(data) {
-  if (!hasKeys(data.totals, IG_TOTALS) || !IG_TOTALS.every((key) => isCount(data.totals[key])) || data.totals.posts === 0) return 'totals is not valid';
-  if (!hasKeys(data.by_type, [...IG_TYPE_KEYS])) return 'by_type is not valid';
-  for (const key of ['posts', 'views', 'reach']) {
-    let sum = 0;
-    for (const type of IG_TYPE_KEYS) {
-      const entry = data.by_type[type];
-      if (!hasKeys(entry, ['posts', 'views', 'reach']) || !isCount(entry[key])) return 'by_type is not valid';
-      sum += entry[key];
-    }
-    if (sum !== data.totals[key]) return 'by_type does not add up to the totals';
+  const { totals, by_type: byType } = data;
+  if (!isTotals(totals, IG_TOTALS)) return 'totals is not valid';
+  if (!hasKeys(byType, IG_TYPE_KEYS)) return 'by_type is not valid';
+  const entries = IG_TYPE_KEYS.map((type) => byType[type]);
+  for (const key of IG_TYPE_FIGURES) {
+    if (!entries.every((entry) => hasKeys(entry, IG_TYPE_FIGURES) && isCount(entry[key]))) return 'by_type is not valid';
+    if (entries.reduce((sum, entry) => sum + entry[key], 0) !== totals[key]) return 'by_type does not add up to the totals';
   }
-  if (!Array.isArray(data.top) || data.top.length === 0 || data.top.length > Math.min(TOP_POSTS, data.totals.posts)) return 'top is not a list';
-  let last = null;
-  for (const post of data.top) {
-    if (!hasKeys(post, ['date', 'url', 'type', ...IG_COUNTS]) || !isDay(post.date) || post.date < data.period.start || post.date > data.period.end
-      || !(post.url === null || (typeof post.url === 'string' && IG_POST.test(post.url))) || !IG_TYPE_KEYS.includes(post.type)
-      || !IG_COUNTS.every((key) => isCount(post[key]) && post[key] <= data.totals[key])) {
-      return 'top has an entry that is not valid';
-    }
-    if (last !== null) {
-      const order = post.views - last.views || post.reach - last.reach || (last.date < post.date ? -1 : last.date > post.date ? 1 : 0) || (String(last.url) < String(post.url) ? -1 : String(last.url) > String(post.url) ? 1 : 0);
-      if (order > 0) return 'top is not in order';
-    }
-    last = post;
-  }
-  if (!hasKeys(data.counts, ['skipped_rows']) || !isCount(data.counts.skipped_rows)) return 'counts does not hold valid numbers';
-  return null;
+  return postsProblem(data, IG_POSTS);
 }
