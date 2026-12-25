@@ -239,13 +239,21 @@ test('normalizeAnchorText lower-cases, drops punctuation and folds Turkish i', (
 test('the generic anchor list holds every phrase from the spec', () => {
   const spec = [
     'click here', 'here', 'read more', 'more', 'learn more', 'this', 'link', 'this link', 'this page',
-    'continue', 'continue reading', 'details', 'more info', 'more information',
+    'continue', 'continue reading', 'details', 'more info', 'more information', 'website', 'article',
     'tıklayın', 'buraya tıklayın', 'burada', 'buraya', 'devamı', 'devamını oku', 'daha fazla', 'detaylar', 'incele',
     'hier', 'hier klicken', 'mehr', 'weiterlesen', 'mehr erfahren',
     'aquí', 'haz clic aquí', 'leer más', 'más', 'ver más',
     'ici', 'cliquez ici', 'lire la suite', 'en savoir plus', 'plus',
   ];
-  assert.equal(spec.length, 38);
+  assert.equal(spec.length, 40);
   for (const phrase of spec) assert.ok(GENERIC_ANCHORS.has(normalizeAnchorText(phrase)), phrase);
-  assert.equal(GENERIC_ANCHORS.size, 38);
+  assert.equal(GENERIC_ANCHORS.size, 40);
+});
+
+test('links.anchor.generic fails on "website" and "article" alone, not on a text that says which one', () => {
+  const texts = ['Website »', 'ARTICLE', 'Website design', 'Article 5'];
+  const links = texts.map((text, i) => makeLink({ url: `${SITE}/${i}`, href: `/${i}`, text }));
+  const { result } = audit([makePage({ url: `${SITE}/`, links })]);
+  assert.equal(statFor(result, 'links.anchor.generic').applicable, 4);
+  assert.deepEqual(findingsFor(result, 'links.anchor.generic').map((finding) => finding.selector), ['a[href="/0"]', 'a[href="/1"]']);
 });

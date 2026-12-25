@@ -181,6 +181,7 @@ test('severity, weight, confidence, scope and requirements match the spec', () =
     );
     assert.equal(check.module, 'seo');
     const verified = /^seo\.keywords\./.test(check.id) ? '2026-12-13' : /^seo\.product\./.test(check.id) ? '2026-12-04'
+      : check.id === 'seo.canonical.missing' ? '2026-12-25'
       : /^seo\.(?:hreflang|local|article)\.|^seo\.content\.template_/.test(check.id) ? '2026-11-24' : '2026-11-11';
     assert.equal(check.last_verified, verified, check.id);
   }

@@ -5,17 +5,18 @@
 
 import { effectiveCanonicalUrls } from '../page-helpers.js';
 import { clip } from '../../util/strings.js';
-import { MAX_LISTED, SELECTOR, effectiveRefs, isStreamed } from './canonical-refs.js';
+import { MAX_LISTED, SELECTOR, describeVariants, effectiveRefs, isStreamed } from './canonical-refs.js';
 import { canonicalUrlChecks } from './canonical-url.js';
 import { DOCS, SEO } from './common.js';
 
 /** @type {CheckDef} */
 const missing = {
   ...SEO,
+  last_verified: '2026-12-25',
   id: 'seo.canonical.missing',
   title: 'Page has no canonical URL',
   description:
-    'Checks that every indexable page names its preferred URL with a rel="canonical" link in the <head> or a Link header. It is optional, but it tells search engines which URL to show when the same content is reachable at several addresses.',
+    'Checks that every indexable page names its preferred URL with a rel="canonical" link in the <head> or a Link header. It is optional, but it tells search engines which URL to show when the same content is reachable at several addresses. A canonical with an hreflang, lang, media or type attribute does not count, because Google does not use it.',
   severity: 'low',
   weight: 1,
   impact: 1,
@@ -29,16 +30,20 @@ const missing = {
     // A page whose canonical was streamed into the body is reported by seo.canonical.streamed_in_body.
     return ctx.indexablePages.filter((page) => effectiveCanonicalUrls(page).length > 0 || !page.canonicals.some(isStreamed)).map((page) => {
       if (effectiveCanonicalUrls(page).length > 0) return { status: 'pass', url: page.url };
+      const variants = page.canonical_variants ?? [];
       return {
         status: 'fail',
         url: page.url,
         selector: SELECTOR,
         evidence: {
           observed:
-            page.canonicals.length === 0
-              ? 'No canonical link or header'
-              : 'Canonical links exist but none is in the <head> with a valid URL',
+            page.canonicals.length > 0
+              ? 'Canonical links exist but none is in the <head> with a valid URL'
+              : variants.length > 0
+                ? 'Only canonicals that name a language, medium or format'
+                : 'No canonical link or header',
           expected: 'A canonical link in the <head> or a canonical Link header',
+          ...(variants.length > 0 ? { detail: describeVariants(variants) } : {}),
         },
       };
     });

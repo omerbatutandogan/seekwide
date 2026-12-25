@@ -174,6 +174,21 @@ describe('page_get', () => {
     assert.ok(JSON.stringify(result).length < 8000, 'result stays small');
   });
 
+  it('shows the canonicals about a variant of the page apart from its own, and no such field without any', async () => {
+    const variants = Array.from({ length: 12 }, (_, i) => (
+      { href: `/v${i}`, url: `https://example.test/v${i}`, source: /** @type {const} */ ('html'), in_head: true, line: i, variant: ['hreflang', 'lang'] }));
+    const home = makePage({ url: 'https://example.test/' });
+    const page = makePage({ url: 'https://example.test/only', canonicals: [], canonical_variants: variants });
+    const crawl = sampleCrawl({ pages: [home, page] });
+    const fake = makeDeps({ jobs: [jobFor(crawl)], results: [crawl] });
+    const shown = async (/** @type {string} */ url) => (await tool(fake, 'page_get').handler({ job_id: 'c-1', url })).page;
+    const { canonicals, canonical_variants: shownVariants } = await shown(page.url);
+    assert.deepEqual([canonicals, shownVariants], [[], variants.slice(0, 10)]);
+    const plain = await shown(home.url);
+    assert.deepEqual(plain.canonicals, home.canonicals, 'an ordinary canonical looks as before');
+    assert.equal('canonical_variants' in plain, false);
+  });
+
   it('rejects a URL the crawl did not record', async () => {
     const crawl = sampleCrawl();
     const fake = makeDeps({ jobs: [jobFor(crawl)], results: [crawl] });
