@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
 import { IMPORT_NOTE } from '../../plugin/server/src/tools/search-data.js';
@@ -23,7 +23,7 @@ beforeEach(async () => {
   await writeFile(path.join(project, 'gsc-tr.zip'), googleZipTurkish());
   await writeFile(path.join(project, 'bing.csv'), bingPagesCsv());
 });
-after(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true }));
 
 const run = () => makeRun({
   run_id: 'r1',

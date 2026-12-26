@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { renderHtml } from '../../plugin/server/src/report/html.js';
@@ -28,7 +28,7 @@ beforeEach(async () => {
   await writeFile(path.join(project, 'reviews.csv'), playReviewsOctober());
   await writeFile(path.join(project, 'reviews.zip'), makeZip([{ name: 'a.csv', data: playReviewsOctober() }, { name: 'b.csv', data: playReviewsNovember() }]));
 });
-after(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true }));
 
 /** @param {Parameters<typeof makeDeps>[0]} [seed] */
 function setup(seed = {}) {

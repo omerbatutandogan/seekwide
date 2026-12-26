@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { after, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { renderHtml } from '../../plugin/server/src/report/html.js';
@@ -38,7 +38,7 @@ beforeEach(async () => {
   await writeFile(path.join(project, 'logs', 'common.log'), `${logLine('/', 200, null)}\n`);
   await writeFile(path.join(project, 'logs', 'error.log'), '[error] something failed\n');
 });
-after(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true }));
 
 const audited = () => makeRun({
   run_id: 'r1',
