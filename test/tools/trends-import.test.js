@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { mdText } from '../../plugin/server/src/report/escape.js';
@@ -30,7 +30,7 @@ beforeEach(async () => {
   await writeFile(path.join(project, 'downloads', trendsFileName('top')), googleTrendsRelatedDownload());
   await writeFile(path.join(project, trendsFileName('rising')), googleTrendsRelatedDownload([['yükselen arama', 30, 'Breakout'], ['örnek arama', 100, '-50%']]));
 });
-after(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true }));
 
 const setup = () => {
   const fake = makeDeps({ projectDir: project, runs: [RUN], results: [] });

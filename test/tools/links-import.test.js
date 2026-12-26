@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { renderHtml } from '../../plugin/server/src/report/html.js';
@@ -29,7 +29,7 @@ beforeEach(async () => {
   await writeFile(path.join(project, 'top.csv'), googleTopLinkedCsv());
   await writeFile(path.join(project, 'latest.csv'), googleLatestLinksCsv());
 });
-after(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true }));
 
 const run = () => makeRun({ run_id: 'r1', crawl: { id: 'c-1' } });
 const crawl = () => makeCrawl({
