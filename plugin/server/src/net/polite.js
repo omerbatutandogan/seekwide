@@ -24,6 +24,13 @@ const GATE_IDLE_MS = 60_000;
 const PRUNE_ABOVE = 256;
 
 /**
+ * Resolves on the next turn of the event loop (`setImmediate`). A long loop that neither requests nor waits
+ * awaits it between its steps, so that the server's other work runs meanwhile.
+ * @returns {Promise<void>}
+ */
+export const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+
+/**
  * Wait `ms` milliseconds. Rejects with the signal's reason as soon as `signal`
  * fires, and at once when it has fired already.
  * @param {number} ms

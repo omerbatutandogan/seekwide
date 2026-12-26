@@ -24,7 +24,7 @@ function recordsOf(pages) {
   return { records, asked: () => asked };
 }
 
-test('only nofollow targets are asked about, once each however many pages link them', () => {
+test('only nofollow targets are asked about, once each however many pages link them', async () => {
   const links = [
     makeLink({ url: `${SITE}/private/a`, rel: ['nofollow'] }),
     makeLink({ url: `${SITE}/private/b` }),
@@ -32,13 +32,13 @@ test('only nofollow targets are asked about, once each however many pages link t
   ];
   const pages = Array.from({ length: 30 }, (_, i) => makePage({ url: `${SITE}/p${i}`, links }));
   const { records, asked } = recordsOf(pages);
-  assert.deepEqual(records.disallowedLinks(), [`${SITE}/private/a`]);
+  assert.deepEqual(await records.disallowedLinks(), [`${SITE}/private/a`]);
   assert.equal(asked(), 2);
 });
 
-test('at most MAX_DISALLOWED_ASKED targets are asked about', () => {
+test('at most MAX_DISALLOWED_ASKED targets are asked about', async () => {
   const links = Array.from({ length: MAX_DISALLOWED_ASKED + 500 }, (_, i) => makeLink({ url: `${SITE}/private/${i}`, rel: ['nofollow'] }));
   const { records, asked } = recordsOf([makePage({ url: `${SITE}/`, links })]);
-  assert.equal(records.disallowedLinks().length, 2000, 'the list itself is capped at 2000');
+  assert.equal((await records.disallowedLinks()).length, 2000, 'the list itself is capped at 2000');
   assert.ok(asked() <= MAX_DISALLOWED_ASKED);
 });

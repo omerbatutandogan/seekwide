@@ -250,6 +250,23 @@ test('a hop that robots.txt disallows makes the link unverifiable and is not req
   assert.equal(calls.some((c) => c.url === 'https://b.test/private/y'), false);
 });
 
+test('a hop too long to be compared with the rules of its host is reported like a disallowed one and not requested; a long one is followed', async () => {
+  // The longest address a Location header of 16 KB can give, and one as login pages with a SAML request have it.
+  const far = `https://b.test/${'%C3%A9'.repeat(16_000)}`;
+  const login = `https://c.test/sso?SAMLRequest=${'x'.repeat(6000)}`;
+  const { fetch, calls } = chainFetch(
+    { 'https://a.test/far': moved(far), 'https://a.test/account': moved(login), [login]: { status: 200 } },
+    {
+      'https://b.test/robots.txt': { status: 200, text: `User-agent: *\nAllow: /*${'b'.repeat(16_384)}\n` },
+      'https://c.test/robots.txt': { status: 200, text: 'User-agent: *\nDisallow: /*?sort=\n' },
+    },
+  );
+  const results = await checkExternalLinks(['https://a.test/far', 'https://a.test/account'], { fetch, sleep: noSleep });
+  assert.deepEqual(results.get('https://a.test/far'), { url: 'https://a.test/far', status: 0, outcome: 'unverifiable', reason: 'Disallowed by robots.txt', final_url: null });
+  assert.equal(calls.some((c) => c.url === far), false);
+  assert.deepEqual([results.get('https://a.test/account')?.outcome, results.get('https://a.test/account')?.final_url], ['ok', login]);
+});
+
 test('a hop whose robots.txt cannot be read makes the link unverifiable', async () => {
   const { fetch, calls } = chainFetch(
     { 'https://a.test/x': moved('https://b.test/y') },

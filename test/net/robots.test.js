@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 
 import { loadRobots } from '../../plugin/server/src/net/robots.js';
 import { startServer } from '../helpers/http-server.js';
-import { fakeFetch } from './fake-fetch.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
+import { fakeFetch, fetchResult } from './fake-fetch.js';
 
 const ORIGIN = 'https://site.test';
 const ROBOTS = `${ORIGIN}/robots.txt`;
@@ -215,4 +218,74 @@ test('a redirect without a valid http(s) Location is unreachable', async () => {
     assert.equal(robots.summary.http_status, 301);
     assert.equal(robots.isAllowed(`${ORIGIN}/`), false);
   }
+});
+
+/** Collect all garbage, and with it what only a WeakRef still points to. */
+async function collectGarbage() {
+  v8.setFlagsFromString('--expose_gc');
+  // What a WeakRef gave out stays alive until the running job ends.
+  await new Promise((resolve) => setImmediate(resolve));
+  vm.runInNewContext('gc')();
+}
+
+test('a file that is kept holds its text, not what was read from it, and answers the same after a garbage collection', async () => {
+  // 500 KiB of short rules take 11 MB once read, and a link check keeps the files of up to 300 sites.
+  const rules = Array.from({ length: 60_000 }, (_, i) => `allow:/${i % 9}`).join('\n');
+  const text = `user-agent:*\n${rules}\ndisallow:/a\ndisallow:/b\nuser-agent:gptbot\ndisallow:/a\nuser-agent:claudebot\nuser-agent:__usage_ai-training\ndisallow:/c\n`;
+  /** @param {Awaited<ReturnType<typeof loadRobots>>} robots */
+  const answers = async (robots) => {
+    const policy = robots.preference('__usage_ai-training');
+    const { dropped, ...general } = robots.generalGroup();
+    return {
+      own: ['/a', '/c'].map((path) => robots.isAllowed(`${ORIGIN}${path}`)),
+      others: ['/a', '/b', '/c'].map((path) => ['GPTBot', 'ClaudeBot', 'other'].map((token) => robots.allowsAgents(`${ORIGIN}${path}`, [token]))),
+      groups: ['GPTBot', 'other'].map((token) => robots.agentGroup([token])),
+      policy: [policy.group, policy.allows(`${ORIGIN}/c`), policy.allows(`${ORIGIN}/a`)],
+      general: { ...general, dropped: await dropped([['GPTBot'], ['ClaudeBot'], ['other']]) },
+    };
+  };
+  await collectGarbage();
+  const before = process.memoryUsage().heapUsed;
+  const kept = [];
+  for (let i = 0; i < 5; i += 1) kept.push(await loadRobots(ORIGIN, { fetch: async (url) => fetchResult(url, { text }) }));
+  const first = await Promise.all(kept.map(answers));
+  assert.deepEqual(first[0], {
+    own: [false, true],
+    others: [[false, true, false], [true, true, false], [true, false, true]],
+    groups: ['own', 'star'],
+    policy: ['rules', false, true],
+    general: { disallows: 2, truncated: false, closesSite: false, dropped: [['/b'], ['/a', '/b'], null] },
+  });
+  await collectGarbage();
+  const held = (process.memoryUsage().heapUsed - before) / kept.length / 2 ** 20;
+  assert.ok(held < 3, `one file of 0.5 MB holds ${held.toFixed(1)} MB`);
+  assert.deepEqual(await Promise.all(kept.map(answers)), first);
+});
+
+test('Sitemap lines longer than any address the crawler keeps are passed over, and the other lines are read', async () => {
+  // Reading ten host names of 16,300 different letters took 10 seconds in one step.
+  const host = (/** @type {number} */ line) => Array.from({ length: 16_300 }, (_, i) => String.fromCodePoint(0x4e00 + ((line * 13 + i * 7919) % 20_000))).join('');
+  const slow = Array.from({ length: 10 }, (_, line) => `Sitemap: https://${host(line)}/\n`).join('');
+  const { fetch } = withRobots(`User-agent: *\nSitemap: /a.xml\n${slow}Sitemap: /b.xml\n`);
+  const started = cpuNow();
+  const { summary } = await loadRobots(ORIGIN, { fetch });
+  assertWithin(cpuNow() - started, 1000, 'ten Sitemap lines with long host names');
+  assert.deepEqual(summary.sitemaps, [`${ORIGIN}/a.xml`, `${ORIGIN}/b.xml`]);
+});
+
+test('the first 1,000 Sitemap lines are read, so a file that is kept stays small whatever number it has', async () => {
+  // With all 39,000 a file of 0.5 MB held 11 MB, since each short value is kept as a whole address.
+  const origin = `https://${['a', 'b', 'c'].map((letter) => letter.repeat(63)).join('.')}.${'d'.repeat(50)}.test`;
+  const names = Array.from({ length: 39_000 }, (_, i) => i.toString(36).padStart(4, '0'));
+  const text = `user-agent:*\n${names.map((name) => `sitemap:${name}`).join('\n')}\n`;
+  await collectGarbage();
+  const before = process.memoryUsage().heapUsed;
+  const kept = [];
+  for (let i = 0; i < 5; i += 1) kept.push(await loadRobots(origin, { fetch: async (url) => fetchResult(url, { text }) }));
+  await collectGarbage();
+  const held = (process.memoryUsage().heapUsed - before) / kept.length / 2 ** 20;
+  // The number first: the difference between two long lists takes minutes to write.
+  assert.equal(kept[4].summary.sitemaps.length, 1000);
+  assert.deepEqual(kept[4].summary.sitemaps, names.slice(0, 1000).map((name) => `${origin}/${name}`));
+  assert.ok(held < 3, `one file of 0.5 MB holds ${held.toFixed(1)} MB`);
 });

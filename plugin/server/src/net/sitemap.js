@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 
 import { LIMITS } from '../config.js';
 import { isInternalUrl, normalizeUrl } from '../util/url.js';
-import { followRedirects } from './polite.js';
+import { followRedirects, nextTurn } from './polite.js';
 import { safeFetch } from './safe-fetch.js';
 import { scanSitemap, scanTextSitemap } from './sitemap-scan.js';
 
@@ -146,7 +146,11 @@ export async function loadSitemaps(sitemapUrls, options = {}) {
   /** @param {string} url */
   const onSite = (url) => siteHost === undefined || isInternalUrl(url, siteHost, includeSubdomains);
   /** @param {string} url */
-  const allowed = async (url) => (await isAllowed(url)) === true;
+  const allowed = async (url) => {
+    // Nothing is requested for a file that robots.txt disallows, and without a request there is no pause: let other work run before each.
+    await nextTurn();
+    return (await isAllowed(url)) === true;
+  };
   /** @param {string} url */
   const request = (url) => fetch(url, { ...fetchOptions, method: 'GET', maxRedirects: 0, headers: { ...fetchOptions.headers, accept: ACCEPT } });
   const none = () => ({ loaded: true, files: [], urls: [], truncated: false });

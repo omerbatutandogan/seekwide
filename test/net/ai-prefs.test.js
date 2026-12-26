@@ -51,7 +51,7 @@ test('robots.txt keeps the first preference lines, clipped, without changing gro
   assert.equal(parsed.preferences.content_usage[0].length, 500);
   assert.deepEqual(parsed.preferences.content_signal, ['search=yes']);
   assert.equal(parsed.preferences.lines, MAX_PREFERENCE_LINES + 6);
-  assert.deepEqual(parsed.groups.get('gptbot')?.rules, [{ pattern: '/', allow: false }]);
+  assert.deepEqual(parsed.groups.get('gptbot')?.rules, [[{ pattern: '/', allow: false }]]);
 });
 
 /** @param {string} text */
