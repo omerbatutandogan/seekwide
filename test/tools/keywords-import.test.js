@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { renderHtml } from '../../plugin/server/src/report/html.js';
@@ -38,7 +38,7 @@ beforeEach(async () => {
   await mkdir(project);
   await writeFile(path.join(project, 'KeywordStats_12_13_2026.csv'), bingKeywordResearchDownload([...KEYWORD_ROWS, ['Pricing', '[1,2,3,4,5,6]', '100']]));
 });
-after(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true }));
 
 const setup = (/** @type {{crawl?: boolean}} */ { crawl = true } = {}) => {
   const fake = makeDeps({ projectDir: project, runs: [RUN], results: crawl ? [CRAWL] : [] });
