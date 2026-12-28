@@ -78,6 +78,13 @@ export function styleOf(node) {
  */
 const dividesWords = (node) => DIVIDES_WORDS.has(node.tagName ?? '') && !/^(?:inline|contents)/.test(styleOf(node).get('display') ?? '');
 
+/** What `linesOf` leaves out, fields with their choices and buttons that open a hint: a label that goes on after one says something more. */
+const FIELDS = new Set(['input', 'select', 'textarea', 'datalist', 'button']);
+/** True when an element stands on lines of its own for `linesOf`: a side comment (HTML's `small`), or one that divides words. @param {DomNode} node */
+const dividesLines = (node) => node.tagName === 'small' || dividesWords(node);
+/** The start of a text that begins a line in an element of its own: "Phone" and `<span>Type digits only</span>`. */
+const CAPITAL_FIRST = /^\s*\p{Lu}/u;
+
 /**
  * @param {DomNode} node
  * @param {string} tag Lower-case tag name.
@@ -149,21 +156,46 @@ export function tokens(value) {
  * @param {boolean} [withLabels]
  * @returns {string}
  */
-export function textOf(root, withAlt, clipLength, withLabels = false) {
+export const textOf = (root, withAlt, clipLength, withLabels = false) => dividedText(root, withAlt, clipLength, withLabels).replaceAll(DIVIDER, ' ');
+
+/**
+ * The lines of the text that `textOf` reads with `alt` and labels, without the fields and buttons inside and what is
+ * hidden: a new one starts at a field, before and after a block, a line break or a side comment, and where a text with a
+ * capital at its start belongs to another element than the words before it. Raw, some of them empty; as bounded as
+ * `textOf`.
+ * @param {DomNode} root
+ * @param {number} clipLength
+ * @param {(node: DomNode) => boolean} hidden  Whether an element inside is left out as if it were not there.
+ */
+export const linesOf = (root, clipLength, hidden) => dividedText(root, true, clipLength, true, hidden).split(DIVIDER);
+
+/**
+ * The text of `textOf` or, with `hidden`, of `linesOf`, with a `DIVIDER` in each place that divides words or lines.
+ * @param {DomNode} root @param {boolean} withAlt @param {number} clipLength @param {boolean} withLabels
+ * @param {(node: DomNode) => boolean} [hidden]
+ */
+function dividedText(root, withAlt, clipLength, withLabels, hidden) {
+  const divides = hidden === undefined ? dividesWords : dividesLines;
   const wanted = 2 * clipLength;
   let nodeBudget = 8 * clipLength;
   let collected = 0;
   /** @type {string[]} */
   const parts = [];
-  /** @param {string} value */
-  const add = (value) => {
-    const piece = value.length > wanted ? value.slice(0, wanted) : value;
-    parts.push(piece);
-    collected += piece.replace(/\s+/g, ' ').length;
-  };
   // One divider for a run of them.
   const divide = () => {
     if (parts.at(-1) !== DIVIDER) parts.push(DIVIDER);
+  };
+  /** The element that gave the last words, for `linesOf`. @type {DomNode|null|undefined} */
+  let speaker;
+  /** @param {string} value @param {DomNode|null|undefined} owner  The element that gives it. */
+  const add = (value, owner) => {
+    const piece = value.length > wanted ? value.slice(0, wanted) : value;
+    if (hidden !== undefined && /\p{L}/u.test(piece)) {
+      if (owner !== speaker && CAPITAL_FIRST.test(piece)) divide();
+      speaker = owner;
+    }
+    parts.push(piece);
+    collected += piece.replace(/\s+/g, ' ').length;
   };
   /** @type {DomNode[]} */
   const stack = [...(root.childNodes ?? [])].reverse();
@@ -175,30 +207,34 @@ export function textOf(root, withAlt, clipLength, withLabels = false) {
     }
     nodeBudget -= 1;
     if (node.nodeName === '#text') {
-      add(node.value ?? '');
+      add(node.value ?? '', node.parentNode);
       continue;
     }
-    if (!node.tagName || NON_TEXT_ELEMENTS.has(node.tagName)) continue;
+    if (!node.tagName || NON_TEXT_ELEMENTS.has(node.tagName) || hidden?.(node)) continue;
+    if (hidden !== undefined && FIELDS.has(node.tagName)) {
+      divide();
+      continue;
+    }
     if (withLabels && attr(node, 'aria-hidden') !== 'true') {
       const label = attr(node, 'aria-label')?.trim();
       if (label) {
-        add(` ${label.slice(0, wanted)} `);
+        add(` ${label.slice(0, wanted)} `, node);
         continue;
       }
     }
     if (withAlt && isHtmlElement(node, 'img')) {
       const alt = attr(node, 'alt');
-      if (alt) add(` ${alt.slice(0, wanted)} `);
+      if (alt) add(` ${alt.slice(0, wanted)} `, node);
       continue;
     }
-    if (dividesWords(node)) {
+    if (divides(node)) {
       divide();
       stack.push(DIVISION_END);
     }
     const children = node.childNodes ?? [];
     for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
   }
-  return parts.join('').replace(WITHIN_UNSPACED, '').replaceAll(DIVIDER, ' ');
+  return parts.join('').replace(WITHIN_UNSPACED, '');
 }
 
 /**

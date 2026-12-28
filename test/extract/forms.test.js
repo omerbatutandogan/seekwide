@@ -195,9 +195,58 @@ test('naming many controls by one large element, and deeply nested labels, cost 
   const baseline = time(`${big}<form>${'<input name="x" aria-label="y">'.repeat(2000)}</form>`);
   const referenced = time(`${big}<form>${'<input name="x" aria-labelledby="big big big big big">'.repeat(2000)}</form>`);
   assertWithin(referenced, baseline * 6 + 300, `naming 2000 controls by one large element (${Math.round(baseline)} ms without)`);
+  // The words of a label are kept since rule set 0.3.11: read for each control instead of once, those of this one took 3.6 seconds.
+  const labelled = time(`<label for="x" aria-label="${'ab '.repeat(200_000)}">${'<input id="x">'.repeat(200)}</label>`);
+  assertWithin(labelled, 600, 'a label with a long aria-label around 200 controls that it names');
   const divs = time('<div>t'.repeat(60000));
   const labels = time('<label>t'.repeat(60000));
   assertWithin(labels, divs * 6 + 300, `60,000 nested labels (${Math.round(divs)} ms as divs)`);
+});
+
+test('a control keeps the words that name it, from the source its record gives (rule set 0.3.11)', () => {
+  const FOR = '<input id="n" name="n">';
+  /** The markup and the words. @type {[string, string|undefined][]} */
+  const rows = [
+    [`<label for="n">Phone\n  <b>number</b></label>${FOR}`, 'Phone number'],
+    [`<label for="n"></label><label for="n">First</label><label for="n">Second</label>${FOR}`, 'First'],
+    // A field inside, a line break, a block and a side comment each start a new line, so that a hint stays apart from the question.
+    ['<label>How often? <select name="n"><option>Every week</option></select> a month</label>', 'How often?\na month'],
+    ['<label>Note <textarea name="n">What was written</textarea></label>', 'Note'],
+    ['<label>Phone <input name="n"> <i>digits  only</i></label>', 'Phone\ndigits only'],
+    [`<label for="n">Phone<br>10 digits<div>or more</div>please</label>${FOR}`, 'Phone\n10 digits\nor more\nplease'],
+    [`<label for="n">Phone <small>digits only</small></label>${FOR}`, 'Phone\ndigits only'],
+    [`<label for="n">Phone <select aria-label="Code"></select><datalist><option>1</option></datalist></label>${FOR}`, 'Phone'],
+    [`<label for="n">Phone <button aria-label="Type of number we need">?</button></label>${FOR}`, 'Phone'],
+    // So does a text with a capital at its start that belongs to another element than the words before it.
+    [`<label for="n">Phone <i>Type digits only</i></label>${FOR}`, 'Phone\nType digits only'], [`<label for="n"><b>Phone</b><i> Type digits only</i></label>${FOR}`, 'Phone\nType digits only'],
+    [`<label for="n"><b>Telefon</b> İsteğe bağlı</label>${FOR}`, 'Telefon\nİsteğe bağlı'],
+    [`<label for="n">Phone <i aria-label="Type digits only"></i></label>${FOR}`, 'Phone\nType digits only'], [`<label for="n">Phone <img src="x.png" alt="Type digits only"></label>${FOR}`, 'Phone\nType digits only'],
+    [`<label for="n">Phone <i>*</i> Number<!-- --> Here</label>${FOR}`, 'Phone * Number Here'],
+    ['<label>Outer <label>Inner <input name="n"></label></label>', 'Inner'],
+    [`<label for="n">By its id</label><label>Around ${FOR}</label>`, 'By its id'],
+    [`<label for="n" aria-label="Phone">Model</label>${FOR}`, 'Phone'],
+    [`<label for="n" aria-label=" ">Phone</label>${FOR}`, 'Phone'],
+    [`<label for="n"><img src="x.png" alt="Phone"> <i aria-label="number"></i><script>x()</script></label>${FOR}`, 'Phone number'],
+    // The title of an image names the control, but the words are read without it.
+    [`<label for="n"><img src="x.png" title="Phone"></label>${FOR}`, undefined],
+    // Hidden parts of a label are not read, unless the label is hidden as a whole, by itself or by an element around it.
+    [`<label for="n">Phone <i hidden>model</i><i style="display:none">model</i><i aria-hidden="true">*</i></label>${FOR}`, 'Phone'],
+    [`<label for="n">Email <i hidden>(required)</i> or phone</label>${FOR}`, 'Email or phone'],
+    [`<label for="n" hidden>Phone <i hidden>number</i></label>${FOR}`, 'Phone number'],
+    [`<div hidden><label for="n">Phone <i hidden>number</i></label></div>${FOR}`, 'Phone number'],
+    ['<b id="a">Phone</b><b id="b">number</b><input name="n" aria-labelledby="b a" title="Not this">', 'number\nPhone'],
+    ['<b id="a">Phone <i hidden>model</i></b><input name="n" aria-labelledby="a">', 'Phone'], ['<b id="a" hidden>Phone <i hidden>number</i></b><input name="n" aria-labelledby="a">', 'Phone number'],
+    ['<img id="a" alt="Phone"><input name="n" aria-labelledby="a">', 'Phone'], ['<i id="a" title="Phone"></i><input name="n" aria-labelledby="a">', 'Phone'],
+    ['<input name="n" aria-label="Phone" title="Not this">', 'Phone'], ['<input name="n" title="Phone" placeholder="Not this">', 'Phone'], ['<input name="n" placeholder=" Your  phone ">', 'Your phone'],
+    ['<input name="n" :aria-label="t(1)" placeholder="Not this">', undefined], ['<input name="n" [placeholder]="hint">', undefined], ['<input name="n">', undefined],
+    [`<label for="n">${'Long '.repeat(40)}</label>${FOR}`, `${'Long '.repeat(20).slice(0, 99)}…`],
+  ];
+  for (const [body, words] of rows) {
+    const control = read(body).controls.find(({ name }) => name === 'n');
+    assert.ok(control, body);
+    assert.equal(control.label, words, body);
+    assert.equal('label' in control, words !== undefined, body);
+  }
 });
 
 test('an input has the type a browser gives it, and the written one is kept when HTML does not define it (rule set 0.3.9)', () => {

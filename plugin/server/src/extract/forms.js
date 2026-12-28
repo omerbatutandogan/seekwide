@@ -2,8 +2,8 @@
 // controls with the source of their accessible name, the IAB TCF consent API
 // stub and the first action element. Pure; html.js walks the document and calls
 // these for every element. Since rule set 0.2.2 also the WebMCP attributes of
-// each form and the buttons without a name (ai module). Only the markup is read: nothing is ever typed into
-// a form, no form is submitted and no action URL is requested.
+// each form and the buttons without a name (ai module), and since 0.3.11 the words that name a control. Only the markup
+// is read: nothing is ever typed into a form, no form is submitted and no action URL is requested.
 
 /** @import { ButtonExample, ButtonsRecord, ControlRecord, FirstAction, FormRecord, FormsRecord, NameSource } from '../types.js' */
 /** @import { DomNode } from './dom.js' */
@@ -14,7 +14,7 @@ import { normalizeUrl } from '../util/url.js';
 import { countWords } from '../util/words.js';
 import { attr, lineOf } from './dom.js';
 import { isValidAutocomplete } from '../util/autofill.js';
-import { filled, givesName, inputType, isInside, isLabelable, isSearchForm, labelHasText, labelledbyIds, markLabelable, referencedName, roleOf, surroundings } from './form-markup.js';
+import { filled, givesName, inputType, isInside, isLabelable, isSearchForm, labelHasText, labelWords, labelledbyIds, markLabelable, referencedName, referencedWords, roleOf, surroundings } from './form-markup.js';
 
 export const MAX_FORMS = 50;
 export const MAX_CONTROLS = 200;
@@ -49,7 +49,7 @@ const PLACEHOLDER_BINDINGS = [':placeholder', 'v-bind:placeholder', 'x-bind:plac
  * @property {string|null} formAttr   Its `form` attribute as written, which names a form by id and wins over the form around it.
  * @property {string[]} labelledby
  * @property {Exclude<NameSource, 'labelledby'|'label'|'wrapping_label'|'unknown'>|null} own  The source its own attributes give.
- * @property {boolean} wrapped        A label around it names it.
+ * @property {DomNode|null} wrapping  The label around it that names it.
  */
 
 /**
@@ -72,7 +72,7 @@ const PLACEHOLDER_BINDINGS = [':placeholder', 'v-bind:placeholder', 'x-bind:plac
  * @property {Map<string, DomNode>} firstById  The first element with each id, up to `MAX_IDS` ids (the one a label or
  *   `aria-labelledby` names).
  * @property {boolean} idsFull         More ids than `MAX_IDS`: a name an unremembered id gives is not known.
- * @property {Set<string>} labelFor   `for` values, as written, of labels that give a name.
+ * @property {Map<string, DomNode>} labelFor  The first label that gives a name for each `for` value, as written.
  * @property {WeakMap<DomNode, boolean>} labelText  Whether each label gives a name of its own.
  * @property {WeakMap<DomNode, DomNode>} labelFirst  The first labelable element of each label, the only one it labels.
  * @property {WeakMap<DomNode, boolean>} namesGiven  Whether each element `aria-labelledby` names gives a name, answered once.
@@ -98,7 +98,7 @@ const PLACEHOLDER_BINDINGS = [':placeholder', 'v-bind:placeholder', 'x-bind:plac
  */
 export function formsState(baseUrl) {
   return {
-    baseUrl, forms: [], formIndex: new WeakMap(), formIds: new Map(), pending: [], firstById: new Map(), idsFull: false, labelFor: new Set(),
+    baseUrl, forms: [], formIndex: new WeakMap(), formIds: new Map(), pending: [], firstById: new Map(), idsFull: false, labelFor: new Map(),
     labelText: new WeakMap(), labelFirst: new WeakMap(), namesGiven: new WeakMap(), wordsGiven: new WeakMap(), ownHidden: new WeakMap(), seen: 0, hidden: 0, unjudged: 0, unread: 0, tcf: false, elements: 0, main: null, action: null,
     buttons: [], buttonsSeen: 0, limits: new Set(), failed: false,
   };
@@ -155,7 +155,7 @@ function readControl(node, tag, typed, state) {
   }
   state.seen += 1;
   const rawId = attr(node, 'id');
-  const { hidden, form, wrapped, complete } = surroundings(node, state, rawId);
+  const { hidden, form, label, complete } = surroundings(node, state, rawId);
   if (!complete) {
     // An element above it that was not looked at could hide it: not judged rather than judged visible.
     state.unjudged += 1;
@@ -180,7 +180,7 @@ function readControl(node, tag, typed, state) {
       paste_blocked: tag !== 'select' && /return\s*false|preventdefault/i.test(attr(node, 'onpaste') ?? ''), line: lineOf(node),
     },
     rawId, form, formAttr: attr(node, 'form'), labelledby: labelledbyIds(node),
-    own: /** @type {PendingControl['own']} */ (own), wrapped,
+    own: /** @type {PendingControl['own']} */ (own), wrapping: label,
   });
 }
 
@@ -198,12 +198,12 @@ function readButton(node, tag, type, state) {
   }
   state.buttonsSeen += 1;
   const rawId = attr(node, 'id');
-  const { hidden, wrapped, complete } = surroundings(node, state, rawId);
+  const { hidden, label, complete } = surroundings(node, state, rawId);
   if (hidden || !complete) return;
   const content = tag === 'button' ? givesName(node, state)
     : type === 'image' ? filled(attr(node, 'alt'))
       : filled(attr(node, 'value')) || VALUE_BINDINGS.some((name) => attr(node, name) !== null);
-  const named = wrapped || content || filled(attr(node, 'aria-label')) || filled(attr(node, 'title')) || NAME_BINDINGS.some((name) => attr(node, name) !== null);
+  const named = label !== null || content || filled(attr(node, 'aria-label')) || filled(attr(node, 'title')) || NAME_BINDINGS.some((name) => attr(node, name) !== null);
   state.buttons.push({
     node, rawId, named, example: { tag, type: clip(type, 30), line: lineOf(node) },
     labelledby: labelledbyIds(node),
@@ -228,7 +228,7 @@ function read(node, frame, state, textAt) {
     const text = labelHasText(node);
     state.labelText.set(node, text);
     const target = attr(node, 'for');
-    if (target && text) state.labelFor.add(target);
+    if (target && text && !state.labelFor.has(target)) state.labelFor.set(target, node);
   } else if (tag === 'script') {
     if (!state.tcf && attr(node, 'src') === null && (node.childNodes?.[0]?.value ?? '').slice(0, SCRIPT_PREFIX).includes('__tcfapi')) state.tcf = true;
   } else if (tag === 'iframe') {
@@ -300,8 +300,33 @@ function nameSource(control, state) {
   if (control.own === 'aria_label') return 'aria_label';
   const label = labelledByFor(control, state);
   if (label !== 'none') return label;
-  if (control.wrapped) return 'wrapping_label';
+  if (control.wrapping !== null) return 'wrapping_label';
   return control.own ?? referenced;
+}
+
+/**
+ * The words that name a control, from the source its record gives; null when they are not known, a script sets them or
+ * nothing names it.
+ * @param {PendingControl} control @param {FormsState} state
+ * @returns {string|null|undefined}
+ */
+function nameGiven({ node, record, rawId, labelledby, wrapping }, state) {
+  const label = record.named_by === 'label' ? state.labelFor.get(rawId ?? '') : wrapping;
+  switch (record.named_by) {
+    case 'labelledby': return referencedWords(labelledby, state, labelWords, '\n');
+    case 'label':
+    case 'wrapping_label': return label && labelWords(label);
+    case 'aria_label': return short(attr(node, 'aria-label'));
+    case 'title':
+    case 'placeholder': return short(attr(node, record.named_by));
+    default: return null;
+  }
+}
+
+/** The record of a control that is kept, with the words that name it. @param {PendingControl} control @param {FormsState} state @returns {ControlRecord} */
+function keptRecord(control, state) {
+  const label = nameGiven(control, state);
+  return label ? { ...control.record, label } : control.record;
 }
 
 /**
@@ -333,7 +358,7 @@ export function formsRecord(state, text) {
     if (state.pending.length > MAX_CONTROLS) state.limits.add('forms.controls');
     if (state.pending.some((control) => control.record.named_by === 'unknown')) state.limits.add('forms.ids');
     return {
-      forms: state.forms, controls: state.pending.slice(0, MAX_CONTROLS).map((control) => control.record), hidden_controls: state.hidden,
+      forms: state.forms, controls: state.pending.slice(0, MAX_CONTROLS).map((control) => keptRecord(control, state)), hidden_controls: state.hidden,
       ...(state.unjudged > 0 ? { unjudged_controls: state.unjudged } : {}),
       ...(state.pending.length > MAX_CONTROLS ? { visible_controls: state.pending.length } : {}),
       ...(state.unread > 0 ? { unread_controls: state.unread } : {}),

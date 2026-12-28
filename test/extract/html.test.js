@@ -407,6 +407,8 @@ test('a line break or a block divides the words of a heading and of a link, an i
     // An important display wins over a later one that is not (rule set 0.3.10).
     ['Win<div style="display:inline-block!important;display:block">ter</div>', 'Winter'], ['Win<div style="display:block!important;display:inline">ter</div>', 'Win ter'],
     ['<br>', ''],
+    // A field's text is left out, and a side comment or a capital in another element divides, only in the words that label a field (rule set 0.3.11).
+    ['Win<small>ter</small>', 'Winter'], ['Win<b>Ter</b>', 'WinTer'], ['Boats <button>for</button> hire', 'Boats for hire'], ['Boats <textarea>for</textarea> hire', 'Boats for hire'], ['Boats <select><option>for</option></select> hire', 'Boats for hire'],
     // Breaks and blocks take nothing from the part of a large card that is read.
     [`${'<div></div>'.repeat(2000)}<h3>Our boats</h3>`, 'Our boats'],
   ];

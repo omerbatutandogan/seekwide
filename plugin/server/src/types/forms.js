@@ -67,6 +67,11 @@ export {};
  * @property {boolean|null} [autocomplete_valid]  Whether the whole value, before clipping, follows the HTML standard's grammar
  *   (`util/autofill.js`); null without the attribute. Absent in records read before it existed.
  * @property {NameSource} named_by
+ * @property {string} [label]         The words that source gives, whitespace-collapsed and clipped to 100 characters. Those of a
+ *   label, or of an element that `aria-labelledby` names, are without the fields, the buttons and the hidden parts in it, and what
+ *   stands apart in it (after a field, in a block or a `<small>`, in another element with a capital at its start) is on a line
+ *   of its own. Absent when a script sets the name, nothing gives one, `named_by` is `unknown` or only the `title` of an image
+ *   in the label does, and in records made before rule set 0.3.11.
  * @property {boolean} paste_blocked  Its inline `onpaste` handler contains `return false` or `preventDefault`.
  * @property {number|null} line
  */

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { buildContext, runChecks } from '../../../plugin/server/src/checks/engine.js';
 import { isValidAutocomplete } from '../../../plugin/server/src/util/autofill.js';
 import { mailtoProblem, telProblem } from '../../../plugin/server/src/checks/cro/forms.js';
+import { VERIFIED } from '../../../plugin/server/src/checks/cro/helpers.js';
 import { checks } from '../../../plugin/server/src/checks/cro/index.js';
 import { extractHtml } from '../../../plugin/server/src/extract/html.js';
 import { SITE, makeCrawl, makeLink, makePage } from '../../helpers/factories.js';
@@ -19,6 +20,10 @@ function page(path, body, overrides = {}) {
   const fields = extractHtml(`<html><head><title>T</title></head><body>${body}</body></html>`, { responseUrl: url, siteHost: 'example.test', includeSubdomains: false });
   return makePage({ url, forms: fields.forms, links: fields.links, ...overrides });
 }
+
+/** The form checks that report a page, without their prefix. @param {ReturnType<typeof page>} record */
+const reported = (record) => runChecks(checks, buildContext(makeCrawl({ pages: [record] })), { modules: ['cro'], detectedAt: '2026-12-25T00:00:00.000Z' })
+  .findings.map((finding) => finding.check_id.replace('cro.form.', '')).sort();
 
 /** @param {import('../../../plugin/server/src/types.js').PageRecord[]} pages @param {string} id */
 function run(pages, id) {
@@ -84,9 +89,6 @@ test('cro.form.input_type_generic fails an email or phone field typed as text, b
 });
 
 test('an input type that HTML does not define is a text field for the checks, and the evidence shows it as written (rule set 0.3.9)', () => {
-  /** The form checks that report the page. @param {ReturnType<typeof page>} record */
-  const reported = (record) => runChecks(checks, buildContext(makeCrawl({ pages: [record] })), { modules: ['cro'], detectedAt: '2026-12-25T00:00:00.000Z' })
-    .findings.map((finding) => finding.check_id.replace('cro.form.', '')).sort();
   /** The field, what is reported on it, and what rule set 0.3.8 reported where that was another. @type {[string, string[], string[]?][]} */
   const rows = [
     ['<input type="phone" name="phone">', ['autocomplete_missing', 'input_type_generic'], []],
@@ -104,7 +106,33 @@ test('an input type that HTML does not define is a text field for the checks, an
   const older = page('/f', '<label>Field <input name="phone" autocomplete="tel"></label>');
   /** @type {NonNullable<typeof older.forms>} */ (older.forms).controls[0].type = 'phone';
   assert.deepEqual(reported(older), []);
-  assert.deepEqual(checks.filter((check) => check.last_verified === '2026-12-25').map((check) => check.id), ['cro.form.input_type_generic']);
+});
+
+test('what a field asks for is read from its name, its label and its element together (rule set 0.3.11)', () => {
+  const [missing, generic, paste] = ['autocomplete_missing', 'input_type_generic', 'paste_blocked'];
+  /** The fields, what is reported on them, and what rule set 0.3.10 reported where that was another. @type {[string, string[], string[]?][]} */
+  const rows = [
+    ['<label for="m">Which phone fell into the water?</label><input id="m" name="phone_model">', [], [missing, generic]],
+    ['<label for="m">Phone model</label><input id="m" name="phone">', [], [missing, generic]],
+    ['<label>How often? <select name="email_frequency"><option>Every week</option></select></label>', [], [missing]],
+    ['<label>Email or phone <input name="email"></label>', [], [missing, generic]],
+    ['<label>Email or phone <input name="email" autocomplete="email"></label>', [], [generic]],
+    ['<label>Country code <select name="phone_country"><option>+1</option></select></label>', [missing]],
+    ['<label>Extension <input name="phone_ext"></label>', [missing], [missing, generic]],
+    ['<label>Phone <input name="customer_phone"></label>', [missing, generic]], ['<label>Telefon <input name="telefon"></label>', [missing, generic]],
+    ['<label>E-mail <input name="e-mail"></label>', [missing, generic]], ['<label>Telefoon <input name="telefoon"></label>', [missing, generic], []],
+    // A field that takes an email address or something else is one that people paste into; one for a format is none.
+    ['<label>Email or phone <input name="email_or_phone" onpaste="return false"></label>', [paste], [missing, paste]],
+    ['<label>Email format <input name="email_format" onpaste="return false"></label>', [], [missing, generic, paste]],
+  ];
+  for (const [body, ids] of rows) assert.deepEqual(reported(page('/f', body)), ids, body);
+  const { stat } = run([page('/choice', '<form><label><input type="radio" name="contact" id="phone"> By phone</label></form>')], 'cro.form.input_type_generic');
+  assert.equal(stat?.applicable, 0, 'a radio button asks for no phone number');
+  // A crawl made before rule set 0.3.11 has no words of a label: the name and the element say what they can.
+  const older = page('/f', '<label>Phone model <input name="phone"></label>');
+  delete /** @type {NonNullable<typeof older.forms>} */ (older.forms).controls[0].label;
+  assert.deepEqual(reported(older), [missing, generic]);
+  assert.deepEqual(checks.filter((check) => check.last_verified !== VERIFIED).map((check) => [check.id, check.last_verified]), [['cro.form.autocomplete_missing', '2026-12-26'], ['cro.form.input_type_generic', '2026-12-26']]);
 });
 
 test('cro.form.paste_blocked fails a password or email field whose inline handler blocks pasting', () => {
@@ -210,7 +238,7 @@ test('tel: escapes are decoded run by run, and only a missing digit or letters a
   assert.doesNotMatch(String(telProblem('tel:*')), /RFC/);
 });
 
-test('the autocomplete checks do not count a name past the kept ids as not judged: the name does not matter to them', async () => {
+test('the autocomplete checks do not count a name past the kept ids as not judged: a field\'s own name and type say enough', async () => {
   const { MAX_IDS } = await import('../../../plugin/server/src/extract/forms.js');
   const ids = Array.from({ length: MAX_IDS + 5 }, (_, i) => `<i id="i${i}"></i>`).join('');
   const { findings } = run([page('/a', `${ids}<form><input type="email" name="mail" aria-labelledby="later"><span id="later">E-mail</span></form>`)], 'cro.form.autocomplete_missing');

@@ -9,13 +9,13 @@
 
 import { clip, collapseWhitespace, hasVisibleText } from '../util/strings.js';
 import { offscreen } from './concealment.js';
-import { NON_TEXT_ELEMENTS, attr, isAriaHidden, styleOf, textOf } from './dom.js';
+import { NON_TEXT_ELEMENTS, attr, isAriaHidden, linesOf, styleOf, textOf } from './dom.js';
 
 /** Elements looked at above a control; a control deeper than this is not judged. */
 export const MAX_ANCESTORS = 200;
 /** Nodes looked at inside an element for something that names it. */
 const MAX_NAME_NODES = 800;
-/** Characters kept of the words `aria-labelledby` gives a link. */
+/** Characters kept of the words that name a link or a control. */
 export const MAX_NAME_CHARS = 100;
 const MAX_TYPE_CHARS = 30;
 /** Elements whose text is not the text of a label around a control. */
@@ -196,6 +196,30 @@ export function referencedName(ids, node, state) {
   return state.idsFull && targets.includes(undefined) ? 'unknown' : 'none';
 }
 
+/** What `labelWords` read of each element. @type {WeakMap<DomNode, string>} */
+const labelsRead = new WeakMap();
+
+/**
+ * The words that a label, or an element that `aria-labelledby` names, gives a control: its `aria-label`, else its content,
+ * else its `alt` or `title`; '' when none says anything. Of the content, the fields and buttons in it are left out and, unless
+ * the element is hidden as a whole, its hidden parts. The lines of `linesOf` stay apart, so that a hint is not taken for a
+ * part of the question; white space is collapsed within each, and `MAX_NAME_CHARS` characters are kept in all.
+ * Read once per element: any number of controls may stand in one label.
+ * @param {DomNode} node
+ */
+export function labelWords(node) {
+  const known = labelsRead.get(node);
+  if (known !== undefined) return known;
+  /** Whether the element is hidden as a whole, asked at the first part that is. @type {boolean|undefined} */
+  let hidden;
+  const own = attr(node, 'aria-label');
+  const lines = filled(own) ? [own ?? ''] : linesOf(node, MAX_NAME_CHARS, (part) => silent(part) && !(hidden ??= silenced(node)));
+  const said = (lines.some(filled) ? lines : [altOrTitle(node) ?? '']).map(collapseWhitespace).filter(filled);
+  const words = clip(said.join('\n'), MAX_NAME_CHARS);
+  labelsRead.set(node, words);
+  return words;
+}
+
 /**
  * The words an element gives a link whose `aria-labelledby` names it: its `aria-label`, else its text, else its `alt` or
  * `title`; '' when none says anything. Read once per element (`state.wordsGiven`): any number of links may name the same large one.
@@ -211,16 +235,18 @@ function wordsGiven(node, state) {
 }
 
 /**
- * The words `aria-labelledby` gives a link, once every id of the page is known: those of each element it names, in its
- * order, the link itself too when it is listed. Null when they are not known, because an id is past the remembered ones
- * or the reading of the ids failed; undefined when no element says anything.
+ * The words `aria-labelledby` gives a link or a control, once every id of the page is known: those of each element it
+ * names, in its order, the link itself too when it is listed. Null when they are not known, because an id is past the
+ * remembered ones or the reading of the ids failed; undefined when no element says anything.
  * @param {string[]} ids @param {FormsState} state
+ * @param {(node: DomNode, state: FormsState) => string} [wordsOf]  How an element is read: as for a link by default, for a control `labelWords`.
+ * @param {string} [between]  What stands between two elements: a new line for a control, like the parts of a label.
  */
-export function referencedWords(ids, state) {
+export function referencedWords(ids, state, wordsOf = wordsGiven, between = ' ') {
   const targets = ids.map((id) => state.firstById.get(id));
   if (state.failed || (state.idsFull && targets.includes(undefined))) return null;
-  const words = targets.map((target) => (target === undefined ? '' : wordsGiven(target, state))).filter(filled);
-  return words.length === 0 ? undefined : clip(words.join(' '), MAX_NAME_CHARS);
+  const words = targets.map((target) => (target === undefined ? '' : wordsOf(target, state))).filter(filled);
+  return words.length === 0 ? undefined : clip(words.join(between), MAX_NAME_CHARS);
 }
 
 /**
@@ -237,7 +263,7 @@ export function markLabelable(node, state) {
 }
 
 /**
- * What the elements around a control say about it: whether one hides it, the form it is in, whether a label around it
+ * What the elements around a control say about it: whether one hides it, the form it is in, the label around it that
  * names it, and whether every element above it was looked at (`complete`; when not, the control is not judged).
  * A label around it (any of them, when labels are nested) names it when the label has text and either has a non-empty
  * `for` that is exactly the control's id, or has no `for` attribute at all and the control is its first labelable
@@ -248,19 +274,20 @@ export function surroundings(node, state, rawId) {
   let hidden = hidesItself(node, state);
   /** @type {number|null} */
   let form = null;
-  let wrapped = false;
+  /** @type {DomNode|null} */
+  let label = null;
   let parent = node.parentNode ?? null;
   let depth = 0;
   for (; parent && parent.tagName && depth < MAX_ANCESTORS; depth += 1) {
     if (!hidden && hidesItself(parent, state)) hidden = true;
     if (form === null && state.formIndex.has(parent)) form = /** @type {number} */ (state.formIndex.get(parent));
-    if (!wrapped && parent.tagName === 'label') {
+    if (label === null && parent.tagName === 'label' && state.labelText.get(parent) === true) {
       const target = attr(parent, 'for');
-      wrapped = state.labelText.get(parent) === true && (target !== null ? target !== '' && target === rawId : state.labelFirst.get(parent) === node);
+      if (target !== null ? target !== '' && target === rawId : state.labelFirst.get(parent) === node) label = parent;
     }
     parent = parent.parentNode ?? null;
   }
-  return { hidden, form, wrapped, complete: !(parent && parent.tagName) };
+  return { hidden, form, label, complete: !(parent && parent.tagName) };
 }
 
 /**
