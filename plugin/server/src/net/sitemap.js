@@ -1,12 +1,12 @@
-// XML sitemap loading: urlset and sitemapindex files, plain or gzip-compressed.
+// Sitemap loading: urlset and sitemapindex files, RSS and Atom feeds and text files, plain or gzip-compressed.
 
 import zlib from 'node:zlib';
 
 import { LIMITS } from '../config.js';
 import { isInternalUrl, normalizeUrl } from '../util/url.js';
-import { followRedirects } from './polite.js';
+import { followRedirects, nextTurn } from './polite.js';
 import { safeFetch } from './safe-fetch.js';
-import { scanSitemap, scanTextSitemap } from './sitemap-scan.js';
+import { ADDRESSES_PER_TURN, scanSitemap, scanTextSitemap } from './sitemap-scan.js';
 
 /** @import { FetchResult, SitemapFile, SitemapSummary } from '../types.js' */
 
@@ -48,6 +48,22 @@ function bodyText(body) {
     }
   }
   return { text: data.toString('utf8').replace(/^﻿/, '') };
+}
+
+/**
+ * What the body of a sitemap response holds, with the error as the summary words it.
+ * @param {Buffer} body
+ * @param {boolean} mayBeText  Read it as a text sitemap when it is no XML one.
+ * @param {boolean} partial  The download was cut.
+ * @returns {Promise<import('./sitemap-scan.js').ScanResult>}
+ */
+async function scanBody(body, mayBeText, partial) {
+  const decoded = bodyText(body);
+  if ('error' in decoded) return { type: null, locs: [], error: decoded.error };
+  const xml = scanSitemap(decoded.text, { partial });
+  const asText = mayBeText && xml.type === null;
+  const scan = asText ? await scanTextSitemap(decoded.text, { partial }) : xml;
+  return { ...scan, error: scan.error && `not a valid ${asText ? 'text' : 'XML'} sitemap: ${scan.error}` };
 }
 
 /**
@@ -101,8 +117,11 @@ async function fetchOnSite(url, onSite, allowed, request) {
  * - at most `maxFiles` files are read and at most `maxUrls` page URLs returned,
  *   normalized and de-duplicated in file order; `truncated` is true when a limit
  *   (or a body cut at the fetch size limit) left URLs out;
+ * - a file with an `&` that XML does not allow is of type 'invalid' and its
+ *   `error` names the line, but its page URLs or children are used all the same;
  * - with `probe: true` the single URL is a guess: it counts only when it answers
- *   200 with a document that parses as a sitemap, otherwise there are no files;
+ *   200 with a document that is a sitemap (one of type 'invalid' for such an `&`
+ *   is), otherwise there are no files;
  *   a guess that was not read (refused itself, redirecting to a refused URL,
  *   or redirecting to another host) gives `loaded: false` and one 'disallowed'
  *   or 'external' file for the guess URL; so does a guess the site refused to
@@ -127,7 +146,11 @@ export async function loadSitemaps(sitemapUrls, options = {}) {
   /** @param {string} url */
   const onSite = (url) => siteHost === undefined || isInternalUrl(url, siteHost, includeSubdomains);
   /** @param {string} url */
-  const allowed = async (url) => (await isAllowed(url)) === true;
+  const allowed = async (url) => {
+    // Nothing is requested for a file that robots.txt disallows, and without a request there is no pause: let other work run before each.
+    await nextTurn();
+    return (await isAllowed(url)) === true;
+  };
   /** @param {string} url */
   const request = (url) => fetch(url, { ...fetchOptions, method: 'GET', maxRedirects: 0, headers: { ...fetchOptions.headers, accept: ACCEPT } });
   const none = () => ({ loaded: true, files: [], urls: [], truncated: false });
@@ -205,35 +228,20 @@ export async function loadSitemaps(sitemapUrls, options = {}) {
       summary.files.push(file);
       continue;
     }
-    const decoded = bodyText(result.body ?? Buffer.alloc(0));
-    let scan = 'error' in decoded ? null : scanSitemap(decoded.text, { partial: result.truncated });
-    let tryText = false;
-    if (!('error' in decoded) && scan !== null && scan.type === null && !isGuess) {
-      try {
-        tryText = new URL(url).pathname.toLowerCase().endsWith('.txt');
-      } catch {
-        tryText = false;
-      }
-      if (tryText) {
-        scan = scanTextSitemap(decoded.text, { partial: result.truncated });
-      }
-    }
-    if (scan === null || scan.type === null) {
-      if (isGuess) return none();
-      file.type = 'invalid';
-      file.error = 'error' in decoded ? decoded.error : `not a valid ${tryText ? 'text' : 'XML'} sitemap: ${scan?.error}`;
-      summary.files.push(file);
-      continue;
-    }
+    const mayBeText = !isGuess && new URL(url).pathname.toLowerCase().endsWith('.txt');
+    const scan = await scanBody(result.body ?? Buffer.alloc(0), mayBeText, result.truncated);
+    if (scan.type === null && isGuess) return none();
     summary.files.push(file);
-    file.type = scan.type;
+    file.type = scan.error === null ? /** @type {'urlset'|'index'} */ (scan.type) : 'invalid';
     file.count = scan.locs.length;
-    if (result.truncated) {
+    file.error = scan.error;
+    if (result.truncated && scan.type !== null) {
       summary.truncated = true;
-      file.error = 'file larger than the download limit; only the first part was read';
+      file.error ??= 'file larger than the download limit; only the first part was read';
     }
 
-    for (const loc of scan.locs) {
+    for (const [i, loc] of scan.locs.entries()) {
+      if (i > 0 && i % ADDRESSES_PER_TURN === 0) await nextTurn();
       const target = normalizeUrl(loc);
       if (target === null) continue;
       if (scan.type === 'index') {

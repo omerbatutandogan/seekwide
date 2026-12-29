@@ -4,7 +4,7 @@
 
 /** @import { CheckContext, CheckDef, CheckResult, LocalBusinessFields, PageRecord, ProfileEntity } from '../../types.js' */
 
-import { normalizeUrl } from '../../util/url.js';
+import { normalizeUrl, parseUrl } from '../../util/url.js';
 import { DOCS, SEO } from './common.js';
 
 /** The date Google's page was read for these rules. */
@@ -53,6 +53,7 @@ function eachLocal(ctx, judge) {
 /** @type {CheckDef} */
 const requiredMissing = {
   ...BASE,
+  last_verified: '2026-12-25',
   id: 'seo.local.required_missing',
   title: 'LocalBusiness markup lacks its name or address',
   description: 'Checks each LocalBusiness (or one of its subtypes, such as Dentist or Restaurant) in the JSON-LD of html pages for the two properties Google requires: name and address. Without them the business is not eligible for a local business rich result.',
@@ -108,6 +109,7 @@ const recommendedMissing = {
 /** @type {CheckDef} */
 const geoImprecise = {
   ...BASE,
+  last_verified: '2026-12-25',
   id: 'seo.local.geo_imprecise',
   title: 'LocalBusiness coordinates have fewer than 5 decimal places',
   description: 'Checks the latitude and longitude of each LocalBusiness that gives both as numbers. Google: the precision must be at least 5 decimal places. Decimal places are counted as written, so 41.10000 has five.',
@@ -175,8 +177,14 @@ const priceRangeLong = {
   },
 };
 
-/** @param {string} text */
-const addressKey = (text) => text.normalize('NFC').replace(/[\s,.]+/g, ' ').trim().toLowerCase();
+/**
+ * An address without letter case, spaces, commas and full stops: in capitals as Greek writes them, which have no accents;
+ * other languages keep theirs, since Gül Sok. and Göl Sok. are two streets. By way of small letters, so that ß and its
+ * capital ẞ both become SS. Unlike in a title (`sameTextKeys` in common.js), İ, I, ı and i are one letter: the pages of a
+ * site in two languages write one address alike, so the language of a page cannot say which small letter an I stands for.
+ * @param {string} text
+ */
+const addressKey = (text) => text.normalize('NFC').replace(/[\s,.]+/g, ' ').trim().toLowerCase().toLocaleUpperCase('el').normalize('NFC').replaceAll('İ', 'I');
 /** @param {string} phone */
 const phoneKey = (phone) => phone.replace(/^tel:/i, '').replace(/^00/, '+').replace(/[^\d+]/g, '');
 
@@ -193,6 +201,7 @@ const inconsistent = {
   confidence: 'likely',
   scope: 'site',
   requires: ['entity_pages', 'local_pages'],
+  last_verified: '2026-12-25',
   recommendation: 'Give each location the same address and phone number on every page, best from one template, and a LocalBusiness of its own for each other location.',
   run(ctx) {
     /** @type {Map<string, {address: string|null, phone: string|null, page: string}[]>} */
@@ -239,13 +248,8 @@ const inconsistent = {
 function locationKey(ctx, entity, base) {
   for (const value of [entity.url, entity.id]) {
     if (typeof value !== 'string') continue;
-    let url;
-    try {
-      url = new URL(value, base);
-    } catch {
-      continue;
-    }
-    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !ctx.identity.isSameOrganisation(url.host)) continue;
+    const url = parseUrl(value, base);
+    if (url === null || (url.protocol !== 'https:' && url.protocol !== 'http:') || !ctx.identity.isSameOrganisation(url.host)) continue;
     // A url is compared as normalised, an @id with its fragment (https://acme.test/#branch-1); the scheme does not count.
     const text = value === entity.url ? (normalizeUrl(url.href) ?? url.href) : url.href;
     return text.replace(/^https?:/, '');

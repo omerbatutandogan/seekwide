@@ -9,7 +9,7 @@
 
 import { LIMITS } from '../config.js';
 import { clip, collapseWhitespace } from '../util/strings.js';
-import { hostKey, normalizeUrl } from '../util/url.js';
+import { hostKey, normalizeUrl, parseUrl } from '../util/url.js';
 import { VISIBLE, combineStates, concealments, enterElement, tinyFrame } from './concealment.js';
 import { HTML_NS, attr, lineOf, textOf } from './dom.js';
 import { collectReferences, openable, shadowContent } from './openable.js';
@@ -115,12 +115,8 @@ function addressOf(href, baseUrl) {
   if (href === null) return null;
   const url = normalizeUrl(href, baseUrl);
   if (url !== null) return url;
-  try {
-    const parsed = new URL(href.trim(), baseUrl);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null;
-  } catch {
-    return null;
-  }
+  const parsed = parseUrl(href.trim(), baseUrl);
+  return parsed !== null && (parsed.protocol === 'http:' || parsed.protocol === 'https:') ? parsed.href : null;
 }
 
 /**

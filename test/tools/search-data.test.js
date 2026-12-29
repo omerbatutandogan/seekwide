@@ -7,7 +7,7 @@ import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { createTools } from '../../plugin/server/src/tools/index.js';
 import { IMPORT_NOTE } from '../../plugin/server/src/tools/search-data.js';
 import { makeCrawl, makePage } from '../helpers/factories.js';
-import { SHOP, SITE, bingPagesCsv, csv, googlePageZipEnglish, googlePageZipTurkish, googleZipEnglish, googleZipTurkish } from '../helpers/exports.js';
+import { KEYWORD_ROWS, SHOP, SITE, bingAiPagesCsv, bingKeywordResearchDownload, bingPagesCsv, csv, googlePageZipEnglish, googlePageZipTurkish, googleZipEnglish, googleZipTurkish } from '../helpers/exports.js';
 import { makeFinding, makeRun } from '../helpers/run-factory.js';
 import { makeDeps, toolNamed } from './fakes.js';
 
@@ -226,6 +226,39 @@ describe('search_data_import of a Search Console export filtered to one page', (
     assert.match(result.notes.join(' '), /earlier page imports could not be read/);
     assert.doesNotMatch(JSON.stringify(result), new RegExp(planted));
   });
+});
+
+describe('what an import says about its own figures', () => {
+  const bing = (/** @type {(string|number)[][]} */ rows) => csv(['Page', 'Impressions', 'Clicks', 'CTR', 'Avg. Position'], rows);
+  /** File, its text, the source, more arguments, and what holds of the result. @type {[string, string, string, object, (result: any, notes: string) => void][]} */
+  const cases = [
+    ['more clicks than impressions on one page', bing([[`${SITE}/`, 5, 6, '120%', 1], [`${SITE}/about`, 5, 5, '100%', 1]]), 'bing_webmaster_tools', {},
+      (_, notes) => assert.match(notes, /(^| )1 page has more clicks than impressions/)],
+    ['as many clicks as impressions', bing([[`${SITE}/about`, 5, 5, '100%', 1]]), 'bing_webmaster_tools', {},
+      (_, notes) => assert.doesNotMatch(notes, /more clicks than impressions/)],
+    ['no impression at all', bing([[`${SITE}/`, 0, 0, '0%', 0]]), 'bing_webmaster_tools', {},
+      (result) => assert.equal(result.totals.ctr, null)],
+    ['only pages of another host', bing([['https://unrelated.test/', 9, 1, '11%', 1]]), 'bing_webmaster_tools', {},
+      (_, notes) => assert.match(notes, /None of the pages in the export is on the host of https:\/\/example\.test/)],
+    ['a stated period for an AI report without dates', bingAiPagesCsv(), 'bing_ai_pages', { period_start: '2026-11-01', period_end: '2026-11-30' },
+      (result) => assert.deepEqual(result.period, { start: '2026-11-01', end: '2026-11-30', from: 'user' })],
+    ['no stated period for an AI report without dates', bingAiPagesCsv(), 'bing_ai_pages', {},
+      (result, notes) => { assert.equal(result.period, null); assert.match(notes, /does not say which dates it covers/); }],
+    ['two keywords twice', bingKeywordResearchDownload([...KEYWORD_ROWS, KEYWORD_ROWS[0], KEYWORD_ROWS[1]]), 'bing_keyword_research', {},
+      (_, notes) => assert.match(notes, /2 rows repeated a keyword \(compared without letter case or accents\); the first row of each keyword was kept and the repeats left out\./)],
+    ['999 pages of Search Console', csv(['Top pages', 'Clicks', 'Impressions', 'CTR', 'Position'], Array.from({ length: 999 }, (_, i) => [`${SITE}/p${i}`, 1, 2, '50%', 1])), 'google_search_console', {},
+      (_, notes) => { assert.doesNotMatch(notes, /table of pages has 1,000 rows/); assert.match(notes, /no table of queries/); }],
+    ['1,000 pages of Search Console', csv(['Top pages', 'Clicks', 'Impressions', 'CTR', 'Position'], Array.from({ length: 1000 }, (_, i) => [`${SITE}/p${i}`, 1, 2, '50%', 1])), 'google_search_console', {},
+      (_, notes) => assert.match(notes, /table of pages has 1,000 rows/)],
+  ];
+  for (const [name, text, source, more, holds] of cases) {
+    it(name, async () => {
+      const { importTool } = setup();
+      await writeFile(path.join(project, 'case.csv'), text);
+      const result = /** @type {any} */ (await importTool.handler({ path: 'case.csv', source, project_dir: project, ...more }));
+      holds(result, result.notes.join(' '));
+    });
+  }
 });
 
 describe('report_render with imported search data', () => {

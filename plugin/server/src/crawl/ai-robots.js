@@ -6,12 +6,13 @@
 /** @import { loadRobots } from '../net/robots.js' */
 
 import { readContentSignal, readContentUsage } from '../net/ai-prefs.js';
+import { nextTurn } from '../net/polite.js';
 import { MAX_GENERAL_DISALLOWS } from '../net/robots.js';
 import { AI_BOTS, AI_UNLISTED, POLICY_TOKEN, agentChain } from '../util/ai-bots.js';
 import { clip } from '../util/strings.js';
 import { originOf } from '../util/url.js';
 
-/** Pages whose access is asked for each counted AI search crawler: each question costs a pass over a group's rules. */
+/** Pages whose access is asked for the counted AI search crawlers: each page costs a pass over the rules of the file. */
 export const MAX_AI_PAGES = 200;
 /** Pages listed per crawler. */
 const MAX_LISTED = 200;
@@ -81,13 +82,14 @@ export function robotsKnown(summary) {
  * `unlisted_tokens` the `unlisted` tokens of the data file that a `User-agent`
  * line names. Null when no start page was recorded, the start page is
  * on another origin than the file, or robots.txt answered something that may
- * be a refusal of this crawler (`robotsKnown`).
+ * be a refusal of this crawler (`robotsKnown`). Other work runs between two
+ * pages and two compared patterns; `pages` must not change until this resolves.
  * @param {Awaited<ReturnType<typeof loadRobots>>} robots  The robots.txt of `origin`.
  * @param {string} origin
  * @param {PageRecord[]} pages  The crawl's records, in crawl order.
- * @returns {AiRobots|null}
+ * @returns {Promise<AiRobots|null>}
  */
-export function aiRobots(robots, origin, pages) {
+export async function aiRobots(robots, origin, pages) {
   const start = pages[0]?.final_url;
   if (start === undefined || originOf(start) !== origin || !robotsKnown(robots.summary)) return null;
   /** @type {AiRobots['agents']} */
@@ -99,21 +101,22 @@ export function aiRobots(robots, origin, pages) {
   }
   const policy = robots.preference(POLICY_TOKEN);
   const asked = pages.filter((page) => page.status === 200 && page.is_html && originOf(page.url) === origin).slice(0, MAX_AI_PAGES);
+  const readers = AI_BOTS.filter((bot) => bot.counted && agents[bot.token]?.allowed)
+    .map((bot) => ({ token: bot.token, chain: agentChain(bot), blocked: /** @type {string[]} */ ([]) }));
+  // Page by page, not crawler by crawler: all questions about one page together cost one pass over the rules (net/robots.js).
+  for (const { url } of asked) {
+    await nextTurn();
+    for (const { chain, blocked } of readers) if (!robots.allowsAgents(url, chain)) blocked.push(url);
+  }
   /** @type {Record<string, string[]>} */
   const blockedPages = {};
-  for (const bot of AI_BOTS) {
-    if (!bot.counted || !agents[bot.token]?.allowed) continue;
-    const chain = agentChain(bot);
-    const blocked = asked.filter((page) => !robots.allowsAgents(page.url, chain)).map((page) => page.url).sort().slice(0, MAX_LISTED);
-    if (blocked.length > 0) blockedPages[bot.token] = blocked;
-  }
+  for (const { token, blocked } of readers) if (blocked.length > 0) blockedPages[token] = blocked.sort().slice(0, MAX_LISTED);
   const general = robots.generalGroup();
+  const compared = AI_BOTS.filter((bot) => GROUP_ROLES.has(bot.role));
   /** @type {NonNullable<AiRobots['dropped_rules']>} */
   const droppedRules = {};
-  for (const bot of AI_BOTS) {
-    if (!GROUP_ROLES.has(bot.role)) continue;
-    const dropped = general.dropped(agentChain(bot));
-    if (dropped !== null) droppedRules[bot.token] = { total: dropped.length, patterns: dropped.slice(0, MAX_DROPPED_LISTED).map((pattern) => clip(pattern, VALUE_CHARS)) };
+  for (const [index, dropped] of (await general.dropped(compared.map(agentChain))).entries()) {
+    if (dropped !== null) droppedRules[compared[index].token] = { total: dropped.length, patterns: dropped.slice(0, MAX_DROPPED_LISTED).map((pattern) => clip(pattern, VALUE_CHARS)) };
   }
   const { preferences } = robots;
   return {

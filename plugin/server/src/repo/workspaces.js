@@ -4,6 +4,7 @@
 // a web project in one of them keeps its lock file and dependencies.
 
 import path from 'node:path';
+import { trimEnd } from '../util/strings.js';
 import { entryKind, isInside, listDirs, readFileInside } from './scan.js';
 
 /** Workspace folders looked at, at most: each is classified like a project of its own. */
@@ -12,18 +13,6 @@ const MAX_PATTERNS = 50;
 const MAX_PNPM_YAML_BYTES = 64 * 1024;
 /** One folder name of a pattern: no glob character, no separator, not a dot folder (nor `.` or `..`). */
 const PLAIN_NAME = /^(?!\.)[A-Za-z0-9@._+-]+$/;
-
-/**
- * `text` without the `/` characters at its end. A loop, not a pattern: a
- * pattern such as /\/+$/ takes quadratic time on a long run of slashes.
- * @param {string} text
- * @returns {string}
- */
-function trimSlashes(text) {
-  let end = text.length;
-  while (end > 0 && text[end - 1] === '/') end -= 1;
-  return text.slice(0, end);
-}
 
 /**
  * A pattern as a folder and whether it names every folder inside it, or null
@@ -35,7 +24,7 @@ function trimSlashes(text) {
 function parsePattern(raw) {
   let pattern = raw.trim();
   if (pattern.startsWith('./')) pattern = pattern.slice(2);
-  pattern = trimSlashes(pattern);
+  pattern = trimEnd(pattern, '/');
   if (pattern === '*') return { base: '', star: true };
   const star = pattern.endsWith('/*');
   const base = star ? pattern.slice(0, -2) : pattern;

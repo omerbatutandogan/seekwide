@@ -8,7 +8,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { SITE, makeLink, makePage } from '../../helpers/factories.js';
+import { extractHtml } from '../../../plugin/server/src/extract/html.js';
+import { SITE, makeLink, makePage, makeRedirect } from '../../helpers/factories.js';
 import { audit, findingsFor, statFor } from './support.js';
 
 const post = `${SITE}/2026/06/a-post/`;
@@ -53,4 +54,27 @@ test('a page whose only link to /about is nofollow still fails, with or without 
     const { result } = audit(pages, { crawl: { disallowed_links: undefined } });
     assert.equal(statFor(result, 'links.internal.nofollow').failed, 1);
   }
+});
+
+test('an address that redirects to another site is not a page that nofollow withholds; one that redirects on the site is', () => {
+  const links = ['/out/partner', '/alt', '/neu'].map((href) => makeLink({ url: `${SITE}${href}`, href, rel: ['nofollow'] }));
+  const { result } = audit([
+    makePage({ url: `${SITE}/`, links }),
+    makeRedirect(`${SITE}/out/partner`, 'https://partner.test/', { final_external: true, final_status: 0 }),
+    makeRedirect(`${SITE}/alt`, `${SITE}/neu`),
+    makePage({ url: `${SITE}/neu` }),
+  ]);
+  assert.equal(statFor(result, 'links.internal.nofollow').applicable, 2);
+  assert.deepEqual(findingsFor(result, 'links.internal.nofollow').map((finding) => finding.selector).sort(), ['a[href="/alt"]', 'a[href="/neu"]']);
+});
+
+test('rel values divided by commas mark a link like those divided by spaces', () => {
+  const { links } = extractHtml('<a href="/a" rel="NoFollow, ugc">A</a><a href="/b" rel="no,follow">B</a><a href="/c" rel="noopener,,noreferrer">C</a>', {
+    responseUrl: `${SITE}/`, siteHost: new URL(SITE).host, includeSubdomains: false,
+  });
+  const { result } = audit([makePage({ url: `${SITE}/`, links })]);
+  assert.equal(statFor(result, 'links.internal.nofollow').applicable, 3);
+  assert.deepEqual(findingsFor(result, 'links.internal.nofollow').map((finding) => finding.evidence.observed), [
+    { target_url: `${SITE}/a`, rel: ['nofollow', 'ugc'], nofollow_links: 1, links_to_target: 1 },
+  ]);
 });

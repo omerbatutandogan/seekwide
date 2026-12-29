@@ -8,6 +8,7 @@
 // share button does. Pure.
 
 /** @import { SiteIdentity } from '../util/site-identity.js' */
+import { trimEnd } from '../util/strings.js';
 
 /**
  * @typedef {Object} ShareEndpoint
@@ -106,7 +107,7 @@ export function isShareLink(url, identity) {
   }
   const host = parsed.host.toLowerCase().replace(/^www\./, '');
   if (!SHARE_SERVICES.has(host)) return false;
-  const path = parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, '').toLowerCase() : parsed.pathname;
+  const path = parsed.pathname.length > 1 ? trimEnd(parsed.pathname, '/').toLowerCase() : parsed.pathname;
   const endpoint = SHARE_ENDPOINTS.find((candidate) => candidate.hosts.includes(host) && candidate.paths.includes(path));
   if (!endpoint) return false;
   const params = parsed.searchParams;
@@ -123,7 +124,7 @@ export function isShareLink(url, identity) {
   for (const text of endpoint.text ? params.getAll(endpoint.text).slice(0, MAX_ADDRESSES) : []) {
     // Punctuation that ends a sentence is not part of the address before it; a host written without a scheme is read as https.
     for (const found of (text.match(ADDRESS_IN_TEXT) ?? []).slice(0, MAX_ADDRESSES)) {
-      const address = found.replace(/[.,;:!?)\]]+$/, '');
+      const address = trimEnd(found, '.,;:!?)]');
       addresses.push(/^www\./i.test(address) ? `https://${address}` : address);
     }
   }

@@ -1,6 +1,7 @@
 // The page records of one crawl and its two budgets: the page limit and the
 // characters the records may hold (ARCHITECTURE.md 4.5, steps 9 and 10).
 
+import { nextTurn } from '../net/polite.js';
 import { originOf } from '../util/url.js';
 
 /** @import { PageRecord } from '../types.js' */
@@ -92,10 +93,11 @@ export function createRecords({ maxPages, maxStoredChars, frontier, crawlable, k
      * sorted, at most `MAX_DISALLOWED_LINKS`. Each target is asked once,
      * however many links name it, and at most `MAX_DISALLOWED_ASKED` are. A
      * target on an origin whose robots.txt was never read, or that was not
-     * asked, is not known to be disallowed and is left out.
-     * @returns {string[]}
+     * asked, is not known to be disallowed and is left out. Other work runs
+     * between two targets; no record may be added until this resolves.
+     * @returns {Promise<string[]>}
      */
-    disallowedLinks: () => {
+    disallowedLinks: async () => {
       /** @type {Set<string>} */
       const asked = new Set();
       /** @type {string[]} */
@@ -105,6 +107,7 @@ export function createRecords({ maxPages, maxStoredChars, frontier, crawlable, k
           if (!link.internal || link.url === null || !link.rel.includes('nofollow') || asked.has(link.url)) continue;
           if (asked.size >= MAX_DISALLOWED_ASKED) return found.sort();
           asked.add(link.url);
+          await nextTurn();
           const known = knownRobots(/** @type {string} */ (originOf(link.url)));
           if (known !== undefined && !known.isAllowed(link.url)) found.push(link.url);
           if (found.length >= MAX_DISALLOWED_LINKS) return found.sort();

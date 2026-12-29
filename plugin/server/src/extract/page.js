@@ -8,6 +8,7 @@
 import { normalizeUrl } from '../util/url.js';
 import { byteOffset, decodeBody, isHtmlResponse, mediaTypeOf } from './decode.js';
 import { MAX_BING_TOKENS, emptyAi } from './ai.js';
+import { splitCanonicals } from './canonical-variant.js';
 import { headerValues, parseBingRobots, parseLinkHeaders, parseXRobots, selectHeaders, unclearXRobots } from './headers.js';
 import { extractHtml } from './html.js';
 import { CAPS, upgradesInsecureRequests } from './html-elements.js';
@@ -130,7 +131,7 @@ export function extractPage(input) {
     ...(unclear.length > 0 ? { x_robots_unclear: unclear } : {}),
     // Bing reads the robots and bingbot meta tags and the X-Robots-Tag lines for every crawler or for bingbot (ai module).
     ai: { ...(content.ai ?? emptyAi()), bingbot: [...(content.ai?.bingbot ?? []), ...parseBingRobots(headerValues(result, 'x-robots-tag'))].slice(0, MAX_BING_TOKENS) },
-    canonicals: [...content.canonicals, ...fromHeaders.canonicals].slice(0, CAPS.canonicals),
+    ...splitCanonicals([...content.canonicals, ...fromHeaders.canonicals], CAPS.canonicals),
     hreflang: [...content.hreflang, ...fromHeaders.hreflang].slice(0, CAPS.hreflang),
     // The document's own CSP and referrer meta tags, combined with the response headers.
     security: {

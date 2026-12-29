@@ -88,7 +88,7 @@ test('D1: such a robots.txt line does not stop the crawl, and an error in the AI
   } finally {
     await plain.close();
   }
-  const failing = await audit({ routes, modules: ['seo', 'ai'], aiRobots: () => { throw new TypeError('boom'); } });
+  const failing = await audit({ routes, modules: ['seo', 'ai'], aiRobots: async () => { throw new TypeError('boom'); } });
   try {
     const { done, saved } = failing.runs[0];
     assert.equal(done.status, 'done', 'the crawl finishes');

@@ -3,6 +3,8 @@
 // the HTML itself says is read; style sheets and scripts are not. Pure, and
 // linear in the length of every value it reads.
 
+import { lengthPx, parseStyle } from './inline-style.js';
+
 /**
  * How an element is hidden and which element hides it.
  * @typedef {Object} Concealment
@@ -55,122 +57,92 @@ export const OFFSCREEN_PX = 1000;
 export const TINY_PX = 2;
 /** A font size this small or smaller cannot be read. */
 export const TINY_FONT_PX = 1;
-/** Only this much of a `style` attribute is read; a longer one is cut there. */
-export const MAX_STYLE_CHARS = 20_000;
-/** A value longer than this is not a length. */
-const MAX_LENGTH_CHARS = 40;
 const ELEMENT_CHARS = 120;
-const LENGTH = /^(-?(?:\d+(?:\.\d*)?|\.\d+))(px|pt|pc|em|rem|ch|ex|%|vw|vh|vmin|vmax|in|cm|mm)?$/;
-/**
- * Pixels per unit. Font-relative units count as 16 px. Percentages and
- * viewport units have no size of their own (an off-canvas menu moved by
- * -100% is a menu), so they are not lengths here, except that 0 is 0.
- */
-const PX_PER_UNIT = /** @type {Record<string, number>} */ ({
-  px: 1, pt: 4 / 3, pc: 16, em: 16, rem: 16, ch: 8, ex: 8, in: 96, cm: 37.8, mm: 3.78,
-});
 /** Units and keywords whose font size depends on the parent's: under a font size of 0 they stay 0. */
 const RELATIVE_FONT = /^(?:inherit|unset|smaller|larger|-?[\d.]+(?:em|%|ex|ch))$/;
 /** Positions under which `left`, `top`, `right` and `bottom` move the box. */
 const MOVING_POSITIONS = new Set(['absolute', 'fixed', 'relative']);
-/** Offsets that move a box left or up when negative, and those that move it left or up when positive. */
-const NEGATIVE_OFFSETS = ['left', 'top', 'margin-left', 'margin-top'];
-const POSITIVE_OFFSETS = ['right', 'bottom'];
+/**
+ * Those under which opposite offsets both hold the box. Under `relative`, `top` wins over `bottom` and `left` over `right`
+ * (`right` over `left` on a page written from right to left, which is not looked at).
+ */
+const HOLDING_POSITIONS = new Set(['absolute', 'fixed']);
+/** Values that leave an offset or a minimum size unset. */
+const UNSET = new Set(['auto', 'initial', 'unset']);
 const TRANSLATE = /translate(3d|x|y)?\(([^)]{0,200})\)/g;
 
+/** The pixels a property says, 0 when it is missing or no length. @param {Map<string, string>} style @param {string} name */
+const pxOf = (style, name) => lengthPx(style.get(name)) ?? 0;
+
+/** True when an offset or a minimum size is not set. @param {Map<string, string>} style @param {string} name */
+const isUnset = (style, name) => UNSET.has(style.get(name) ?? 'auto');
+
+/** True for `OFFSCREEN_PX` or more to the left or up. @param {number} px */
+const isFar = (px) => px <= -OFFSCREEN_PX;
+
 /**
- * Declarations of an inline style, lower-cased names, values trimmed and
- * without `!important`. The last declaration of a property wins, as in CSS.
- * Comments are removed and at most `MAX_STYLE_CHARS` characters are read.
- * @param {string|null} style
- * @returns {Map<string, string>}
+ * Where `left` or `top` starts the box, in pixels from its own place. Null when the markup does not tell: a percentage,
+ * `calc()` or `var()`, or a box that hangs on the opposite side, which a margin on this side does not move.
+ * @param {Map<string, string>} style @param {string} side @param {string} opposite
  */
-export function parseStyle(style) {
-  /** @type {Map<string, string>} */
-  const declarations = new Map();
-  if (!style) return declarations;
-  const text = style.length > MAX_STYLE_CHARS ? style.slice(0, MAX_STYLE_CHARS) : style;
-  let plain = '';
-  for (let at = 0; at < text.length;) {
-    const open = text.indexOf('/*', at);
-    if (open < 0) {
-      plain += text.slice(at);
-      break;
-    }
-    plain += text.slice(at, open);
-    const close = text.indexOf('*/', open + 2);
-    if (close < 0) break;
-    at = close + 2;
-  }
-  for (const part of plain.split(';')) {
-    const colon = part.indexOf(':');
-    if (colon < 0) continue;
-    const name = part.slice(0, colon).trim().toLowerCase();
-    let value = part.slice(colon + 1).trim().toLowerCase();
-    if (value.endsWith('important')) value = value.replace(/!\s*important$/, '').trim();
-    if (name !== '' && value !== '') declarations.set(name, value);
-  }
-  return declarations;
+function startOf(style, side, opposite) {
+  const position = style.get('position') ?? '';
+  if (!MOVING_POSITIONS.has(position)) return 0;
+  if (!isUnset(style, side)) return lengthPx(style.get(side));
+  return HOLDING_POSITIONS.has(position) && !isUnset(style, opposite) ? null : 0;
 }
 
 /**
- * A CSS length in pixels; null when it is not a plain length. `0` without a
- * unit is 0.
- * @param {string|undefined} value
- * @returns {number|null}
+ * True when offset, margin and padding together start the content `OFFSCREEN_PX` or more before its place. A box pushed
+ * out as far on the other side too covers the page between: so a band is drawn across the whole window
+ * (`margin: 0 -9999px`) and a wide image is centred. A margin does this on the right only: below a box it moves what
+ * follows and makes the box no higher.
+ * @param {Map<string, string>} style @param {string} side @param {string} opposite
  */
-export function lengthPx(value) {
-  if (value === undefined || value.length > MAX_LENGTH_CHARS) return null;
-  const match = LENGTH.exec(value.trim());
-  if (!match) return null;
-  const number = Number(match[1]);
-  if (!Number.isFinite(number)) return null;
-  if (match[2] === undefined || !Object.hasOwn(PX_PER_UNIT, match[2])) return number === 0 ? 0 : null;
-  return number * PX_PER_UNIT[match[2]];
+function pushedOut(style, side, opposite) {
+  const start = startOf(style, side, opposite);
+  // CSS refuses a padding below 0.
+  const padding = Math.max(0, pxOf(style, `padding-${side}`));
+  if (start === null || !isFar(start + pxOf(style, `margin-${side}`) + padding)) return false;
+  return !(HOLDING_POSITIONS.has(style.get('position') ?? '') && isFar(pxOf(style, opposite)))
+    && !(side === 'left' && isFar(pxOf(style, 'margin-right')));
 }
+
+/**
+ * True when an offset from the right or the bottom pushes the box out, which it does only without one from the left or
+ * the top.
+ * @param {Map<string, string>} style @param {string} side @param {string} opposite
+ */
+const pushedBack = (style, side, opposite) => MOVING_POSITIONS.has(style.get('position') ?? '') && isUnset(style, side)
+  && pxOf(style, opposite) >= OFFSCREEN_PX;
 
 /**
  * @param {Map<string, string>} style
  * @returns {boolean} True when the inline style moves the box at least `OFFSCREEN_PX` to the left or up, off the page.
  */
 export function offscreen(style) {
-  const far = (/** @type {string|undefined} */ value, sign = -1) => {
-    const px = lengthPx(value?.trim());
-    return px !== null && sign * px >= OFFSCREEN_PX;
-  };
-  const positioned = MOVING_POSITIONS.has(style.get('position') ?? '');
-  const moves = (/** @type {string} */ name) => positioned || name.startsWith('margin');
-  if (NEGATIVE_OFFSETS.some((name) => moves(name) && far(style.get(name)))) return true;
-  if (positioned && POSITIVE_OFFSETS.some((name) => far(style.get(name), 1))) return true;
+  if (pushedOut(style, 'left', 'right') || pushedOut(style, 'top', 'bottom')) return true;
+  if (pushedBack(style, 'left', 'right') || pushedBack(style, 'top', 'bottom')) return true;
   const transform = style.get('transform') ?? '';
   for (const match of transform.matchAll(TRANSLATE)) {
     const values = match[2].split(',');
     // translateX and translateY take one value; translate and translate3d take x and y first (z moves nothing on screen).
-    if (values.slice(0, match[1] === 'x' || match[1] === 'y' ? 1 : 2).some((value) => far(value))) return true;
+    if (values.slice(0, match[1] === 'x' || match[1] === 'y' ? 1 : 2).some((value) => isFar(lengthPx(value.trim()) ?? 0))) return true;
   }
   return false;
 }
 
+/** True for padding that gives a box size along one axis: any that is not 0. @param {Map<string, string>} style @param {string[]} sides */
+const padded = (style, sides) => sides.some((side) => lengthPx(style.get(`padding-${side}`) ?? '0') !== 0);
+
 /**
- * Padding that gives a box size along one axis, in any of the ways CSS can
- * say it: the `padding` shorthand (one to four values, top right bottom left),
- * the longhands, and the logical properties. A value that is not 0 counts.
- * @param {Map<string, string>} style
- * @param {'vertical'|'horizontal'} axis
- * @returns {boolean}
+ * True when a width or height, or its maximum, is `TINY_PX` or less and no minimum makes the box larger: as in CSS, the
+ * minimum wins over both.
+ * @param {Map<string, string>} style @param {'width'|'height'} size
  */
-function padded(style, axis) {
-  const vertical = axis === 'vertical';
-  /** @type {(string|undefined)[]} */
-  const values = vertical
-    ? ['padding-top', 'padding-bottom', 'padding-block', 'padding-block-start', 'padding-block-end'].map((name) => style.get(name))
-    : ['padding-left', 'padding-right', 'padding-inline', 'padding-inline-start', 'padding-inline-end'].map((name) => style.get(name));
-  const shorthand = (style.get('padding') ?? '').split(/\s+/).filter(Boolean);
-  if (shorthand.length > 0) {
-    const [top, right = top, bottom = top, left = right] = shorthand;
-    values.push(...(vertical ? [top, bottom] : [right, left]));
-  }
-  return values.some((value) => value !== undefined && value.split(/\s+/).some((part) => part !== '' && lengthPx(part) !== 0));
+function tinySize(style, size) {
+  const tiny = (/** @type {string} */ name) => (lengthPx(style.get(name)) ?? Infinity) <= TINY_PX;
+  return (tiny(size) || tiny(`max-${size}`)) && (isUnset(style, `min-${size}`) || tiny(`min-${size}`));
 }
 
 /**
@@ -180,12 +152,7 @@ function padded(style, axis) {
  */
 function tinyBox(style) {
   if (!['hidden', 'clip'].includes(style.get('overflow') ?? '') || style.has('clip') || style.has('clip-path')) return false;
-  const tiny = (/** @type {string} */ name) => {
-    const px = lengthPx(style.get(name));
-    return px !== null && px <= TINY_PX;
-  };
-  return ((tiny('height') || tiny('max-height')) && !padded(style, 'vertical'))
-    || ((tiny('width') || tiny('max-width')) && !padded(style, 'horizontal'));
+  return (tinySize(style, 'height') && !padded(style, ['top', 'bottom'])) || (tinySize(style, 'width') && !padded(style, ['left', 'right']));
 }
 
 /**
@@ -283,17 +250,16 @@ export function concealments(state) {
 /**
  * True for a frame whose width or height is `TINY_PX` or less: nothing of it
  * can be seen. The inline style wins over the `width` and `height` attributes,
- * as it does in CSS.
+ * as it does in CSS, and a minimum size over both. A maximum size as small
+ * hides a frame as well.
  * @param {{width: string|null, height: string|null, style: string|null}} frame
  * @returns {boolean}
  */
 export function tinyFrame({ width, height, style }) {
   const declarations = parseStyle(style);
-  const small = (/** @type {string|null|undefined} */ value) => {
-    if (value === null || value === undefined) return false;
-    const trimmed = value.trim().toLowerCase();
-    const px = /^\d{1,9}$/.test(trimmed) ? Number(trimmed) : lengthPx(trimmed);
-    return px !== null && px <= TINY_PX;
-  };
-  return small(declarations.get('width') ?? width) || small(declarations.get('height') ?? height);
+  for (const [name, value] of Object.entries({ width, height })) {
+    const size = value?.trim().toLowerCase() ?? '';
+    if (!declarations.has(name)) declarations.set(name, /^\d{1,9}$/.test(size) ? `${size}px` : size);
+  }
+  return tinySize(declarations, 'width') || tinySize(declarations, 'height');
 }

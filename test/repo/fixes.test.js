@@ -180,6 +180,16 @@ describe('planFixes on the Next.js fixture', () => {
     assert.deepEqual(made.fixes[1].shares_with, [{ url: `${LOCAL}/x`, file: null }]);
   });
 
+  it('offers no fix for a list whose pages share a title and a description, and one for each of two articles that do (rule set 0.3.10)', () => {
+    /** @param {string} text @param {string[]} paths */
+    const alike = (text, paths) => paths.map((path) => makePage({ url: `${LOCAL}${path}`, titles: [text], meta_descriptions: [text] }));
+    const crawl = makeCrawl({ start_url: `${LOCAL}/`, site_origin: LOCAL, pages: [...alike('Notes', ['/notes', '/notes/page/2']), ...alike('A walk', ['/walk', '/walk-2'])] });
+    const { findings } = runChecks(allChecks(), buildContext(crawl, {}), { detectedAt: '2026-11-11T00:00:00.000Z' });
+    const { fixes } = plan(findings.map((found) => ({ ...found, source: { file: 'app/(marketing)/about/page.jsx', line: null, route: '/about' } })));
+    const offered = fixes.filter(({ action }) => action === 'make_unique').map(({ check_id, url }) => `${check_id} ${url}`);
+    assert.deepEqual(offered.sort(), ['seo.meta_description.duplicate', 'seo.title.duplicate'].flatMap((id) => [`${id} ${LOCAL}/walk`, `${id} ${LOCAL}/walk-2`]));
+  });
+
   it('plainPath accepts a relative path of plain names and nothing else', () => {
     for (const ok of ['app/page.tsx', 'app/(marketing)/about/page.jsx', 'app/blog/[slug]/page.jsx', 'app/docs/[[...path]]/page.jsx', 'apps/web/src/app/@modal/page.tsx', 'index.html']) assert.equal(plainPath(ok), ok);
     for (const bad of ['run this now.html', '../etc/passwd', 'a/../b.html', '/abs/page.tsx', 'a\nb', 'a`b`.html', 'x'.repeat(301), '', null, 7, 'a//b']) assert.equal(plainPath(bad), null, String(bad));

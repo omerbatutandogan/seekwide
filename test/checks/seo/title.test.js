@@ -62,6 +62,64 @@ test('seo.title.duplicate evidence stays small however long the shared title is'
   for (const finding of findings) assert.ok(JSON.stringify(finding.evidence).length < 200);
 });
 
+/**
+ * Whether two pages with these titles are reported as sharing one.
+ * @param {[title: string, lang: string|null]} first @param {[title: string, lang: string|null]} second
+ */
+function shareTitle(first, second) {
+  const pages = [first, second].map(([title, lang], i) => makePage({ url: `${SITE}/${i}`, titles: [title], html_lang: lang }));
+  const { failed } = audit('seo.title.duplicate', { pages });
+  assert.notEqual(failed.length, 1, 'both pages share the title or neither does');
+  return failed.length === 2;
+}
+
+test('seo.title.duplicate compares letter case by the page\'s language', () => {
+  /** @type {[[string, string|null], [string, string|null], string][]} */
+  const pairs = [
+    [['İletişim', 'tr-TR'], ['İLETİŞİM', 'tr-TR'], 'in Turkish İ is the capital of i'],
+    [['Çıxış qapısı', 'az'], ['ÇIXIŞ QAPISI', 'az'], 'in Azerbaijani I is the capital of ı'],
+    [['Kapı Kolu', 'tr'], ['KAPI kolu', 'tr'], 'capitals in a part of the title'],
+    [['Straßenkarte', 'de'], ['STRASSENKARTE', 'de'], 'ß is SS in capitals'],
+    [['Straßenkarte', 'de'], ['STRAẞENKARTE', 'de'], 'or ẞ'],
+    [['Τιμές', 'el'], ['ΤΙΜΕΣ', 'el'], 'Greek capitals have no accents'],
+    [['Blue Widgets', 'tr'], ['BLUE WIDGETS', 'tr'], 'an English title on a Turkish page'],
+    [['Blue widgets', 'en'], ['BLUE WIDGETS', 'tr'], 'one of the two pages is English'],
+    [['Blue Widgets', null], ['BLUE WIDGETS', null], 'no language declared'],
+    [['İletişim | Firma', 'tr'], ['İletişim | Firma', 'en'], 'a title is always the same as itself'],
+    [['İletişim | Firma', 'tr'], ['İletişim | Firma', null], 'a title is always the same as itself'],
+  ];
+  for (const [first, second, why] of pairs) assert.ok(shareTitle(first, second), `${first} and ${second}: ${why}`);
+});
+
+test('seo.title.duplicate joins titles with the same default small letters on a page of any language', () => {
+  // Capitals and small letters are often made without the rules of a language: İLETIŞIM, istanbul şubesi, DIŞ for diş.
+  for (const title of ['İletişim', 'Istanbul Şubesi', 'Hôtel à Nice Midi', 'Diş', 'Ìmones']) {
+    for (const other of [title.toUpperCase(), title.toLowerCase()]) {
+      assert.equal(other.toLowerCase(), title.toLowerCase());
+      for (const lang of ['tr', 'az', 'lt', 'el', null]) assert.ok(shareTitle([title, lang], [other, lang]), `${title} and ${other} on ${lang}`);
+    }
+  }
+});
+
+test('seo.title.duplicate keeps different words apart', () => {
+  /** @type {[[string, string], [string, string], string][]} */
+  const pairs = [
+    [['İlik süt', 'tr'], ['Ilık süt', 'tr'], 'ilik is marrow, ılık is warm'],
+    [['İlik nakli', 'tr'], ['ILIK NAKLI', 'tr'], 'ILIK is ılık in capitals; its default small letters, ilik, are not compared with Turkish ones'],
+    [['Maße und Gewichte', 'de'], ['Masse und Gewichte', 'de'], 'equal only in capitals'],
+    [['Πότε', 'el'], ['Ποτέ', 'el'], 'equal only in capitals'],
+    [['~Home', 'en'], ['Home', 'en'], 'a title that starts like the mark of a key'],
+  ];
+  for (const [first, second, why] of pairs) assert.ok(!shareTitle(first, second), `${first} and ${second}: ${why}`);
+});
+
+test('seo.title.duplicate gives a title in capitals every title it can stand for, and each of those only it', () => {
+  const pages = ['Weiße Kreide', 'WEISSE KREIDE', 'Weisse Kreide'].map((title, i) => makePage({ url: `${SITE}/${i}`, titles: [title], html_lang: 'de' }));
+  const { findings } = audit('seo.title.duplicate', { pages });
+  assert.deepEqual(findings.map((finding) => finding.related_urls), [[`${SITE}/1`], [`${SITE}/0`, `${SITE}/2`], [`${SITE}/1`]]);
+  assert.deepEqual(findings.map((finding) => finding.evidence.observed), [2, 3, 2].map((count) => ({ pages_with_same_title: count })));
+});
+
 test('arialWidthPx uses Arial advance widths, a default width and full-width CJK', () => {
   assert.equal(arialWidthPx('W', 2048), 1933);
   assert.equal(arialWidthPx('i', 2048), 455);

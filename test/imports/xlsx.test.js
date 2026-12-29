@@ -82,6 +82,43 @@ describe('readWorkbook', () => {
   });
 });
 
+describe('readWorkbook with parts that are missing, moved or not what the workbook says', () => {
+  const TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const sheetOf = (/** @type {string} */ value) => `<worksheet><sheetData><row><c><v>${value}</v></c></row></sheetData></worksheet>`;
+  const limits = { maxRows: 9, maxColumns: 9, maxCellChars: 10, maxCells: 3 };
+  /** A workbook at the top of the archive. @param {string} sheets @param {string} rels @param {{name: string, data: string}[]} [parts] */
+  const topLevel = (sheets, rels, parts = []) => openZip(makeZip([
+    { name: '_rels/.rels', data: `<Relationships><Relationship Id="r" Type="${TYPE}/officeDocument" Target="book.xml"/></Relationships>` },
+    { name: 'book.xml', data: `<workbook xmlns:r="${TYPE}"><sheets>${sheets}</sheets></workbook>` },
+    { name: '_rels/book.xml.rels', data: `<Relationships>${rels}</Relationships>` },
+    ...parts,
+  ]));
+
+  it('reads a workbook at the top of the archive, without shared strings, styles or a sheet name, and only its worksheets', async () => {
+    const zip = topLevel('<sheet r:id="r1"/><sheet name="Chart" r:id="r2"/><sheet name="Gone" r:id="r3"/><sheet name="Untyped" r:id="r4"/>',
+      `<Relationship Id="r1" Type="${TYPE}/worksheet" Target="parts/../s.xml"/><Relationship Id="r2" Type="${TYPE}/chartsheet" Target="c.xml"/><Relationship Id="r4" Target="s.xml"/>`,
+      [{ name: 's.xml', data: sheetOf('7') }]);
+    assert.deepEqual(await readWorkbook(zip), [{ name: '', rows: [[7]] }]);
+  });
+
+  it('keeps a number that no date has as a number, and reads no phonetic text of an inline string', async () => {
+    const styles = '<styleSheet><numFmts><numFmt numFmtId="164"/></numFmts><cellXfs><xf numFmtId="14"/><xf numFmtId="164"/></cellXfs></styleSheet>';
+    const [result] = await readWorkbook(workbookWith('<row><c s="0"><v>0</v></c><c s="0"><v>2958466</v></c><c s="1"><v>46296</v></c><c t="inlineStr"><is><t>a</t><rPh><t>no</t></rPh></is></c><c t="inlineStr"><is><t>b</t></is></c></row>', '<sst/>', styles));
+    assert.deepEqual(result.rows, [[0, 2958466, 46296, 'a', 'b']]);
+  });
+
+  /** @type {[string, () => import('../../plugin/server/src/imports/zip.js').ZipReader, string, RegExp][]} */
+  const cases = [
+    ['more than 32 sheets', () => topLevel('<sheet name="S" r:id="r1"/>'.repeat(33), ''), 'LIMIT', /33 sheets, more than the 32/],
+    ['a worksheet the archive does not hold', () => topLevel('<sheet name="S" r:id="r1"/>', `<Relationship Id="r1" Type="${TYPE}/worksheet" Target="s.xml"/>`), 'MALFORMED', /names a worksheet that the archive does not hold/],
+    ['a shared string longer than a cell may be', () => workbookWith('<row><c t="s"><v>0</v></c></row>', `<sst><si><t>${'x'.repeat(11)}</t></si></sst>`), 'LIMIT', /cell is longer than 10 characters/],
+    // The part breaks off after the text: the limit is told, so the reader stopped there and did not collect the rest.
+    ['inline text far longer than a cell may be, before reading on', () => workbookWith(`<row><c t="inlineStr"><is><t>${'x'.repeat(1000)}</t></wrong>`), 'LIMIT', /cell is longer than 10 characters/],
+    ['more cells than a file may hold', () => workbookWith('<row><c><v>1</v></c><c><v>1</v></c></row>'.repeat(2)), 'LIMIT', /more than 3 cells/],
+  ];
+  for (const [name, zip, code, message] of cases) it(`refuses ${name}`, () => assert.rejects(readWorkbook(zip(), limits), importError(code, message)));
+});
+
 describe('walkXml', () => {
   it('reads attributes in one pass, a ">" inside a quoted value included, and refuses an attribute without a value (review of 2026-11-13)', () => {
     /** @type {Record<string, string>[]} */

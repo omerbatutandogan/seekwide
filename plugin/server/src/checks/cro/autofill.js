@@ -4,7 +4,14 @@
 
 import { clip } from '../../util/strings.js';
 import { isValidAutocomplete, statesNoPurpose } from '../../util/autofill.js';
-import { CRO, DOCS, MAX_NAMED, controlSelector, describeControl, fieldKind, formPages, nameWords, notJudged, pageFields, personalPurpose } from './helpers.js';
+import { fieldKind, kindTaken, nameWords, personalPurpose, takesEither } from './field-purpose.js';
+import { CRO, DOCS, MAX_NAMED, controlSelector, describeControl, formPages, notJudged, pageFields } from './helpers.js';
+
+/**
+ * The `type` as the page writes it, for a finding's evidence, when HTML does not define it and the field is a text field for that reason.
+ * @param {ControlRecord} control
+ */
+const writtenType = ({ type_written: written }) => (written === undefined ? {} : { type_written: written });
 
 /**
  * One result per html page with one or more form fields (`isField`) that `applies` accepts: a failure names the first that `fails`
@@ -31,7 +38,7 @@ function perPage(ctx, applies, fails, detail, expected) {
     results.push({
       status: 'fail', url: page.url, selector: controlSelector(bad[0].control, bad[0].index), line: bad[0].control.line,
       evidence: {
-        observed: { controls: bad.length, of: units.length, ...(skipped?.observed ?? {}), examples: bad.slice(0, MAX_NAMED).map(({ control }) => ({ ...describeControl(control), ...detail(control) })) },
+        observed: { controls: bad.length, of: units.length, ...(skipped?.observed ?? {}), examples: bad.slice(0, MAX_NAMED).map(({ control }) => ({ ...describeControl(control), ...writtenType(control), ...detail(control) })) },
         expected,
         ...(skipped ? { detail: skipped.detail } : {}),
       },
@@ -47,9 +54,10 @@ const autocompleteOf = (control) => (control.autocomplete === null ? null : clip
 const autocompleteMissing = {
   ...CRO,
   id: 'cro.form.autocomplete_missing',
+  last_verified: '2026-12-26',
   title: 'Personal field without an autocomplete purpose',
   description:
-    'Checks html pages with a field that asks for the visitor\'s own details (an email, tel or password input, or a field whose name or id says name, address, postal code, city, country, phone, email or card number, in eight languages) for an autocomplete value that states its purpose. WCAG 1.3.5 (level AA) asks that the purpose of such a field can be programmatically determined; browsers then fill it in. A field about someone else (a friend\'s email) is out of the criterion\'s scope and cannot be told apart by its name, which is why the finding is likely.',
+    'Checks html pages with a field that asks for the visitor\'s own details (an email, tel or password input, or a field whose name or id says name, address, postal code, city, country, phone, email or card number, in eight languages) for an autocomplete value that states its purpose. WCAG 1.3.5 (level AA) asks that the purpose of such a field can be programmatically determined; browsers then fill it in. A field whose name, label or element asks for something else (a phone\'s model, how often to write) and one that takes either of two things ("Email or phone") are left out. A field about someone else (a friend\'s email) is out of the criterion\'s scope and cannot be told apart by its name, which is why the finding is likely.',
   severity: 'low',
   weight: 2,
   impact: 2,
@@ -102,26 +110,27 @@ const autocompleteInvalid = {
 const EITHER = / (?:or|user|username|login|kullanici|benutzer|usuario|utilisateur) /;
 
 /**
- * Whether an input asks for an email address or a phone number, by its autocomplete value or its name or id.
+ * Whether an input asks for an email address or a phone number, by its autocomplete value, else by what it asks for
+ * (`fieldKind`), and takes nothing else.
  * @param {ControlRecord} control
  * @returns {'email'|'phone'|null}
  */
 function emailOrPhone(control) {
   if (control.tag !== 'input' || EITHER.test(nameWords(control))) return null;
   const tokens = (control.autocomplete ?? '').toLowerCase().split(/\s+/);
-  if (tokens.includes('email')) return 'email';
-  if (tokens.some((token) => token === 'tel' || token === 'tel-national')) return 'phone';
-  const kind = fieldKind(control);
-  return kind === 'email' || kind === 'phone' ? kind : null;
+  const isPhone = tokens.some((token) => token === 'tel' || token === 'tel-national');
+  const kind = tokens.includes('email') ? 'email' : isPhone ? 'phone' : fieldKind(control);
+  return (kind === 'email' || kind === 'phone') && !takesEither(control) ? kind : null;
 }
 
 /** @type {CheckDef} */
 const inputTypeGeneric = {
   ...CRO,
   id: 'cro.form.input_type_generic',
+  last_verified: '2026-12-26',
   title: 'Email or phone field typed as plain text',
   description:
-    'Checks inputs whose autocomplete value or name says email or phone for a type other than text. web.dev: "use type="email" for email addresses and type="tel" for phone numbers", which brings up the right keyboard on phones and the browser\'s own validation. A field that takes an email or a user name is left out; the name is read as written, which is why the finding is likely.',
+    'Checks inputs whose autocomplete value or name says email or phone for a type other than text. A type that HTML does not define (type="phone") is text in every browser. web.dev: "use type="email" for email addresses and type="tel" for phone numbers", which brings up the right keyboard on phones and the browser\'s own validation. A field that takes an email address or something else (a user name, a phone number) and one whose name or label asks for something about a phone or an email (a phone\'s model) are left out; the words are read as written, which is why the finding is likely.',
   severity: 'low',
   weight: 1,
   impact: 1,
@@ -161,7 +170,8 @@ const pasteBlocked = {
   run(ctx) {
     return perPage(
       ctx,
-      (control) => ['password', 'email'].includes(/** @type {string} */ (personalPurpose(control))),
+      // An email field too when it takes something else as well ("Email or phone"): people paste into it all the same.
+      (control) => ['password', 'email'].includes(kindTaken(control) ?? ''),
       (control) => control.paste_blocked,
       () => ({}),
       'No onpaste handler that blocks pasting',

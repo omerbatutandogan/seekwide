@@ -3,7 +3,7 @@
 /** @import { CheckDef, CheckResult } from '../../types.js' */
 
 import { effectiveCanonicalUrls } from '../page-helpers.js';
-import { normalizeUrl, sameCanonicalTarget } from '../../util/url.js';
+import { normalizeUrl, parseUrl, sameCanonicalTarget } from '../../util/url.js';
 import { clip } from '../../util/strings.js';
 import { DOCS, SMO, filled, sharedPages, sharingImage } from './helpers.js';
 
@@ -111,9 +111,9 @@ const imageNotAbsolute = {
  */
 function urlProblem(raw, page) {
   const url = normalizeUrl(raw.trim(), page.url);
-  if (url === null) return { observed: { og_url: clip(raw.trim(), 200) }, detail: 'og:url is not a web address.' };
   // Decorations are read from the address as written: normalizing drops campaign parameters.
-  const written = new URL(raw.trim(), page.url);
+  const written = parseUrl(raw.trim(), page.url);
+  if (url === null || written === null) return { observed: { og_url: clip(raw.trim(), 200) }, detail: 'og:url is not a web address.' };
   const names = [...written.searchParams.keys()].map((name) => name.toLowerCase());
   const decorations = [...new Set(names.filter((name) => name.startsWith('utm_') || DECORATIONS.has(name)))];
   if (/;jsessionid=/i.test(written.pathname) && !decorations.includes('jsessionid')) decorations.push('jsessionid');

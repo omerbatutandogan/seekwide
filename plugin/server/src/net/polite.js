@@ -14,7 +14,7 @@
 /** @import { FetchResult, RedirectHop } from '../types.js' */
 
 import { NOT_REQUESTED, offLimitsReason } from '../util/off-limits.js';
-import { normalizeUrl } from '../util/url.js';
+import { normalizeUrl, parseUrl } from '../util/url.js';
 
 export const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -22,6 +22,13 @@ export const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const GATE_IDLE_MS = 60_000;
 /** Gates are pruned once there are more than this many. */
 const PRUNE_ABOVE = 256;
+
+/**
+ * Resolves on the next turn of the event loop (`setImmediate`). A long loop that neither requests nor waits
+ * awaits it between its steps, so that the server's other work runs meanwhile.
+ * @returns {Promise<void>}
+ */
+export const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
 
 /**
  * Wait `ms` milliseconds. Rejects with the signal's reason as soon as `signal`
@@ -77,17 +84,13 @@ export function normalizedTarget(location, base) {
  * @returns {string|null}
  */
 export function rawTarget(location, base) {
-  if (location === undefined) return null;
-  try {
-    const target = new URL(location, base);
-    if (target.protocol !== 'http:' && target.protocol !== 'https:') return null;
-    target.hash = '';
-    target.username = '';
-    target.password = '';
-    return target.href;
-  } catch {
-    return null;
-  }
+  const parsed = location === undefined ? null : parseUrl(location, base);
+  if (parsed === null || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) return null;
+  const target = new URL(parsed);
+  target.hash = '';
+  target.username = '';
+  target.password = '';
+  return target.href;
 }
 
 /**

@@ -50,6 +50,12 @@ test('a link whose whole text is one punctuation character is concealed; icons a
   assert.deepEqual(found.visible_hosts, ['icons.test', 'labelled.test', 'titled.test', 'letter.test']);
 });
 
+test('a line break or a block does not change what a one-character link is', () => {
+  const found = security('<body>Read more<a href="https://farm.test/x"><div>.</div></a><a href="https://broken.test/">-<br></a><a href="https://two.test/">.<br>.</a></body>');
+  assert.deepEqual(found.hidden_links.map((link) => [link.host, link.how, link.text]), [['farm.test', 'one-character link', '.'], ['broken.test', 'one-character link', '-']]);
+  assert.deepEqual(found.visible_hosts, ['two.test']);
+});
+
 test('content a control on the page opens is not hidden: menus, tabs, accordions, pop-ups, dialogs and modals', () => {
   assert.deepEqual(hiddenHosts(`<body>
 <button aria-controls="faq other">Q</button><div id="faq" hidden><a href="https://a.test/">a</a></div>
@@ -144,6 +150,23 @@ test('ordinary hiding patterns of real sites are not hidden links or frames', ()
 </body>`);
   assert.deepEqual(found.hidden_links, []);
   assert.deepEqual(found.embeds.filter((embed) => embed.hidden !== null), []);
+});
+
+test('shorthands, important declarations and minimum sizes hide and show links and frames as a browser does (rule set 0.3.10)', () => {
+  const found = security(`<body>
+<div style="margin:-4000px 0 0 -4000px"><a href="https://margin.test/">1</a></div><div style="position:absolute;inset:0 auto auto -4000px"><a href="https://inset.test/">2</a></div>
+<p style="visibility:hidden!important;visibility:visible"><a href="https://important.test/">3</a></p><a style="font:1px/1px serif" href="https://font.test/">4</a>
+<div style="font-size:0"><a href="https://zero.test/">5</a></div>
+<div style="margin:0 -4000px;padding:0 4000px"><a href="https://band.test/">Band</a></div><nav style="position:fixed;inset:0 auto 0 -100%"><a href="https://menu.test/">Menu</a></nav>
+<a style="position:absolute;top:0;left:50%;margin:0 0 0 -1000px;width:2000px" href="https://banner.test/">Banner</a>
+<a style="font:0/0 a;background:url(/i.png)" href="https://icon.test/">Icon</a>
+<div style="font:0/0 a"><a href="https://logo.test/"><img src="/l.png" alt="Logo"></a><a href="https://gap.test/"><span style="font-size:16px">Partner</span></a></div>
+<iframe src="https://form.test/f" width="0" style="min-width:100%;height:500px"></iframe><iframe src="https://spy.test/f" style="width:0!important;width:300px"></iframe></body>`);
+  assert.deepEqual(found.hidden_links.map((link) => [link.host, link.how]), [
+    ['margin.test', 'off-screen'], ['inset.test', 'off-screen'], ['important.test', 'visibility:hidden'], ['font.test', 'font-size:0'], ['zero.test', 'font-size:0'],
+  ]);
+  assert.deepEqual(found.visible_hosts, ['band.test', 'menu.test', 'banner.test', 'icon.test', 'logo.test', 'gap.test']);
+  assert.deepEqual(found.embeds.map((embed) => [embed.host, embed.hidden]), [['form.test', null], ['spy.test', 'zero size']]);
 });
 
 test('scripts of a JavaScript type and frames on other hosts are embeds; a tiny frame is hidden whatever controls it', () => {

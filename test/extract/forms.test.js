@@ -7,6 +7,7 @@ import { extractHtml } from '../../plugin/server/src/extract/html.js';
 import { MAX_CONTROLS, MAX_FORMS, MAX_IDS, MAX_SEEN_CONTROLS, emptyForms, formsRecord, formsState, visitForms } from '../../plugin/server/src/extract/forms.js';
 import { extractPage } from '../../plugin/server/src/extract/page.js';
 import { assertWithin, cpuMs } from '../helpers/timing.js';
+import { JAPANESE } from '../helpers/unspaced-text.js';
 import { PAGE_URL, makeFetch, makeInput } from './fetch-result.js';
 
 /** @param {string} body */
@@ -47,6 +48,24 @@ test('controls the markup hides, and inputs that are not filled in, are left out
   ].join(''));
   assert.deepEqual(record.controls.map((control) => control.name), ['shown']);
   assert.equal(record.hidden_controls, 5, 'the trap, three hidden by themselves and one in a hidden block; a template is never read');
+});
+
+test('a field and a button are judged when a visitor sees them, whatever way the style says it (rule set 0.3.10)', () => {
+  const [seen, hidden] = [[1, 0, 1], [0, 1, 0]];
+  const rows = {
+    'margin:0 0 0 -4000px': hidden, 'position:absolute;inset:0 auto auto -4000px': hidden, 'display:none!important;display:block': hidden,
+    'display:block!important;display:none': seen, 'margin-left:-4000px;padding-left:4000px': seen, 'position:absolute;top:0;bottom:1200px': seen,
+    'position:absolute;inset:0 auto auto -100%': seen, 'font:0/0 a': seen,
+  };
+  for (const [style, expected] of Object.entries(rows)) {
+    const record = read(`<form><p style="${style}"><input name="q"><button></button></p></form>`);
+    assert.deepEqual([record.controls.length, record.hidden_controls, record.buttons?.unnamed], expected, style);
+  }
+  assert.deepEqual(names([
+    '<label for="a"><span style="display:none!important;display:block">E-mail</span></label><input id="a" name="a">',
+    // Text off the page is read by screen readers.
+    '<label for="b"><span style="margin:0 0 0 -4000px">E-mail</span></label><input id="b" name="b">',
+  ].join('')), { a: 'none', b: 'label' });
 });
 
 test('a control belongs to the form around it or to the form its form attribute names, and forms count their fields', () => {
@@ -92,6 +111,11 @@ test('the first action element is the first button or submit control in the main
   assert.deepEqual(read('<div role="main"><button>Go</button></div>').first_action?.in_main, true);
 });
 
+test('the words before the first action are words in a text without spaces too', () => {
+  const words = read(`<p>${JAPANESE.slice(0, 80)}</p><button>予約</button>`).first_action?.words_before ?? 0;
+  assert.ok(words > 25, `${words} words in 80 characters`);
+});
+
 test('names a page gives as ids and form names are kept apart from object properties', () => {
   const record = read('<form id="constructor"><label for="__proto__">Name</label><input id="__proto__" name="toString" form="constructor"></form><input form="hasOwnProperty" name="x">');
   assert.deepEqual(record.controls.map((control) => [control.name, control.form, control.named_by]), [['toString', 0, 'label'], ['x', null, 'none']]);
@@ -113,7 +137,7 @@ test('an error while reading forms marks the reading failed and never stops the 
   const hostile = { nodeName: 'input', tagName: 'input', get attrs() { throw new Error('boom'); } };
   visitForms(/** @type {any} */ (hostile), /** @type {any} */ ({ body: true }), state, 0);
   assert.equal(state.failed, true);
-  assert.deepEqual(formsRecord(state, [], /\w+/g), { ...emptyForms(), failed: true });
+  assert.deepEqual(formsRecord(state, []), { ...emptyForms(), failed: true });
 });
 
 test('ids, for and form match exactly as written, and only the first element with an id is the target', () => {
@@ -171,7 +195,95 @@ test('naming many controls by one large element, and deeply nested labels, cost 
   const baseline = time(`${big}<form>${'<input name="x" aria-label="y">'.repeat(2000)}</form>`);
   const referenced = time(`${big}<form>${'<input name="x" aria-labelledby="big big big big big">'.repeat(2000)}</form>`);
   assertWithin(referenced, baseline * 6 + 300, `naming 2000 controls by one large element (${Math.round(baseline)} ms without)`);
+  // The words of a label are kept since rule set 0.3.11: read for each control instead of once, those of this one took 3.6 seconds.
+  const labelled = time(`<label for="x" aria-label="${'ab '.repeat(200_000)}">${'<input id="x">'.repeat(200)}</label>`);
+  assertWithin(labelled, 600, 'a label with a long aria-label around 200 controls that it names');
   const divs = time('<div>t'.repeat(60000));
   const labels = time('<label>t'.repeat(60000));
   assertWithin(labels, divs * 6 + 300, `60,000 nested labels (${Math.round(divs)} ms as divs)`);
+});
+
+test('a control keeps the words that name it, from the source its record gives (rule set 0.3.11)', () => {
+  const FOR = '<input id="n" name="n">';
+  /** The markup and the words. @type {[string, string|undefined][]} */
+  const rows = [
+    [`<label for="n">Phone\n  <b>number</b></label>${FOR}`, 'Phone number'],
+    [`<label for="n"></label><label for="n">First</label><label for="n">Second</label>${FOR}`, 'First'],
+    // A field inside, a line break, a block and a side comment each start a new line, so that a hint stays apart from the question.
+    ['<label>How often? <select name="n"><option>Every week</option></select> a month</label>', 'How often?\na month'],
+    ['<label>Note <textarea name="n">What was written</textarea></label>', 'Note'],
+    ['<label>Phone <input name="n"> <i>digits  only</i></label>', 'Phone\ndigits only'],
+    [`<label for="n">Phone<br>10 digits<div>or more</div>please</label>${FOR}`, 'Phone\n10 digits\nor more\nplease'],
+    [`<label for="n">Phone <small>digits only</small></label>${FOR}`, 'Phone\ndigits only'],
+    [`<label for="n">Phone <select aria-label="Code"></select><datalist><option>1</option></datalist></label>${FOR}`, 'Phone'],
+    [`<label for="n">Phone <button aria-label="Type of number we need">?</button></label>${FOR}`, 'Phone'],
+    // So does a text with a capital at its start that belongs to another element than the words before it.
+    [`<label for="n">Phone <i>Type digits only</i></label>${FOR}`, 'Phone\nType digits only'], [`<label for="n"><b>Phone</b><i> Type digits only</i></label>${FOR}`, 'Phone\nType digits only'],
+    [`<label for="n"><b>Telefon</b> İsteğe bağlı</label>${FOR}`, 'Telefon\nİsteğe bağlı'],
+    [`<label for="n">Phone <i aria-label="Type digits only"></i></label>${FOR}`, 'Phone\nType digits only'], [`<label for="n">Phone <img src="x.png" alt="Type digits only"></label>${FOR}`, 'Phone\nType digits only'],
+    [`<label for="n">Phone <i>*</i> Number<!-- --> Here</label>${FOR}`, 'Phone * Number Here'],
+    ['<label>Outer <label>Inner <input name="n"></label></label>', 'Inner'],
+    [`<label for="n">By its id</label><label>Around ${FOR}</label>`, 'By its id'],
+    [`<label for="n" aria-label="Phone">Model</label>${FOR}`, 'Phone'],
+    [`<label for="n" aria-label=" ">Phone</label>${FOR}`, 'Phone'],
+    [`<label for="n"><img src="x.png" alt="Phone"> <i aria-label="number"></i><script>x()</script></label>${FOR}`, 'Phone number'],
+    [`<label for="n">E-mail<img src="x.png" alt="required"></label>${FOR}`, 'E-mail required'],
+    [`<label for="n">Phone <i alt="model">number</i></label>${FOR}`, 'Phone number'],
+    // The title of an image names the control, but the words are read without it.
+    [`<label for="n"><img src="x.png" title="Phone"></label>${FOR}`, undefined],
+    // Hidden parts of a label are not read, unless the label is hidden as a whole, by itself or by an element around it.
+    [`<label for="n">Phone <i hidden>model</i><i style="display:none">model</i><i aria-hidden="true">*</i></label>${FOR}`, 'Phone'],
+    [`<label for="n">Email <i hidden>(required)</i> or phone</label>${FOR}`, 'Email or phone'],
+    [`<label for="n" hidden>Phone <i hidden>number</i></label>${FOR}`, 'Phone number'],
+    [`<div hidden><label for="n">Phone <i hidden>number</i></label></div>${FOR}`, 'Phone number'],
+    ['<b id="a">Phone</b><b id="b">number</b><input name="n" aria-labelledby="b a" title="Not this">', 'number\nPhone'],
+    ['<b id="a">Phone <i hidden>model</i></b><input name="n" aria-labelledby="a">', 'Phone'], ['<b id="a" hidden>Phone <i hidden>number</i></b><input name="n" aria-labelledby="a">', 'Phone number'],
+    ['<img id="a" alt="Phone"><input name="n" aria-labelledby="a">', 'Phone'], ['<i id="a" title="Phone"></i><input name="n" aria-labelledby="a">', 'Phone'],
+    ['<input name="n" aria-label="Phone" title="Not this">', 'Phone'], ['<input name="n" title="Phone" placeholder="Not this">', 'Phone'], ['<input name="n" placeholder=" Your  phone ">', 'Your phone'],
+    ['<input name="n" :aria-label="t(1)" placeholder="Not this">', undefined], ['<input name="n" [placeholder]="hint">', undefined], ['<input name="n">', undefined],
+    [`<label for="n">${'Long '.repeat(40)}</label>${FOR}`, `${'Long '.repeat(20).slice(0, 99)}…`],
+  ];
+  for (const [body, words] of rows) {
+    const control = read(body).controls.find(({ name }) => name === 'n');
+    assert.ok(control, body);
+    assert.equal(control.label, words, body);
+    assert.equal('label' in control, words !== undefined, body);
+  }
+});
+
+test('an input has the type a browser gives it, and the written one is kept when HTML does not define it (rule set 0.3.9)', () => {
+  /** The attribute, the type and the written type. Rule set 0.3.8 kept the attribute as the type, trimmed and in lower case. @type {[string, string, string?][]} */
+  const rows = [
+    ['type="phone"', 'text', 'phone'], ['type="Mail"', 'text', 'Mail'], ['type="datetime"', 'text', 'datetime'], [`type="${'x'.repeat(50)}"`, 'text', `${'x'.repeat(29)}…`],
+    // HTML trims nothing, so with a space beside it a type is another word, and the field is a text field that visitors see.
+    ['type="email "', 'text', 'email '], ['type="hidden "', 'text', 'hidden '], ['type="submit "', 'text', 'submit '],
+    ['type="EMAIL"', 'email'], ['type="datetime-local"', 'datetime-local'], ['type="tel"', 'tel'], ['type=""', 'text'], ['', 'text'],
+    // A template puts another type in the place of these.
+    ['type="{{f.type}}"', '{{f.type}}'], ['type="[[type]]"', '[[type]]'], ['type="{%type%}"', '{%type%}'], ['type="<%= t %>"', '<%= t %>'], ['type="${type}"', '${type}'],
+  ];
+  for (const [attribute, type, written] of rows) {
+    const [control] = read(`<input ${attribute} name="n">`).controls;
+    assert.deepEqual([control.type, control.type_written], [type, written], attribute);
+    assert.equal('type_written' in control, written !== undefined, attribute);
+  }
+  assert.deepEqual(read('<input type="hidden" name="n"><input type="submit" name="n">').controls, []);
+  assert.deepEqual(read('<select type="phone" name="s"></select><textarea type="phone" name="a"></textarea>').controls.map((control) => [control.type, control.type_written]), [['select', undefined], ['textarea', undefined]]);
+});
+
+test('hidden content, invisible characters and the title of an icon name no control (rule set 0.3.9)', () => {
+  const empty = (/** @type {number} */ count) => '<i></i>'.repeat(count);
+  // The name source, and the one of rule set 0.3.8 where that was another.
+  for (const [body, source] of /** @type {[string, string, string?][]} */ ([
+    ['<input name="n" aria-label="&#8203;">', 'none', 'aria_label'],
+    ['<label for="n">&#8203;</label><input id="n" name="n">', 'none', 'label'],
+    ['<b id="b"><i aria-hidden="true">Email</i></b><input name="n" aria-labelledby="b">', 'none', 'labelledby'],
+    ['<img id="b" alt="" title="Email"><input name="n" aria-labelledby="b">', 'none', 'labelledby'],
+    ['<label for="n"><img src="x.png" title="Email"></label><input id="n" name="n">', 'label', 'none'], ['<label for="n"><i title="Email"></i></label><input id="n" name="n">', 'none'], ['<label for="n"><i role="img" title="Email"></i></label><input id="n" name="n">', 'label', 'none'],
+    ['<label for="n" hidden><i hidden>Email</i></label><input id="n" name="n">', 'label', 'none'],
+    [`<label for="n">${empty(700)}Email</label><input id="n" name="n">`, 'label', 'none'],
+    ['<b id="b" hidden>Email</b><input name="n" aria-labelledby="b">', 'labelledby'], ['<div hidden><b id="b"><i aria-hidden="true">Email</i></b></div><input name="n" aria-labelledby="b">', 'labelledby'],
+    [`<b id="b">${empty(700)}Email</b><input name="n" aria-labelledby="b">`, 'labelledby'],
+    [`<b id="b">${empty(801)}Email</b><input name="n" aria-labelledby="b">`, 'none'],
+    ['<label><input name="n" title="City"></label>', 'title'],
+  ])) assert.equal(names(body).n, source, body.replaceAll('<i></i>', ''));
 });

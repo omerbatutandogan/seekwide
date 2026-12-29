@@ -4,6 +4,7 @@
 // is listed as not checked, by rule. Pure.
 
 import { hasIcannSuffix, registrableDomain } from './public-suffix.js';
+import { trimEnd } from './strings.js';
 
 /**
  * Google Play: the store, its image host, its short links, and the Android
@@ -83,7 +84,7 @@ export function offLimitsMatch(url) {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
   // All trailing dots go: `play.google.com..` names the same host for a resolver that is lenient.
-  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+  const host = trimEnd(parsed.hostname.toLowerCase(), '.');
   if (host === '') return null;
   const play = under(host, GOOGLE_PLAY_HOSTS);
   if (play !== null) return { reason: 'google_play', domain: play };

@@ -76,9 +76,10 @@ test('each check points at the documentation page that was verified for it', () 
 
 test('every definition carries a verified documentation reference and plain user-facing text', () => {
   for (const check of checks) {
-    // The anchor checks rest on the crawlable-links page, and the nofollow and redirect checks on theirs, read again on 2026-11-12.
-    const reread = check.id.startsWith('links.anchor.') || ['links.internal.nofollow', 'links.internal.redirect'].includes(check.id);
-    assert.equal(check.last_verified, reread ? '2026-11-12' : '2026-11-11', check.id);
+    // The day each rule was last read against its page: three were read again for rule set 0.3.8 and links.anchor.empty for 0.3.9.
+    const verified = ['links.anchor.uncrawlable', 'links.anchor.empty', 'links.anchor.generic', 'links.internal.nofollow'].includes(check.id) ? '2026-12-25'
+      : check.id === 'links.internal.redirect' ? '2026-11-12' : '2026-11-11';
+    assert.equal(check.last_verified, verified, check.id);
     assert.match(check.doc_ref, /^https:\/\/(developers\.google\.com|web\.dev)\//, check.id);
     assert.match(check.title, /^[A-Z][^.]*$/, check.id);
     assert.ok(check.recommendation.length > 20 && check.recommendation.endsWith('.'), check.id);
