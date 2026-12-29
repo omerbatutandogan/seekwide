@@ -262,15 +262,17 @@ test('a file that is kept holds its text, not what was read from it, and answers
   assert.deepEqual(await Promise.all(kept.map(answers)), first);
 });
 
-test('Sitemap lines longer than any address the crawler keeps are passed over, and the other lines are read', async () => {
-  // Reading ten host names of 16,300 different letters took 10 seconds in one step.
-  const host = (/** @type {number} */ line) => Array.from({ length: 16_300 }, (_, i) => String.fromCodePoint(0x4e00 + ((line * 13 + i * 7919) % 20_000))).join('');
-  const slow = Array.from({ length: 10 }, (_, line) => `Sitemap: https://${host(line)}/\n`).join('');
-  const { fetch } = withRobots(`User-agent: *\nSitemap: /a.xml\n${slow}Sitemap: /b.xml\n`);
-  const started = cpuNow();
-  const { summary } = await loadRobots(ORIGIN, { fetch });
-  assertWithin(cpuNow() - started, 1000, 'ten Sitemap lines with long host names');
-  assert.deepEqual(summary.sitemaps, [`${ORIGIN}/a.xml`, `${ORIGIN}/b.xml`]);
+test('Sitemap lines with host names of thousands of letters cost next to nothing, and the other lines are read, however long', async () => {
+  // As many as fit in the file: ten of 16,300 different letters took 8 to 10 s of CPU, 83 of 2,030 took 1 s or more.
+  for (const [lines, length] of [[10, 16_300], [83, 2030]]) {
+    const host = (/** @type {number} */ line) => Array.from({ length }, (_, i) => String.fromCodePoint(0x4e00 + ((line * 13 + i * 7919) % 20_000))).join('');
+    const slow = Array.from({ length: lines }, (_, line) => `Sitemap: https://${host(line)}/\n`).join('');
+    const { fetch } = withRobots(`User-agent: *\nSitemap: /a.xml\n${slow}Sitemap: /b.xml?utm_source=${'x'.repeat(3000)}\n`);
+    const started = cpuNow();
+    const { summary } = await loadRobots(ORIGIN, { fetch });
+    assertWithin(cpuNow() - started, 600, `${lines} Sitemap lines with hosts of ${length} letters`);
+    assert.deepEqual(summary.sitemaps, [`${ORIGIN}/a.xml`, `${ORIGIN}/b.xml`]);
+  }
 });
 
 test('the first 1,000 Sitemap lines are read, so a file that is kept stays small whatever number it has', async () => {

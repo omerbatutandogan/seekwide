@@ -384,13 +384,14 @@ function productSummary(value, byId, group) {
  * page's URL is not known.
  * @param {Record<string, unknown>} value
  * @param {ProductContext} context
+ * @param {string|null} page  `context.pageUrl`, normalized.
  */
-function onlyLink(value, context) {
+function onlyLink(value, context, page) {
   const url = firstText(value.url);
   if (url === null || context.pageUrl === undefined) return false;
   if (!Object.keys(value).every((key) => ['@context', '@type', '@id', 'url', 'isVariantOf'].includes(key))) return false;
   const target = normalizeUrl(url, context.baseUrl ?? context.pageUrl);
-  return target !== null && target !== normalizeUrl(context.pageUrl, context.pageUrl);
+  return target !== null && target !== page;
 }
 
 /**
@@ -432,7 +433,9 @@ export function productIdentity(value) {
 export function productUnits(data, context = {}) {
   /** @type {{node: Record<string, unknown>, group: Record<string, unknown>|null, summary: ProductSummary}[]} */
   const out = [];
+  const page = context.pageUrl === undefined ? null : normalizeUrl(context.pageUrl);
   const tops = topNodes(data);
+  const topSet = new Set(tops);
   /** @type {Map<string, Record<string, unknown>>} */
   const byId = new Map();
   for (const node of tops) {
@@ -443,7 +446,7 @@ export function productUnits(data, context = {}) {
   const candidates = [];
   for (const node of tops) {
     candidates.push(node);
-    for (const main of objectsOf(node.mainEntity, byId)) if (!tops.includes(main)) candidates.push(main);
+    for (const main of objectsOf(node.mainEntity, byId)) if (!topSet.has(main)) candidates.push(main);
   }
   /** @type {Map<Record<string, unknown>, Record<string, unknown>>} each variant and its group */
   const groupOf = new Map();
@@ -457,7 +460,7 @@ export function productUnits(data, context = {}) {
   const seen = new Set();
   /** @param {Record<string, unknown>} node @param {Record<string, unknown>|null} group */
   const add = (node, group) => {
-    if ((group === null && node.isVariantOf === undefined) || !onlyLink(node, context)) out.push({ node, group, summary: productSummary(node, byId, group) });
+    if ((group === null && node.isVariantOf === undefined) || !onlyLink(node, context, page)) out.push({ node, group, summary: productSummary(node, byId, group) });
   };
   for (const node of candidates) {
     // A variant given at the top level and referred to from its group's hasVariant is read with its group.

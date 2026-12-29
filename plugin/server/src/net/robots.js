@@ -206,7 +206,7 @@ function disallowsAll(allows, origin) {
  * `MAX_URL_LENGTH`, to which only a redirect can lead, counts as disallowed when
  * comparing it with the rules would take too long (robots-match.js, `createDecider`).
  * `summary.sitemaps` holds the addresses of the first `MAX_SITEMAP_VALUES`
- * `Sitemap` values, without those longer than `MAX_URL_LENGTH`.
+ * `Sitemap` values.
  *
  * Redirects are followed by hand, one `fetch` call with `maxRedirects: 0` per
  * hop, so the caller's pacing applies to every hop. More than five redirects,
@@ -320,8 +320,6 @@ export async function loadRobots(siteOrigin, options = {}) {
 
   const seen = new Set();
   for (const raw of file().parsed.sitemaps.slice(0, MAX_SITEMAP_VALUES)) {
-    // To read a host name with letters outside ASCII takes time that grows with the square of its length: a second for 16,000 letters.
-    if (raw.length > MAX_URL_LENGTH) continue;
     await nextTurn();
     const normalized = normalizeUrl(raw, url);
     if (normalized === null || seen.has(normalized)) continue;

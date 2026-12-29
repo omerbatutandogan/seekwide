@@ -3,6 +3,9 @@
 // (elements, attributes, comments, CDATA, processing instructions, doctype,
 // entities and namespace prefixes) to pull out their addresses. No XML dependency.
 
+import { parseUrl } from '../util/url.js';
+import { nextTurn } from './polite.js';
+
 const ENTITIES = /** @type {Record<string, string>} */ ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" });
 /** A sitemap nests four or five elements deep; deeper nesting is not a sitemap and would only cost memory. */
 const MAX_DEPTH = 16;
@@ -12,6 +15,8 @@ const MAX_FEED_DEPTH = 256;
 const MAX_LOCS = 50_000;
 /** An address longer than this cannot become a usable URL, so its text is not kept. */
 const MAX_LOC_CHARS = 16 * 1024;
+/** After this many addresses, or lines of a text file, other work gets a turn: reading them neither requests nor waits. */
+export const ADDRESSES_PER_TURN = 100;
 
 /**
  * A kind of sitemap file: what it counts as, the elements that lead from its root to an address, whether the last of them
@@ -266,13 +271,13 @@ export function scanSitemap(xml, { partial = false } = {}) {
 
 /**
  * Scan a plain-text sitemap (one absolute http(s) URL per non-empty line).
- * Single-pass indexOf scan with no backtracking regex.
+ * Single-pass indexOf scan with no backtracking regex. Other work runs after every `ADDRESSES_PER_TURN` lines.
  *
  * @param {string} text
  * @param {{partial?: boolean}} [options]
- * @returns {ScanResult}
+ * @returns {Promise<ScanResult>}
  */
-export function scanTextSitemap(text, { partial = false } = {}) {
+export async function scanTextSitemap(text, { partial = false } = {}) {
   /** @type {string[]} */
   const locs = [];
   let pos = 0;
@@ -283,6 +288,7 @@ export function scanTextSitemap(text, { partial = false } = {}) {
     const end = nl === -1 ? text.length : nl;
     lineNum += 1;
     if (nl === -1 && partial && pos < text.length) break;
+    if (lineNum % ADDRESSES_PER_TURN === 0) await nextTurn();
 
     const line = text.slice(pos, end).trim();
     if (line.length > MAX_LOC_CHARS) {
@@ -292,12 +298,8 @@ export function scanTextSitemap(text, { partial = false } = {}) {
       if (/\s/.test(line)) {
         return { type: null, locs: [], error: `line ${lineNum} is not a valid URL` };
       }
-      let parsed;
-      try {
-        parsed = new URL(line);
-      } catch {
-        return { type: null, locs: [], error: `line ${lineNum} is not a valid URL` };
-      }
+      const parsed = parseUrl(line);
+      if (parsed === null) return { type: null, locs: [], error: `line ${lineNum} is not a valid URL` };
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
         return { type: null, locs: [], error: `line ${lineNum} is not an http(s) URL` };
       }

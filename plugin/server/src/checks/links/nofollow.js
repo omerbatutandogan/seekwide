@@ -21,7 +21,7 @@ import { distinctInternalTargets, linkSelector } from './helpers.js';
  * @returns {boolean}
  */
 function withholdable(ctx, target, page, disallowed) {
-  return target !== page && new URL(target).search === '' && looksLikeHtmlUrl(target) && !disallowed.has(target)
+  return target !== page && !target.includes('?') && looksLikeHtmlUrl(target) && !disallowed.has(target)
     && ctx.pageByUrl.get(target)?.final_external !== true;
 }
 

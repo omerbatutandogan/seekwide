@@ -17,6 +17,7 @@ import net from 'node:net';
 
 import { classifyAddress } from '../net/ip.js';
 import { registrableDomain } from './public-suffix.js';
+import { parseUrl } from './url.js';
 
 /**
  * Split a `URL.host` value into its name and its port ('' when there is none).
@@ -60,11 +61,7 @@ export function hostName(host) {
  * @returns {string|null} The URL's `host`, or null when it is not a URL.
  */
 function hostOf(url) {
-  try {
-    return new URL(url).host;
-  } catch {
-    return null;
-  }
+  return parseUrl(url)?.host ?? null;
 }
 
 /**
@@ -79,6 +76,8 @@ function hostOf(url) {
  * @returns {boolean}
  */
 export function isInternalUrl(url, siteHost, includeSubdomains = false) {
+  // Most addresses of a crawl start with the site's host as it is; `URL` is asked about the others, and about a port, which it may drop.
+  if (typeof url === 'string' && !siteHost.includes(':') && (url.startsWith(`https://${siteHost}/`) || url.startsWith(`http://${siteHost}/`))) return true;
   const host = hostOf(url);
   if (host === null) return false;
   const key = hostKey(host);

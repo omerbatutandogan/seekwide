@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { extractPage } from '../../plugin/server/src/extract/page.js';
 import { SHARE_ENDPOINTS, SHARE_SERVICES, isShareLink } from '../../plugin/server/src/extract/share-links.js';
 import { siteIdentity } from '../../plugin/server/src/util/site-identity.js';
+import { assertWithin, cpuMs } from '../helpers/timing.js';
 import { makeFetch, makeInput } from './fetch-result.js';
 
 /** @import { PageSecurity } from '../../plugin/server/src/types.js' */
@@ -106,6 +107,13 @@ test('a share endpoint counts only when every address it carries is on the site'
   };
   for (const [name, href] of Object.entries(cases)) assert.equal(isShareLink(href, SITE), false, name);
   assert.equal(isShareLink('not a url', SITE), false);
+});
+
+test('tens of thousands of slashes or full stops in a share link cost one pass', () => {
+  const run = (/** @type {string} */ char) => `${char.repeat(60_000)}x`;
+  for (const url of [`https://twitter.com/intent/tweet/${run('/')}`, `https://twitter.com/intent/tweet?text=https://example.test/${run('.')}`]) {
+    assertWithin(cpuMs(() => isShareLink(url, SITE)), 300, url.slice(0, 60));
+  }
 });
 
 test('the shared address is the site with or without www., on any port or scheme, or with a trailing dot', () => {

@@ -53,6 +53,25 @@ test('other work gets a turn between the sitemap files that robots.txt disallows
   assert.deepEqual(calls, []);
 });
 
+test('other work gets a turn after every 100 addresses of a sitemap, and after every 100 lines of a text one', async () => {
+  const urls = Array.from({ length: 1000 }, (_, i) => `${S}/page/${i}`);
+  /** @type {[string, string, number][]} the file, its text and the turns it needs: a text sitemap is read line by line first */
+  const files = [
+    ['sitemap.xml', `<urlset>${urls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`, 9],
+    ['sitemap.txt', urls.join('\n'), 18],
+  ];
+  for (const [name, text, needed] of files) {
+    await besideOtherWork(async (turn) => {
+      const before = turn();
+      const summary = await loadSitemaps([`${S}/${name}`], { fetch: async (url) => fetchResult(url, { text }) });
+      const had = turn() - before;
+      assert.deepEqual(summary.urls, urls, name);
+      assert.deepEqual(summary.files.map((file) => [file.type, file.count, file.error]), [['urlset', 1000, null]], name);
+      assert.ok(had >= needed, `${name}: ${had} turns, not ${needed}`);
+    });
+  }
+});
+
 test('other work gets a turn between the Sitemap lines of a robots.txt', async () => {
   const text = CLOSED.map((url) => `Sitemap: ${url}\n`).join('');
   await besideOtherWork(async (turn) => {

@@ -2,6 +2,7 @@
 
 import { LIMITS } from '../config.js';
 import { clip } from '../util/strings.js';
+import { MAX_HOST_LETTERS, MAX_URL_LENGTH, parseUrl } from '../util/url.js';
 import { UNSPACED } from '../util/words.js';
 import { parseStyle } from './inline-style.js';
 
@@ -203,7 +204,12 @@ export function textOf(root, withAlt, clipLength, withLabels = false) {
 
 /**
  * Base URL for resolving relative references: the first `<base href>` in tree
- * order when it resolves to an http(s) URL, otherwise the response URL.
+ * order when it resolves to an http(s) URL, otherwise the response URL. Each
+ * link of the page parses it again, so one longer than `MAX_URL_LENGTH` loses
+ * its query and fragment, which no relative path needs, and is left out when it
+ * is still longer: hardly any such link would be usable. One with an `xn--` host longer
+ * than any name in the DNS is left out for that cost alone, though `parseUrl`
+ * takes such hosts.
  * @param {DomNode} document
  * @param {string} responseUrl
  * @returns {string}
@@ -216,12 +222,10 @@ export function findBaseUrl(document, responseUrl) {
     if (isHtmlElement(node, 'base')) {
       const href = attr(node, 'href');
       if (href !== null) {
-        try {
-          const url = new URL(href.trim(), responseUrl);
-          return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : responseUrl;
-        } catch {
-          return responseUrl;
-        }
+        const url = parseUrl(href.trim(), responseUrl);
+        if (url === null || (url.protocol !== 'http:' && url.protocol !== 'https:')) return responseUrl;
+        const base = url.href.length > MAX_URL_LENGTH ? `${url.origin}${url.pathname}` : url.href;
+        return base.length > MAX_URL_LENGTH || (url.hostname.length > MAX_HOST_LETTERS && url.hostname.includes('xn--')) ? responseUrl : base;
       }
     }
     const children = node.childNodes ?? [];
@@ -239,12 +243,8 @@ export function findBaseUrl(document, responseUrl) {
  */
 export function insecureUrl(raw, baseUrl) {
   if (raw === null || raw.trim() === '') return null;
-  try {
-    const url = new URL(raw.trim(), baseUrl);
-    return url.protocol === 'http:' ? clip(url.href, LIMITS.maxStringLength) : null;
-  } catch {
-    return null;
-  }
+  const url = parseUrl(raw.trim(), baseUrl);
+  return url?.protocol === 'http:' ? clip(url.href, LIMITS.maxStringLength) : null;
 }
 
 /**

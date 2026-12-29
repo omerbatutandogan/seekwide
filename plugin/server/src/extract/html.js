@@ -107,7 +107,7 @@ export function extractHtml(html, context) {
   /** @type {HtmlState} */
   const state = {
     out, baseUrl, https: context.responseUrl.startsWith('https:'), siteHost: context.siteHost, includeSubdomains: context.includeSubdomains,
-    labelledLinks: [], listChars: 0, upgradeInsecure: context.upgradeInsecure ?? false, nextFlight: false, bodyTitle: false, preloadImages: new Set(), pictures: new WeakMap(),
+    labelledLinks: [], listChars: 0, upgradeInsecure: context.upgradeInsecure ?? false, nextFlight: false, bodyTitle: false, preloadImages: new Set(), preloadsRead: 0, pictures: new WeakMap(),
     social: socialState(), ai: aiState(), platform: new Set(), wordpress: wordpressState(), pageUrl: context.responseUrl, jsonldProducts: [],
   };
   /** @type {string[]} */

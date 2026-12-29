@@ -98,6 +98,7 @@ const HEADING_LEVELS = new Map([['h1', 1], ['h2', 2], ['h3', 3], ['h4', 4], ['h5
  * @property {boolean} bodyTitle      A `<title>` is inside `<body>`.
  * @property {boolean} [ogImageAlias]  `og.image` came from `og:image:url` or `og:image:secure_url`, so a later `og:image` replaces it.
  * @property {Set<string>} preloadImages  URLs that a `<link rel="preload" as="image">` named so far (media.js).
+ * @property {number} preloadsRead  Addresses of such elements read so far.
  * @property {WeakMap<DomNode, import('./media-image.js').PictureSummary>} pictures  What each `<picture>` offers, read once (media-image.js).
  * @property {import('./social.js').SocialState} social  Meta tag places, Smart App Banners and rel="me" links so far (social.js).
  * @property {import('./ai.js').AiState} ai  What the ai module reads so far (ai.js).

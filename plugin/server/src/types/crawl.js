@@ -11,7 +11,7 @@ export {};
  *   'unreachable' = 429, 5xx, any other status or a network error (nothing allowed).
  * @property {number} http_status
  * @property {string} url
- * @property {string[]} sitemaps          URLs of the first 1,000 `Sitemap:` lines, normalized; none longer than 2,048 characters.
+ * @property {string[]} sitemaps          URLs of the first 1,000 `Sitemap:` lines, normalized.
  * @property {number|null} crawl_delay_sec  Crawl-delay for this crawler, if any.
  * @property {boolean} disallows_all      The whole site is disallowed for `User-agent: *`.
  * @property {boolean} disallows_all_googlebot  The whole site is disallowed for Googlebot.

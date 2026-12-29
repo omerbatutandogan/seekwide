@@ -4,7 +4,7 @@
 
 /** @import { CheckContext, CheckDef, CheckResult, LocalBusinessFields, PageRecord, ProfileEntity } from '../../types.js' */
 
-import { normalizeUrl } from '../../util/url.js';
+import { normalizeUrl, parseUrl } from '../../util/url.js';
 import { DOCS, SEO } from './common.js';
 
 /** The date Google's page was read for these rules. */
@@ -248,13 +248,8 @@ const inconsistent = {
 function locationKey(ctx, entity, base) {
   for (const value of [entity.url, entity.id]) {
     if (typeof value !== 'string') continue;
-    let url;
-    try {
-      url = new URL(value, base);
-    } catch {
-      continue;
-    }
-    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !ctx.identity.isSameOrganisation(url.host)) continue;
+    const url = parseUrl(value, base);
+    if (url === null || (url.protocol !== 'https:' && url.protocol !== 'http:') || !ctx.identity.isSameOrganisation(url.host)) continue;
     // A url is compared as normalised, an @id with its fragment (https://acme.test/#branch-1); the scheme does not count.
     const text = value === entity.url ? (normalizeUrl(url.href) ?? url.href) : url.href;
     return text.replace(/^https?:/, '');

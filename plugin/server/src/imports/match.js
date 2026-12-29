@@ -9,7 +9,7 @@
 /** @import { SearchImport } from './parse.js' */
 /** @import { PageRow } from './search-data.js' */
 
-import { normalizeUrl } from '../util/url.js';
+import { normalizeUrl, originOf, parseUrl } from '../util/url.js';
 
 const EXAMPLES = 10;
 
@@ -44,11 +44,7 @@ export function auditAddress(url, origins) {
  * @returns {string}
  */
 function hostOf(url) {
-  try {
-    return new URL(url).host;
-  } catch {
-    return '';
-  }
+  return parseUrl(url)?.host ?? '';
 }
 
 /**
@@ -63,13 +59,7 @@ function hostOf(url) {
  */
 export function matchPages(data, run, crawl) {
   const deployed = typeof run.repo?.deployed_origin === 'string' ? run.repo.deployed_origin : crawl?.options.deployed_origin ?? null;
-  let local = null;
-  try {
-    local = new URL(run.start_url).origin;
-  } catch {
-    local = null;
-  }
-  const origins = { local, deployed: deployed ?? null };
+  const origins = { local: originOf(run.start_url), deployed: deployed ?? null };
   /** @type {Map<string, PageRow>} */
   const byUrl = new Map();
   for (const page of data.pages) {

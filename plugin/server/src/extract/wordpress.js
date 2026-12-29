@@ -9,6 +9,7 @@
 
 import { cleanVersion } from '../util/php-version.js';
 import { clip } from '../util/strings.js';
+import { parseUrl } from '../util/url.js';
 import { attr } from './dom.js';
 
 /** Plugins and themes kept per page, and distinct origins and `ver=` values of core files. */
@@ -94,13 +95,8 @@ export function visitWordpress(node, baseUrl, state) {
   const name = URL_ATTRIBUTE.get(tag);
   const raw = name === undefined ? null : attr(node, name);
   if (raw === null || raw.trim() === '') return;
-  let url;
-  try {
-    url = new URL(raw.trim(), baseUrl);
-  } catch {
-    return;
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
+  const url = parseUrl(raw.trim(), baseUrl);
+  if (url === null || (url.protocol !== 'https:' && url.protocol !== 'http:')) return;
   // The URL parser turns an encoded dot segment into a real one; a folder written that way is not trusted.
   const cut = raw.search(/\/wp-(?:content|includes)\//);
   if (/%2e/i.test(cut < 0 ? raw : raw.slice(0, cut))) return;

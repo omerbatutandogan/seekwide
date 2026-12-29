@@ -1,4 +1,5 @@
 import { clip, collapseWhitespace } from '../util/strings.js';
+import { parseUrl } from '../util/url.js';
 
 /**
  * Escape text for HTML element content and for double- or single-quoted attributes.
@@ -18,12 +19,8 @@ export function escapeHtml(value) {
  */
 export function safeHttpUrl(value) {
   if (typeof value !== 'string' || value.length > 2048) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
-  } catch {
-    return null;
-  }
+  const url = parseUrl(value);
+  return url !== null && (url.protocol === 'http:' || url.protocol === 'https:') ? url.href : null;
 }
 
 /** Marks a string as HTML that is already safe, so `html` does not escape it again. */

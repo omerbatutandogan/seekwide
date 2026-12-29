@@ -5,7 +5,7 @@
 
 /** @import { CheckContext, CheckDef, CheckResult, PageRecord, ProfileEntity } from '../../types.js' */
 
-import { normalizeUrl } from '../../util/url.js';
+import { normalizeUrl, parseUrl } from '../../util/url.js';
 import { AI, DOCS } from './helpers.js';
 
 /** The date the rules of this file were read against Google's page. */
@@ -140,12 +140,7 @@ function ownEntities(ctx) {
       let key = url !== null && ctx.identity.isSameOrganisation(hostOf(url)) ? `url ${urlKey(url)}` : null;
       if (key === null && typeof entity.id === 'string') {
         // An @id keeps its fragment: https://acme.com/#organization and #person are two entities.
-        let id = null;
-        try {
-          id = new URL(entity.id, page.url);
-        } catch {
-          id = null;
-        }
+        const id = parseUrl(entity.id, page.url);
         if (id !== null && (id.protocol === 'https:' || id.protocol === 'http:') && ctx.identity.isSameOrganisation(id.host)) key = `id ${urlKey(id.href)}`;
       }
       if (key === null) continue;

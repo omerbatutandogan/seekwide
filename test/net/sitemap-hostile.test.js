@@ -109,9 +109,23 @@ test('a loc too long to be a URL is dropped without keeping its text', () => {
   assert.deepEqual(feed.locs, ['', `${S}/ok`], 'nor is that of an Atom link');
 });
 
-test('a long line in a text sitemap scans in linear time and drops overlong URLs', () => {
+test('an address on a host with thousands of letters outside ASCII costs next to nothing in a sitemap', async () => {
+  // Read once from XML and twice from text, it took 2 to 3 s of CPU.
+  const slow = `https://${Array.from({ length: 16_300 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join('')}/`;
+  const { fetch } = fakeFetch({
+    [`${S}/sitemap.xml`]: { text: `${HEAD}<urlset><url><loc>${slow}</loc></url><url><loc>${S}/ok</loc></url></urlset>` },
+    [`${S}/sitemap.txt`]: { text: `${S}/first\n${slow}\n` },
+  });
   const started = cpuNow();
-  const scan = scanTextSitemap(`${S}/${'x'.repeat(1024 * 1024)}\n${S}/ok\n`);
+  const { files, urls } = await loadSitemaps([`${S}/sitemap.xml`, `${S}/sitemap.txt`], { fetch });
+  assertWithin(cpuNow() - started, 300, 'two sitemaps with a host of 16,300 letters');
+  assert.deepEqual(files.map((file) => [file.type, file.count, file.error]), [['urlset', 2, null], ['invalid', 0, 'not a valid text sitemap: line 2 is not a valid URL']]);
+  assert.deepEqual(urls, [`${S}/ok`]);
+});
+
+test('a long line in a text sitemap scans in linear time and drops overlong URLs', async () => {
+  const started = cpuNow();
+  const scan = await scanTextSitemap(`${S}/${'x'.repeat(1024 * 1024)}\n${S}/ok\n`);
   assertWithin(cpuNow() - started, 2000, 'a 1 MB line in a text sitemap');
   assert.deepEqual(scan.locs, ['', `${S}/ok`]);
 });
