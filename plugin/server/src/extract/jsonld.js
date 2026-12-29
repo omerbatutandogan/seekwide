@@ -6,6 +6,7 @@ import { LIMITS } from '../config.js';
 import { clip } from '../util/strings.js';
 import { normalizeUrl } from '../util/url.js';
 import { isLocalBusinessType } from '../util/local-business.js';
+import { describedIn, filled, idOf, identified, isObject, objectsIn, topNodes } from './jsonld-nodes.js';
 
 const MAX_TYPES = 50;
 /** `VideoObject`s recorded per block, and how far and how wide the search for them goes. */
@@ -24,8 +25,6 @@ const PLAIN_PRICE = /^\d+(?:\.\d+)?$/;
 const IDENTIFIERS = ['sku', 'mpn', 'gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14', 'isbn'];
 /** The schema.org types Google's Article structured data is based on, also as `schema:BlogPosting` or a full URL. */
 const ARTICLE_TYPE = /(?:^|[:/])(?:Article|NewsArticle|BlogPosting)$/;
-const MAX_DEPTH = 16;
-const MAX_NODES = 10_000;
 /**
  * schema.org types that describe who is behind a site, whose `sameAs` names its profiles elsewhere: `Organization` and
  * its kinds (any type whose name ends in "Organization"), `LocalBusiness` and `OnlineBusiness` and theirs (ending in
@@ -45,17 +44,6 @@ function addTypes(value, types) {
     if (!types.includes(clipped)) types.push(clipped);
   }
 }
-
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-function isObject(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** @param {unknown} value @returns {boolean} A non-empty string. */
-const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
 /**
  * True when a `@type` value names schema.org's `VideoObject`, also as `schema:VideoObject` or a full URL.
@@ -93,26 +81,6 @@ function videoObjects(data) {
     }
   }
   return videos;
-}
-
-/**
- * Every object anywhere in parsed JSON-LD, in document order. The walk is
- * iterative and stops at `MAX_DEPTH` levels and `MAX_NODES` values.
- * @param {unknown} data
- * @returns {Generator<Record<string, unknown>>}
- */
-function* objectsIn(data) {
-  /** @type {{value: unknown, depth: number}[]} */
-  const stack = [{ value: data, depth: 0 }];
-  for (let seen = 0; stack.length > 0 && seen < MAX_NODES; seen += 1) {
-    const { value, depth } = /** @type {{value: unknown, depth: number}} */ (stack.pop());
-    if (depth > MAX_DEPTH || (typeof value !== 'object' || value === null)) continue;
-    const children = Array.isArray(value) ? value : Object.values(value);
-    if (isObject(value)) yield value;
-    for (let i = children.length - 1; i >= 0; i -= 1) {
-      if (typeof children[i] === 'object' && children[i] !== null) stack.push({ value: children[i], depth: depth + 1 });
-    }
-  }
 }
 
 /**
@@ -169,10 +137,10 @@ function writtenDecimals(text, key) {
 /**
  * A coordinate and how many decimal places it is written with, or null when the value is not a number or a numeric string.
  * @param {unknown} value
- * @param {Map<number, number>} written
+ * @param {Map<number, number>} [written]
  * @returns {{value: number, places: number}|null}
  */
-function coordinate(value, written) {
+function coordinate(value, written = new Map()) {
   if (typeof value === 'string' && /^\s*-?\d{1,3}(?:\.\d+)?\s*$/.test(value)) {
     return { value: Number(value), places: value.trim().split('.')[1]?.length ?? 0 };
   }
@@ -182,25 +150,37 @@ function coordinate(value, written) {
 }
 
 /**
+ * The parts a PostalAddress gives, each with its text. A part may be an object with a name, such as a Country.
+ * @param {Record<string, unknown>} address
+ * @returns {{part: string, text: string}[]}
+ */
+function addressParts(address) {
+  return ADDRESS_PARTS.flatMap((part) => {
+    const value = address[part];
+    const text = firstText(value) ?? (isObject(value) ? firstText(value.name) : null);
+    return text === null ? [] : [{ part, text }];
+  });
+}
+
+/**
  * What Google's local business rules read of a LocalBusiness (rule set 0.2.3).
  * @param {Record<string, unknown>} value
  * @param {string} text  The block's JSON text, for the decimal places of the coordinates.
+ * @param {(address: unknown) => unknown} addressOf  The object that describes an address of the block.
+ * @param {(geo: unknown) => unknown} geoOf  The same for its coordinates.
  * @returns {LocalBusinessFields}
  */
-function localFields(value, text) {
-  const address = Array.isArray(value.address) ? value.address.find((item) => filled(item) || isObject(item)) : value.address;
-  const parts = isObject(address) ? ADDRESS_PARTS.filter((part) => firstText(address[part]) !== null || (isObject(address[part]) && firstText(address[part].name) !== null)) : [];
-  const geo = Array.isArray(value.geo) ? value.geo.find(isObject) : value.geo;
+function localFields(value, text, addressOf, geoOf) {
+  const address = addressOf(Array.isArray(value.address) ? value.address.find((item) => filled(item) || isObject(item)) : value.address);
+  const parts = isObject(address) ? addressParts(address) : [];
+  const geo = geoOf(Array.isArray(value.geo) ? value.geo.find(isObject) : value.geo);
   const hours = value.openingHoursSpecification;
   const price = (Array.isArray(value.priceRange) ? value.priceRange : [value.priceRange]).find(filled);
   return {
     address: filled(address) ? 'text' : parts.length > 0 ? 'parts' : null,
-    address_parts: parts,
+    address_parts: parts.map(({ part }) => part),
     address_text: filled(address) ? clip(String(address).replace(/\s+/g, ' ').trim(), LIMITS.maxStringLength)
-      : parts.length > 0 ? clip(parts.map((part) => {
-        const item = /** @type {Record<string, unknown>} */ (address)[part];
-        return firstText(item) ?? (isObject(item) ? firstText(item.name) : null);
-      }).join(', '), LIMITS.maxStringLength) : null,
+      : parts.length > 0 ? clip(parts.map((given) => given.text).join(', '), LIMITS.maxStringLength) : null,
     telephone: firstText(value.telephone),
     geo: isObject(geo) ? {
       latitude: coordinate(geo.latitude, writtenDecimals(text, 'latitude')),
@@ -218,6 +198,7 @@ function localFields(value, text) {
  * `@graph`), in document order, with how many non-empty `sameAs` URLs it gives
  * (a string or an array of them), and its `@id`, `name`, `url` and `logo` (since rule set 0.2.2). An author or publisher nested inside another
  * object describes someone else, so it is not read. At most `MAX_PROFILES`.
+ * The address and the coordinates of a LocalBusiness may be given by reference (`describedIn`, since rule set 0.3.9).
  * @param {unknown} data
  * @param {string} text  The block's JSON text.
  * @returns {ProfileEntity[]}
@@ -225,6 +206,8 @@ function localFields(value, text) {
 function profileEntities(data, text) {
   /** @type {ProfileEntity[]} */
   const profiles = [];
+  const addressOf = describedIn(data, (object) => addressParts(object).length > 0);
+  const geoOf = describedIn(data, (object) => coordinate(object.latitude) !== null && coordinate(object.longitude) !== null);
   for (const value of topNodes(data)) {
     if (profiles.length >= MAX_PROFILES) break;
     const types = (Array.isArray(value['@type']) ? value['@type'] : [value['@type']]).filter((item) => typeof item === 'string');
@@ -239,28 +222,34 @@ function profileEntities(data, text) {
       name: firstText(value.name),
       url: firstText(value.url),
       logo: firstImage(value.logo),
-      local: local === undefined ? null : localFields(value, text),
+      local: local === undefined ? null : localFields(value, text, addressOf, geoOf),
     });
   }
   return profiles;
 }
 
+/** @param {Record<string, unknown>} object @returns {string} Its name, trimmed; empty when it has none that is text. */
+const nameOf = (object) => (typeof object.name === 'string' ? object.name.trim() : '');
+
+/** @param {Record<string, unknown>} object @returns {boolean} Whether it has a `url` or `sameAs` of its own. */
+const hasLink = (object) => filled(object.url) || firstText(object.sameAs) !== null;
+
 /**
- * The objects at the top level of parsed JSON-LD (the value, or each item of a top-level array) and in their `@graph`,
- * in document order.
+ * Whether an author of a block has a link: its own, or that of an object with its `@id` and its name, or without a name.
+ * One `@id` with two names is a mistake of the page, and the link of the other name leads to someone else.
  * @param {unknown} data
- * @returns {Record<string, unknown>[]}
+ * @returns {(author: Record<string, unknown>) => boolean}
  */
-function topNodes(data) {
-  /** @type {Record<string, unknown>[]} */
-  const nodes = [];
-  for (const item of Array.isArray(data) ? data : [data]) {
-    if (!isObject(item)) continue;
-    nodes.push(item);
-    const graph = item['@graph'];
-    for (const node of Array.isArray(graph) ? graph : [graph]) if (isObject(node)) nodes.push(node);
-  }
-  return nodes;
+function linkedIn(data) {
+  /** @type {Set<string>|undefined} */
+  let linked;
+  /** An `@id` and a name as one text. @param {Record<string, unknown>} object @param {string} name */
+  const key = (object, name) => JSON.stringify([idOf(object), name]);
+  return (author) => {
+    if (hasLink(author) || idOf(author) === '') return hasLink(author);
+    linked ??= new Set(identified(data).filter(hasLink).map((object) => key(object, nameOf(object))));
+    return linked.has(key(author, nameOf(author))) || linked.has(key(author, ''));
+  };
 }
 
 /**
@@ -268,39 +257,31 @@ function topNodes(data) {
  * page and its authorship advice read (rule set 0.2.4): how many authors it names, how many of them have a name and
  * a `url` or `sameAs`, and whether it gives `datePublished` and `dateModified`. An author given as text counts as named
  * and not linked. An author object without a name whose `@id` names an object of the same block (a node reference, such
- * as `{"@id": "https://example.com/#person"}` to a Person in the `@graph`) is read as that object (since rule set 0.2.6).
- * At most `MAX_ARTICLES`.
+ * as `{"@id": "https://example.com/#person"}` to a Person in the `@graph`) is read as that object (since rule set 0.2.6;
+ * `describedIn`), and one with a name may have its link there (since rule set 0.3.9; `linkedIn`). At most `MAX_ARTICLES`.
  * @param {unknown} data
  * @returns {ArticleSummary[]}
  */
 function articles(data) {
   /** @type {ArticleSummary[]} */
   const out = [];
-  const nodes = topNodes(data);
-  /** @type {Map<string, Record<string, unknown>>} the first object of the block with each `@id` */
-  const byId = new Map();
-  for (const node of nodes) {
-    const id = typeof node['@id'] === 'string' ? node['@id'].trim() : '';
-    if (id !== '' && !byId.has(id)) byId.set(id, node);
-  }
-  /** @param {unknown} item */
-  const resolve = (item) => {
-    if (!isObject(item) || filled(item.name) || typeof item['@id'] !== 'string') return item;
-    return byId.get(item['@id'].trim()) ?? item;
-  };
-  for (const value of nodes) {
+  const personOf = describedIn(data, (object) => nameOf(object) !== '');
+  const isLinked = linkedIn(data);
+  for (const value of topNodes(data)) {
     if (out.length >= MAX_ARTICLES) break;
     const types = (Array.isArray(value['@type']) ? value['@type'] : [value['@type']]).filter((item) => typeof item === 'string');
     const type = types.find((item) => ARTICLE_TYPE.test(item.trim()));
     if (typeof type !== 'string') continue;
-    const authors = (Array.isArray(value.author) ? value.author : [value.author]).filter((item) => filled(item) || isObject(item)).map(resolve);
-    const named = authors.filter((item) => filled(item) || (isObject(item) && filled(item.name)));
-    const linked = authors.filter((item) => isObject(item) && (filled(item.url) || firstText(item.sameAs) !== null));
+    const authors = (Array.isArray(value.author) ? value.author : [value.author]).filter((item) => filled(item) || isObject(item)).map(personOf);
+    // Thousands of references can lead to one object, so each is judged once.
+    const people = [...new Set(authors)];
+    const named = new Set(people.filter((item) => filled(item) || (isObject(item) && filled(item.name))));
+    const linked = new Set(people.filter((item) => isObject(item) && isLinked(item)));
     out.push({
       type: clip(type.trim(), LIMITS.maxStringLength),
       authors: authors.length,
-      named_authors: named.length,
-      linked_authors: linked.length,
+      named_authors: authors.filter((item) => named.has(item)).length,
+      linked_authors: authors.filter((item) => linked.has(item)).length,
       date_published: filled(value.datePublished),
       date_modified: filled(value.dateModified),
     });
@@ -403,13 +384,14 @@ function productSummary(value, byId, group) {
  * page's URL is not known.
  * @param {Record<string, unknown>} value
  * @param {ProductContext} context
+ * @param {string|null} page  `context.pageUrl`, normalized.
  */
-function onlyLink(value, context) {
+function onlyLink(value, context, page) {
   const url = firstText(value.url);
   if (url === null || context.pageUrl === undefined) return false;
   if (!Object.keys(value).every((key) => ['@context', '@type', '@id', 'url', 'isVariantOf'].includes(key))) return false;
   const target = normalizeUrl(url, context.baseUrl ?? context.pageUrl);
-  return target !== null && target !== normalizeUrl(context.pageUrl, context.pageUrl);
+  return target !== null && target !== page;
 }
 
 /**
@@ -451,7 +433,9 @@ export function productIdentity(value) {
 export function productUnits(data, context = {}) {
   /** @type {{node: Record<string, unknown>, group: Record<string, unknown>|null, summary: ProductSummary}[]} */
   const out = [];
+  const page = context.pageUrl === undefined ? null : normalizeUrl(context.pageUrl);
   const tops = topNodes(data);
+  const topSet = new Set(tops);
   /** @type {Map<string, Record<string, unknown>>} */
   const byId = new Map();
   for (const node of tops) {
@@ -462,7 +446,7 @@ export function productUnits(data, context = {}) {
   const candidates = [];
   for (const node of tops) {
     candidates.push(node);
-    for (const main of objectsOf(node.mainEntity, byId)) if (!tops.includes(main)) candidates.push(main);
+    for (const main of objectsOf(node.mainEntity, byId)) if (!topSet.has(main)) candidates.push(main);
   }
   /** @type {Map<Record<string, unknown>, Record<string, unknown>>} each variant and its group */
   const groupOf = new Map();
@@ -476,7 +460,7 @@ export function productUnits(data, context = {}) {
   const seen = new Set();
   /** @param {Record<string, unknown>} node @param {Record<string, unknown>|null} group */
   const add = (node, group) => {
-    if ((group === null && node.isVariantOf === undefined) || !onlyLink(node, context)) out.push({ node, group, summary: productSummary(node, byId, group) });
+    if ((group === null && node.isVariantOf === undefined) || !onlyLink(node, context, page)) out.push({ node, group, summary: productSummary(node, byId, group) });
   };
   for (const node of candidates) {
     // A variant given at the top level and referred to from its group's hasVariant is read with its group.

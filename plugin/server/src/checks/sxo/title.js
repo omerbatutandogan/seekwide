@@ -3,15 +3,47 @@
 /** @import { CheckDef, CheckResult } from '../../types.js' */
 
 import { scriptLetters } from '../../extract/terms.js';
-import { clip } from '../../util/strings.js';
-import { DOCS, SXO, firstH1, firstTitle, fold, titleParts } from './helpers.js';
+import { clip, plainForms } from '../../util/strings.js';
+import { DOCS, SXO, bareLetters, firstH1, firstTitle, fold, titleParts } from './helpers.js';
 
-const YEAR = /(?<!\d)(?:199\d|20\d\d)(?!\d)/g;
+/** Four digits of any script that are not part of a longer number. */
+const FOUR_DIGITS = /(?<!\p{Nd})\p{Nd}{4}(?!\p{Nd})/gu;
+const YEAR = /^(?:199\d|20\d\d)$/;
 /**
  * A word that makes the year after it a founding or copyright year, not the year the page is about: since, est.,
  * established, founded, ©, (c), copyright, and the same in German, French, Spanish, Italian, Portuguese and Turkish.
  */
 const FOUNDING = /(?:\bsince|\best\.?|\bestablished(?:\s+in)?|\bfounded(?:\s+in)?|©|\(c\)|\bcopyright|\bseit|\bgegr(?:ü|ue)ndet(?:\s+im)?|\bdepuis|\bfond(?:é|e)e?\s+en|\bdesde|\bfundad[oa]\s+en|\bdal|\bfondat[oa]\s+nel|\bkurulu(?:ş|s))[\s:,.-]*$/iu;
+/**
+ * The same in Arabic (since, founded), Hindi and Bengali (founded), before the year or after it: 1998 में स्थापित means
+ * founded in 1998. Here the text still counts as naming the year, so that these words can take a finding away but
+ * never make one. So it is with the words above where full-width or invisible characters hide them (Since：2023).
+ */
+const FOUNDING_ELSEWHERE = /(?<![\p{L}\p{M}])(?:(?:منذ|تأسست?)(?:\s+(?:(?:ال)?عام|سنة|في))*|स्थापित|স্থাপিত|প্রতিষ্ঠিত)[\s:ঃ,.-]*$/u;
+const FOUNDING_ELSEWHERE_AFTER = /^\s*(?:में\s+स्थापित|সালে\s+(?:স্থাপিত|প্রতিষ্ঠিত))(?![\p{L}\p{M}])/u;
+/**
+ * Words that go with a founding year and with the year a page is about, and so leave it uncertain. Before the year they
+ * mean a founding: स्थापना (Hindi), but not at the end of a longer word (घटस्थापना is a feast), and 創業, 設立 and 創立
+ * (Japanese), which count inside longer words too, because Japanese puts no spaces between words.
+ */
+const PERHAPS_FOUNDING = /(?:(?<![\p{L}\p{M}])स्थापना|創業|設立|創立)[^\p{Nd}]{0,12}$/u;
+/**
+ * After the year they mean since or from: से (Hindi), पासून (Marathi, with its endings too), देखि (Nepali), থেকে
+ * (Bengali) and سے (Urdu). Any other longer word is another word: सेल is Hindi for a sale. The Japanese words count
+ * here as well.
+ */
+const PERHAPS_FOUNDING_AFTER = /^\s*(?:पासून|(?:से|देखि|(?:সাল\s+)?থেকে|(?:ء\s*)?سے)(?![\p{L}\p{M}])|年?\s*[にの]?(?:創業|設立|創立))/u;
+/** Characters nobody sees, such as a zero-width joiner or a soft hyphen: inside a word they would hide it. */
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
+/**
+ * A heading year this many or more years after the title's does not count when either of them is uncertain: beside such
+ * a word, or in other digits than 0 to 9, whose founding words are not all known here. So far behind, a title more
+ * often names a founding year or a price (２０００円, 2000 yen) than a year nobody updated. Google names no limit; this
+ * one is the check's own judgement.
+ */
+const UNCERTAIN_YEARS = 6;
+/** A heading year this many years after the title's is another calendar's: the Nepali one runs 56 to 57 years ahead. */
+const OTHER_CALENDAR_YEARS = 50;
 /** Share of the visible text's letters that makes a writing system the page's primary one. */
 export const PRIMARY_SHARE = 0.6;
 /** Words that count in the overlap of a title and its heading. */
@@ -21,11 +53,28 @@ const ANY_WORD = /\p{L}+/gu;
 const MIN_TEXT_WORDS = 50;
 
 /**
- * The years a text names as what it is about: those not introduced by a founding or copyright word.
+ * The years a text names, in the digits of any script, without those after a `FOUNDING` word. A heading year counts
+ * when it is fewer than `reach` years after the title's; the smaller reach of the two decides. With both doubts a year
+ * has reach 0, like a founding year: the text names it, but no finding rests on it (२०२३ से: since 2023, or from 2023).
+ * Each mention is judged at its own place, because a text can name one year twice.
  * @param {string} text
- * @returns {number[]}
+ * @returns {{year: number, reach: number}[]}
  */
-const years = (text) => [...text.matchAll(YEAR)].filter((match) => !FOUNDING.test(text.slice(Math.max(0, /** @type {number} */ (match.index) - 24), match.index))).map((match) => Number(match[0]));
+function years(text) {
+  return [...text.matchAll(FOUR_DIGITS)].flatMap(({ 0: written, index }) => {
+    const digits = plainForms(written);
+    const end = index + written.length;
+    const before = text.slice(Math.max(0, index - 24), index);
+    const after = text.slice(end, end + 24).replace(INVISIBLE, '');
+    if (!YEAR.test(digits) || FOUNDING.test(before)) return [];
+    const plain = plainForms(before).replace(INVISIBLE, '');
+    const founding = FOUNDING.test(plain) || FOUNDING_ELSEWHERE.test(plain) || FOUNDING_ELSEWHERE_AFTER.test(after);
+    const otherDigits = digits !== written;
+    const besideWord = PERHAPS_FOUNDING.test(plain) || PERHAPS_FOUNDING_AFTER.test(after);
+    if (founding || (otherDigits && besideWord)) return [{ year: Number(digits), reach: 0 }];
+    return [{ year: Number(digits), reach: otherDigits || besideWord ? UNCERTAIN_YEARS : OTHER_CALENDAR_YEARS }];
+  });
+}
 
 /** @type {CheckDef} */
 const halfEmpty = {
@@ -33,7 +82,7 @@ const halfEmpty = {
   id: 'sxo.title.half_empty',
   title: 'Title with an empty part',
   description:
-    'Checks the title of indexable pages for one that starts or ends with a separator (|, -, –, —, :, ·, •, /) or has two separators with nothing between them. Google names "Half-empty <title> elements" (its example: <title>| Site Name</title>) among the reasons it writes a title link of its own from the page\'s headings.',
+    'Checks the title of indexable pages for one that starts or ends with a separator (|, -, –, —, :, ·, •, /) or has two separators with nothing between them (full-width ones such as ｜ too; the minus sign of a number is none). Google names "Half-empty <title> elements" (its example: <title>| Site Name</title>) among the reasons it writes a title link of its own from the page\'s headings.',
   severity: 'medium',
   weight: 2,
   impact: 2,
@@ -42,6 +91,7 @@ const halfEmpty = {
   scope: 'page',
   requires: [],
   doc_ref: DOCS.TITLE,
+  last_verified: '2026-12-25',
   recommendation: 'Fill in the missing part of the title (usually the page\'s own name before the site name), or remove the stray separator.',
   run(ctx) {
     /** @type {CheckResult[]} */
@@ -64,7 +114,7 @@ const yearStale = {
   id: 'sxo.title.year_stale',
   title: 'Title names an older year than the heading',
   description:
-    'Checks indexable pages whose title names a year (1990–2099; not one introduced by since, est., founded, © and the like) for a main heading (<h1>) that names a newer one the title does not. Google names "Obsolete <title> elements": its example is a title "2020 admissions criteria" on a page whose visible heading says 2021, and it then uses the heading\'s date. A page can mean an older year on purpose, which is why the finding is likely.',
+    'Checks indexable pages whose title names a year (1990–2099, in the digits of any script; not one that a word such as since, est., founded or © makes a founding or copyright year) for a main heading (<h1>) that names a newer one the title does not. When one of the two may be something else, such as a founding year (by the words beside it, or because it is not written in the digits 0 to 9), only a heading up to five years newer counts; a year with both doubts never makes a finding. Google names "Obsolete <title> elements": its example is a title "2020 admissions criteria" on a page whose visible heading says 2021, and it then uses the heading\'s date. A page can mean an older year on purpose, which is why the finding is likely.',
   severity: 'low',
   weight: 2,
   impact: 2,
@@ -73,6 +123,7 @@ const yearStale = {
   scope: 'page',
   requires: [],
   doc_ref: DOCS.TITLE,
+  last_verified: '2026-12-25',
   recommendation: 'Update the year in the title to match the page\'s heading and content.',
   run(ctx) {
     /** @type {CheckResult[]} */
@@ -80,14 +131,16 @@ const yearStale = {
     for (const page of ctx.indexablePages) {
       const title = firstTitle(page);
       const inTitle = title === null ? [] : years(title);
-      if (inTitle.length === 0) continue;
+      if (!inTitle.some(({ reach }) => reach > 0)) continue;
       const heading = firstH1(page);
       const inHeading = heading === null ? [] : years(heading);
-      const titleYear = Math.max(...inTitle);
-      const stale = inHeading.length > 0 && Math.max(...inHeading) > titleYear && !inHeading.includes(titleYear);
+      const titleYear = Math.max(...inTitle.map(({ year }) => year));
+      const titleReach = Math.max(...inTitle.map(({ year, reach }) => (year === titleYear ? reach : 0)));
+      const newer = inHeading.filter(({ year, reach }) => year > titleYear && year < titleYear + Math.min(reach, titleReach)).map(({ year }) => year);
+      const stale = newer.length > 0 && !inHeading.some(({ year }) => year === titleYear);
       results.push(stale ? {
         status: 'fail', url: page.url, selector: 'head > title',
-        evidence: { observed: { title: clip(/** @type {string} */ (title), 200), h1: clip(/** @type {string} */ (heading), 200) }, expected: `The heading's year (${Math.max(...inHeading)}) in the title` },
+        evidence: { observed: { title: clip(/** @type {string} */ (title), 200), h1: clip(/** @type {string} */ (heading), 200) }, expected: `The heading's year (${Math.max(...newer)}) in the title` },
       } : { status: 'pass', url: page.url });
     }
     return results;
@@ -142,6 +195,9 @@ const scriptMismatch = {
   },
 };
 
+/** The words of four or more letters, folded. Counted as written: Maß has three letters, though its capitals have four. @param {string} text */
+const longWords = (text) => (bareLetters(text).match(LONG_WORD) ?? []).map(fold);
+
 /** Writing systems that do not separate words with spaces, where words cannot be compared. */
 const UNSPACED = ['cjk', 'thai'];
 
@@ -160,6 +216,7 @@ const noHeadingOverlap = {
   scope: 'page',
   requires: [],
   doc_ref: DOCS.TITLE,
+  last_verified: '2026-12-25',
   recommendation: 'Make the title name what the page\'s main heading says, in the words a searcher would use.',
   run(ctx) {
     /** @type {Map<string, Set<string>>} part (folded) → the pages whose title has it */
@@ -188,10 +245,10 @@ const noHeadingOverlap = {
       if (UNSPACED.some((name) => (scriptLetters(`${title} ${heading}`)[name] ?? 0) > 0)) continue;
       const parts = titleParts(title).filter((part) => part !== '');
       const own = parts.filter((part) => (uses.get(fold(part))?.size ?? 0) < 2);
-      const words = new Set(fold((own.length > 0 ? own : parts).join(' ')).match(LONG_WORD) ?? []);
+      const words = new Set(longWords((own.length > 0 ? own : parts).join(' ')));
       if (words.size === 0) continue;
-      const headingWords = fold(heading).match(LONG_WORD) ?? [];
-      const titleWords = new Set(fold(parts.join(' ')).match(LONG_WORD) ?? []);
+      const headingWords = longWords(heading);
+      const titleWords = new Set(longWords(parts.join(' ')));
       const siteName = startPages.has(page.url) && headingWords.length > 0 && headingWords.every((word) => titleWords.has(word));
       // A heading without a word of four or more letters ("İş", "FAQ") is compared word for word, whatever the length.
       const shortWords = headingWords.length === 0 ? fold(heading).match(ANY_WORD) ?? [] : [];

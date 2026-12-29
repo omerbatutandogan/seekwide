@@ -118,6 +118,12 @@ test('anchors: image alt becomes text, aria-label and rel tokens are recorded', 
   ]);
 });
 
+test('rel values on a link are divided at spaces and commas', () => {
+  const record = page(`<body><a href="/a" rel="NoFollow, ugc">a</a><a href="/b" rel="noopener,,noreferrer">b</a>
+    <a href="/c" rel="no,follow">c</a><a href="/d">d</a></body>`);
+  assert.deepEqual(record.links.map((l) => l.rel), [['nofollow', 'ugc'], ['noopener', 'noreferrer'], ['no', 'follow'], []]);
+});
+
 test('anchors: the aria-label of a contained element is the link text; an unlabelled icon leaves it empty', () => {
   const record = page(`<body><a href="/"><svg role="img" aria-label="Brand Name" viewBox="0 0 1 1"><path d="M0 0"></path></svg></a>
     <a href="/menu"><i class="icon" aria-label=" Menu "></i></a>
@@ -343,6 +349,14 @@ test('nested headings extract in linear time', () => {
   assertWithin(timed(nested('h2', '')).ms, 4 * withoutEmpty + 300, `48,000 nested headings without text (${Math.round(withoutEmpty)} ms as sections)`);
 });
 
+test('nested headings parse the long style of each element once', () => {
+  // Parsing it again for each heading around it took about 6 s of CPU, thirty times the time of the same markup in <section>s.
+  const nested = (/** @type {string} */ tag) => `<body>${`<${tag}><div style="${'color:red;margin:0;'.repeat(60)}">`.repeat(800)}</body>`;
+  page(nested('section'));
+  const without = cpuMs(() => page(nested('section')));
+  assertWithin(cpuMs(() => page(nested('h2'))), 4 * without + 300, `800 nested headings with a long style on each block (${Math.round(without)} ms as sections)`);
+});
+
 test('a heading reads a bounded part of a large subtree', () => {
   // 500 nested headings around 30,000 text elements: reading every subtree whole would visit 15 million elements and
   // took about 3.5 s of CPU, twenty times the time of the same markup in <section>s, which is timed first on the same
@@ -365,6 +379,45 @@ test('bounded text collection still reads the whole text of an indented card lin
   assert.equal(record.links[0].text, 'Photo Card title Short summary');
   const words = Array.from({ length: 200 }, (_, i) => `w${i}`).join(' ');
   assert.equal(page(`<body><h1>${words}</h1></body>`).headings[0].text.length, 300);
+});
+
+test('a line break or a block divides the words of a heading and of a link, an inline element does not (rule set 0.3.9)', () => {
+  /** Markup, its text, and its text in rule set 0.3.8 where that was another. @type {[string, string, string?][]} */
+  const rows = [
+    ['Nos<br/>horaires', 'Nos horaires', 'Noshoraires'],
+    ['<b>Read<br></b>more', 'Read more', 'Readmore'],
+    ['<div>Yeni</div><div>Tarifesi</div>', 'Yeni Tarifesi', 'YeniTarifesi'],
+    ['Boats<div style="color:red">for hire</div>today', 'Boats for hire today', 'Boatsfor hiretoday'],
+    ['<div><div>Sails</div></div><ul><li>ropes</li><li>paint</li></ul>', 'Sails ropes paint', 'Sailsropespaint'],
+    ['<table><tr><td>Mon</td><td>Tue</td></tr></table>', 'Mon Tue', 'MonTue'],
+    ['Preise 2025<br>2026', 'Preise 2025 2026', 'Preise 20252026'],
+    // The page shows two words, so a word that a break cuts is two, with a soft hyphen before the break too.
+    ['Fahr<br>plan', 'Fahr plan', 'Fahrplan'],
+    ['Donau&shy;<br>dampf', 'Donau\u00AD dampf', 'Donau\u00ADdampf'], ['문의<br>하기', '문의 하기', '문의하기'], ['会社概要<br>ABOUT 2026', '会社概要 ABOUT 2026', '会社概要ABOUT 2026'],
+    // In a writing system without spaces between words, a break is no sign that a word ends. ー belongs to two of them, 𠮷 is a rare character.
+    ['東京の<br>歯医者', '東京の歯医者'], ['冬の<br>時刻表', '冬の時刻表'], ['会社<br>概要', '会社概要'], ['日本<div>料理</div>', '日本料理'],
+    ['お問い<br>合わせ', 'お問い合わせ'], ['ตาราง<br>เวลา', 'ตารางเวลา'], ['サーバー<br>構築', 'サーバー構築'], ['<div>𠮷</div><div>𠮷野家</div>', '𠮷𠮷野家'],
+    ['東京の<br>\n  歯医者', '東京の 歯医者'],
+    ['2026<br>年', '2026 年', '2026年'],
+    ['<span>Win</span>ter', 'Winter'], ['Win<wbr>ter', 'Winter'], ['<big>W</big>inter', 'Winter'], ['<x-letter>W</x-letter>inter', 'Winter'], ['H<sub>2</sub>O', 'H2O'],
+    ['Win&shy;ter', 'Win\u00ADter'], ['Win\0ter', 'Winter'],
+    // The letters of an animated heading, and a class, which says nothing here.
+    ['<div style="display:inline-block">Win</div><div style="DISPLAY: inline-block">ter</div>', 'Winter'], ['<div style="display: contents">Win</div><p style="display:contents">ter</p>', 'Winter'],
+    ['<span class="block">Winter</span><span class="block">Plan</span>', 'WinterPlan'],
+    // An important display wins over a later one that is not (rule set 0.3.10).
+    ['Win<div style="display:inline-block!important;display:block">ter</div>', 'Winter'], ['Win<div style="display:block!important;display:inline">ter</div>', 'Win ter'],
+    ['<br>', ''],
+    // A field's text is left out, and a side comment or a capital in another element divides, only in the words that label a field (rule set 0.3.11).
+    ['Win<small>ter</small>', 'Winter'], ['Win<b>Ter</b>', 'WinTer'], ['Boats <button>for</button> hire', 'Boats for hire'], ['Boats <textarea>for</textarea> hire', 'Boats for hire'], ['Boats <select><option>for</option></select> hire', 'Boats for hire'],
+    // Breaks and blocks take nothing from the part of a large card that is read.
+    [`${'<div></div>'.repeat(2000)}<h3>Our boats</h3>`, 'Our boats'],
+  ];
+  for (const [markup, text] of rows) {
+    const record = page(`<body><h1>${markup}</h1><a href="/x">${markup}</a></body>`);
+    // A heading in a heading ends the first one, so the card is read as a link only.
+    if (!markup.includes('<h3>')) assert.equal(record.headings[0].text, text, `heading: ${markup}`);
+    assert.equal(record.links[0].text, text, `link: ${markup.slice(-80)}`);
+  }
 });
 
 test('per-page caps keep the first entries in document order', () => {
@@ -397,6 +450,42 @@ test('canonicals and hreflang from HTML and Link headers share one cap', () => {
   const record = extractPage(makeInput(makeFetch({ html, headerLines: { link: lines } })));
   assert.equal(record.canonicals.length, 20);
   assert.deepEqual(record.canonicals.slice(-2).map((c) => [c.source, c.href]), [['html', '/c18'], ['header', 'https://example.test/h1']]);
+});
+
+/** `count` canonical links with these attributes, to /${name}0, /${name}1 and so on. */
+const canonicalLinks = (/** @type {string} */ name, /** @type {number} */ count, attributes = '') =>
+  Array.from({ length: count }, (_, i) => `<link rel="canonical" ${attributes} href="/${name}${i}">`).join('');
+
+test('canonicals about a variant of the page are kept apart and do not crowd out the canonical', () => {
+  const print = page('<head><link rel="canonical" media="print" href="/page-on-paper"><link rel="canonical" href="/page"></head>');
+  assert.deepEqual(print.canonicals.map((c) => [c.href, 'variant' in c]), [['/page', false]]);
+  assert.deepEqual(print.canonical_variants?.map((c) => [c.href, c.variant]), [['/page-on-paper', ['media']]]);
+
+  const blank = page('<head><link rel="canonical" hreflang="" type=" " href="/page"></head>');
+  assert.deepEqual(blank.canonicals.map((c) => [c.href, 'variant' in c]), [['/page', false]], 'an attribute without a value names no variant');
+  assert.equal('canonical_variants' in blank, false);
+
+  const translated = page(`<head>${canonicalLinks('v', 25, 'hreflang="de" lang="de"')}<link rel="canonical" href="/page"></head>`);
+  assert.deepEqual(translated.canonicals.map((c) => c.href), ['/page']);
+  assert.equal(translated.canonical_variants?.length, 20);
+  assert.deepEqual(translated.canonical_variants?.at(-1)?.variant, ['hreflang', 'lang']);
+});
+
+test('canonicals about a variant from HTML and Link headers share one cap of their own', () => {
+  const lines = ['</h1>; rel="canonical"; hreflang="de"', '</h2>; rel="canonical"; hreflang="fr"', '</page>; rel="canonical"'];
+  const record = extractPage(makeInput(makeFetch({ html: `<head>${canonicalLinks('v', 19, 'media="print"')}</head>`, headerLines: { link: lines } })));
+  assert.equal(record.canonical_variants?.length, 20);
+  assert.deepEqual(record.canonical_variants?.slice(-2).map((c) => [c.source, c.href]), [['html', '/v18'], ['header', '/h1']]);
+  assert.deepEqual(record.canonicals.map((c) => c.href), ['/page']);
+});
+
+test('the canonicals are named as cut short only when the ordinary ones or those about a variant fill their places', () => {
+  const caps = (/** @type {number} */ ordinary, /** @type {number} */ variants) =>
+    page(`<head>${canonicalLinks('v', variants, 'media="print"')}${canonicalLinks('c', ordinary)}</head>`).limits_reached;
+  assert.equal(caps(10, 10), undefined, 'all 20 were kept');
+  assert.deepEqual(caps(1, 25), ['canonicals']);
+  assert.deepEqual(caps(25, 1), ['canonicals']);
+  assert.deepEqual(caps(25, 25), ['canonicals'], 'named once');
 });
 
 test('mixed content is empty when the page upgrades insecure requests', () => {

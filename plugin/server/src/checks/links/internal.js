@@ -1,7 +1,8 @@
 /** @import { CheckContext, CheckDef, CheckResult, PageRecord } from '../../types.js' */
 
 import { namesSignOn } from '../../util/sign-on.js';
-import { clip } from '../../util/strings.js';
+import { clip, trimEnd } from '../../util/strings.js';
+import { parseUrl } from '../../util/url.js';
 import { isRedirectRecord, isUnverifiable } from '../page-helpers.js';
 import { distinctInternalTargets, linkSelector } from './helpers.js';
 import { nofollow } from './nofollow.js';
@@ -95,16 +96,12 @@ function returnsToTarget(record) {
     return false;
   }
   if (record.final_external || final.host !== target.host) return false;
-  const path = (/** @type {string} */ value) => value.replace(/\/+$/, '') || '/';
+  const path = (/** @type {string} */ value) => trimEnd(value, '/') || '/';
   const wanted = path(target.pathname);
   for (const [name, value] of final.searchParams) {
     if (!RETURN_PARAMETERS.has(name.toLowerCase().replace(/[-_]/g, '')) || value.length > 2048 || !/^(?:\/|https?:\/\/)/i.test(value)) continue;
-    try {
-      const named = new URL(value, final);
-      if (named.host === target.host && path(named.pathname) === wanted) return true;
-    } catch {
-      // Not a URL.
-    }
+    const named = parseUrl(value, final.href);
+    if (named !== null && named.host === target.host && path(named.pathname) === wanted) return true;
   }
   return false;
 }

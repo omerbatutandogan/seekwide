@@ -71,6 +71,19 @@ test('404, 410 and a host name that does not exist are broken; refusals and serv
   assert.equal(results.get('https://nx.test/a.jpg')?.google, null, 'without a robots.txt nothing is known about Google');
 });
 
+test('a redirect to an address too long to be compared with robots.txt is not requested, and not said to be closed to Googlebot', async () => {
+  // The longest address a Location header of 16 KB can give, and a rule that no address matches.
+  const far = `https://cdn.test/${'%C3%A9'.repeat(16_000)}`;
+  const { fetch, calls } = fakeFetch({
+    [`${A}/robots.txt`]: ROBOTS_OPEN,
+    [`${A}/far.jpg`]: { status: 302, headers: { location: far } },
+    'https://cdn.test/robots.txt': { text: `User-agent: *\nDisallow: /*${'b'.repeat(16_384)}\n` },
+  });
+  const result = (await checkImageFiles([`${A}/far.jpg`], { fetch, sleep: noSleep })).get(`${A}/far.jpg`);
+  assert.deepEqual([result?.outcome, result?.reason, result?.google, result?.google_agent], ['disallowed', 'Disallowed by robots.txt', 'allowed', null]);
+  assert.equal(calls.some((call) => call.url === far), false);
+});
+
 test('robots.txt that disallows the crawler keeps the image from being requested; what it says to Google is still read', async () => {
   const { fetch, calls } = fakeFetch({
     [`${A}/robots.txt`]: { text: 'User-agent: seekwide\nDisallow: /private/\n\nUser-agent: Googlebot\nDisallow: /cdn/\n\nUser-agent: Googlebot-Image\nDisallow: /photos/\n' },

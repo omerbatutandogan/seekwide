@@ -57,13 +57,21 @@ export {};
  * @property {number|null} form       Index in `FormsRecord.forms` of the form it belongs to (its `form` attribute, else the
  *   form around it); null when it belongs to none or that form was past the cap.
  * @property {'input'|'select'|'textarea'} tag
- * @property {string} type            Lower-cased `type` of an input ('text' when absent); the tag for the others.
+ * @property {string} type            The type a browser gives an input, 'text' when it has none or one HTML does not define; the
+ *   tag for the others. The placeholder of a template ({{type}}) stays as written, in lower case.
+ * @property {string} [type_written]  The `type` attribute of an input as written, clipped to 30 characters, when HTML does not
+ *   define it. Absent otherwise and in records made before rule set 0.3.9, whose `type` is the one written, whatever it says.
  * @property {string|null} name       `name` attribute, trimmed and clipped to 100 characters.
  * @property {string|null} id         `id` attribute, the same way.
  * @property {string|null} autocomplete  `autocomplete` attribute, whitespace-collapsed and clipped to 100 characters; null when absent.
  * @property {boolean|null} [autocomplete_valid]  Whether the whole value, before clipping, follows the HTML standard's grammar
  *   (`util/autofill.js`); null without the attribute. Absent in records read before it existed.
  * @property {NameSource} named_by
+ * @property {string} [label]         The words that source gives, whitespace-collapsed and clipped to 100 characters. Those of a
+ *   label, or of an element that `aria-labelledby` names, are without the fields, the buttons and the hidden parts in it, and what
+ *   stands apart in it (after a field, in a block or a `<small>`, in another element with a capital at its start) is on a line
+ *   of its own. Absent when a script sets the name, nothing gives one, `named_by` is `unknown` or only the `title` of an image
+ *   in the label does, and in records made before rule set 0.3.11.
  * @property {boolean} paste_blocked  Its inline `onpaste` handler contains `return false` or `preventDefault`.
  * @property {number|null} line
  */

@@ -28,6 +28,16 @@ export function describeRef(canonical) {
 }
 
 /**
+ * Why the canonicals about a variant of the page do not count, with the first of them, for evidence.
+ * @param {CanonicalRef[]} variants  One or more.
+ * @returns {string}
+ */
+export function describeVariants(variants) {
+  const listed = variants.slice(0, MAX_LISTED).map((ref) => `${describeRef(ref)} (has ${ref.variant?.join(', ')})`);
+  return `Google does not use a canonical that has hreflang, lang, media or type. Not counted here: ${listed.join('; ')}.`;
+}
+
+/**
  * True for a link element that Next.js streamed into the body with the page's metadata.
  * @param {CanonicalRef} canonical
  */

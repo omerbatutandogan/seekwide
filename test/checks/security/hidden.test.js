@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { hiddenChecks } from '../../../plugin/server/src/checks/security/hidden.js';
 import { SITE, makeLink, makePage, makeSecurity } from '../../helpers/factories.js';
 import { audit, findingsFor, statFor } from './support.js';
 
@@ -115,3 +116,6 @@ test(`${ID} does not pass a page the scan read only in part: cut at its 200,000t
   assert.equal(findingsFor(audit([found]), ID).length, 1, 'what was found is reported');
 });
 
+test(`${ID} says when its rule was last read against its page`, () => {
+  assert.deepEqual(hiddenChecks.map((check) => [check.id, check.last_verified]), [[ID, '2026-12-25']]);
+});

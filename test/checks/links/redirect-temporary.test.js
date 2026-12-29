@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { SITE, makeLink, makePage, makeRedirect } from '../../helpers/factories.js';
+import { assertWithin, cpuMs } from '../../helpers/timing.js';
 import { audit, findingsFor, statFor } from './support.js';
 
 /** @param {string} path @param {...[number, string]} hops  Status and location of each hop. */
@@ -73,6 +74,13 @@ test('only a return parameter on the site that names a path or URL makes a gate 
   const stat = statFor(result, 'links.internal.redirect');
   assert.equal(stat.applicable, 3, 'the login with return_to is a gate; the others are units');
   assert.equal(stat.failed, 3);
+});
+
+test('tens of thousands of slashes in the path of a redirect or in its return parameter cost one pass', () => {
+  const path = `/${'/'.repeat(60_000)}x`;
+  const record = redirect(path, [302, '/login?next=%2Faccount']);
+  const page = makePage({ url: `${SITE}/home`, links: [makeLink({ url: record.url, href: path })] });
+  assertWithin(cpuMs(() => audit([page, record])), 1000, '60,000 slashes');
 });
 
 test('a temporary redirect that leaves the site for a sign-on page is not a unit (review of real sites, 2026-12-03)', () => {

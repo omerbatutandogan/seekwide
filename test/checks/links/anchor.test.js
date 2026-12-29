@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { GENERIC_ANCHORS, normalizeAnchorText } from '../../../plugin/server/src/checks/links/generic-anchors.js';
+import { MAX_IDS } from '../../../plugin/server/src/extract/forms.js';
+import { extractHtml } from '../../../plugin/server/src/extract/html.js';
 import { SITE, makeLink, makePage } from '../../helpers/factories.js';
 import { audit, findingsFor, makeRawLink, statFor } from './support.js';
 
@@ -239,13 +241,66 @@ test('normalizeAnchorText lower-cases, drops punctuation and folds Turkish i', (
 test('the generic anchor list holds every phrase from the spec', () => {
   const spec = [
     'click here', 'here', 'read more', 'more', 'learn more', 'this', 'link', 'this link', 'this page',
-    'continue', 'continue reading', 'details', 'more info', 'more information',
+    'continue', 'continue reading', 'details', 'more info', 'more information', 'website', 'article',
     'tıklayın', 'buraya tıklayın', 'burada', 'buraya', 'devamı', 'devamını oku', 'daha fazla', 'detaylar', 'incele',
     'hier', 'hier klicken', 'mehr', 'weiterlesen', 'mehr erfahren',
     'aquí', 'haz clic aquí', 'leer más', 'más', 'ver más',
     'ici', 'cliquez ici', 'lire la suite', 'en savoir plus', 'plus',
   ];
-  assert.equal(spec.length, 38);
+  assert.equal(spec.length, 40);
   for (const phrase of spec) assert.ok(GENERIC_ANCHORS.has(normalizeAnchorText(phrase)), phrase);
-  assert.equal(GENERIC_ANCHORS.size, 38);
+  assert.equal(GENERIC_ANCHORS.size, 40);
+});
+
+test('links.anchor.generic fails on "website" and "article" alone, not on a text that says which one', () => {
+  const texts = ['Website »', 'ARTICLE', 'Website design', 'Article 5'];
+  const links = texts.map((text, i) => makeLink({ url: `${SITE}/${i}`, href: `/${i}`, text }));
+  const { result } = audit([makePage({ url: `${SITE}/`, links })]);
+  assert.equal(statFor(result, 'links.anchor.generic').applicable, 4);
+  assert.deepEqual(findingsFor(result, 'links.anchor.generic').map((finding) => finding.selector), ['a[href="/0"]', 'a[href="/1"]']);
+});
+
+// ───────────── what names a link (rule set 0.3.9) ─────────────
+
+/** The anchor findings of a page, by the last part of their ids. @param {PageRecord} page */
+const anchorFindings = (page) => ['empty', 'generic'].filter((name) => findingsFor(audit([page]).result, `links.anchor.${name}`).length > 0);
+
+test('a link is empty or generic by what its text, its labels and its title say', () => {
+  const ids = Array.from({ length: MAX_IDS + 5 }, (_, i) => `<i id="i${i}"></i>`).join('');
+  /** The page, what is reported on it, and what rule set 0.3.8 reported where that was another. @type {[string, string[], string[]?][]} */
+  const rows = [
+    // An invisible character is no text and no label.
+    ['<a href="/x">&#8203;</a>', ['empty'], []], ['<a href="/x">&shy;</a>', ['empty'], []],
+    ['<a href="/x" aria-label="&#8203;"></a>', ['empty'], []], ['<a href="/x" title="&#8288;"></a>', ['empty'], []],
+    ['<a href="/x" aria-label="&#8203;">Read more</a>', ['generic'], []],
+    // The words of the elements that aria-labelledby names count as an aria-label does.
+    ['<h2 id="h">Boats</h2><a href="/x" aria-labelledby="h"></a>', [], ['empty']], ['<h2 id="h" hidden>Boats</h2><a href="/x" aria-labelledby="h"></a>', [], ['empty']],
+    ['<h2 id="h">Boats</h2><a id="r" href="/x" aria-labelledby="r h">Read more</a>', [], ['generic']],
+    ['<h2 id="h">Boats</h2><a href="/x" aria-labelledby="h">Read more</a><a href="/x">Read more</a>', [], ['generic']],
+    // Words that are not known, because the page has more ids than are remembered, are no reason to report.
+    [`${ids}<h2 id="late">Boats</h2><a href="/x" aria-labelledby="late"></a>`, [], ['empty']],
+    [`${ids}<h2 id="late">Boats</h2><a href="/x" aria-labelledby="late">Read more</a>`, [], ['generic']],
+    ['<a href="/x">Read<br>more</a>', ['generic'], []], ['<a href="/x"><div>Learn</div><div>more</div></a>', ['generic'], []],
+    ['<a href="/x">&#xFEFF;</a>', ['empty']], ['<a href="/x">&nbsp;</a>', ['empty']], ['<a href="/x" aria-labelledby="gone"></a>', ['empty']],
+    ['<a href="/x" aria-labelledby="gone">Read more</a>', ['generic']], ['<a id="r" href="/x" aria-labelledby="r">Read more</a>', ['generic']],
+    ['<b id="r">Read more</b><a href="/x" aria-labelledby="r">Read more</a>', ['generic']], ['<a href="/x"><b>H</b>ere</a>', ['generic']],
+    // Known limits: hidden text inside a link counts as its text, and the title of an element inside it does not count.
+    ['<a href="/x"><svg></svg><span style="display:none">Cart</span></a>', []], ['<a href="/x"><svg></svg><span hidden>Cart</span></a>', []],
+    ['<a href="/x"><svg></svg><span style="visibility:hidden">Cart</span></a>', []], ['<a href="/x"><img alt="Boats" style="display:none"></a>', []],
+    ['<a href="/x"><i class="fa" title="Facebook"></i></a>', ['empty']], ['<a href="/x"><img alt="" title="IMG_0423"></a>', ['empty']],
+    ['<a href="/x"><span aria-hidden="true">→</span></a>', []], ['<a href="/x"><i class="material-icons" aria-hidden="true">home</i></a>', []],
+    ['<a href="/x"><span style="position:absolute;left:-9999px">Basket</span></a>', []], ['<a href="/x"><div hidden="until-found">Boats</div></a>', []],
+    ['<a href="/x">🛒</a>', []], ['<a href="/x">&#xE001;</a>', []], ['<a href="/x">می&zwnj;خواهم</a>', []],
+    ['<a href="/x">&#8203;</a><a href="/x">Boats</a>', []], [`<a href="/x"><svg>${'<path d="M0 0"/>'.repeat(420)}</svg><h3>Our boats</h3></a>`, []],
+  ];
+  for (const [body, reported] of rows) {
+    const { links } = extractHtml(`<html><head><title>T</title></head><body>${body}</body></html>`, { responseUrl: `${SITE}/c`, siteHost: 'example.test', includeSubdomains: false });
+    assert.deepEqual(anchorFindings(makePage({ url: `${SITE}/c`, links })), reported, body.slice(-160));
+  }
+});
+
+test('a link of a crawl made before rule set 0.3.9 is judged by its text, aria-label and title', () => {
+  const judge = (/** @type {Parameters<typeof makeLink>[0]} */ link) => anchorFindings(makePage({ links: [makeLink({ url: `${SITE}/x`, ...link })] }));
+  assert.equal('labelledby' in makeLink({ url: `${SITE}/x` }), false);
+  assert.deepEqual([judge({ text: 'Cart' }), judge({ text: '\u200B' }), judge({ text: 'Read more' }), judge({ text: '', title_attr: 'Cart' })], [[], ['empty'], ['generic'], []]);
 });

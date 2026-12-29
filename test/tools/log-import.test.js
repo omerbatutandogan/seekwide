@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { after, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { ToolError } from '../../plugin/server/src/mcp/stdio.js';
 import { renderHtml } from '../../plugin/server/src/report/html.js';
@@ -38,7 +38,7 @@ beforeEach(async () => {
   await writeFile(path.join(project, 'logs', 'common.log'), `${logLine('/', 200, null)}\n`);
   await writeFile(path.join(project, 'logs', 'error.log'), '[error] something failed\n');
 });
-after(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true }));
 
 const audited = () => makeRun({
   run_id: 'r1',
@@ -89,6 +89,18 @@ describe('log_import', () => {
     assert.match(noAi.notes.join(' '), /did not read robots.txt for AI crawlers/);
     const common = /** @type {any} */ (await setup().tool.handler({ paths: ['logs/common.log'], project_dir: project }));
     assert.match(common.notes.join(' '), /no user agent \(the Common Log Format\)/);
+  });
+
+  it('sets the counts beside the audit the call names, and refuses one that is not saved', async () => {
+    const older = audited();
+    older.run_id = 'r0';
+    /** @type {any} */ (older.ai).agents = [{ token: 'GPTBot', allowed: true }, { token: 'ClaudeBot', allowed: false }];
+    const { tool } = setup({ runs: [older, audited()] });
+    const result = /** @type {any} */ (await tool.handler({ paths: ['logs/access.log'], project_dir: project, run_id: 'r0' }));
+    assert.equal(result.robots.run_id, 'r0');
+    assert.deepEqual(result.robots.despite_disallow.map((/** @type {any} */ bot) => bot.token), ['ClaudeBot']);
+    await assert.rejects(tool.handler({ paths: ['logs/access.log'], project_dir: project, run_id: 'r9' }),
+      (error) => error instanceof ToolError && error.message.startsWith('Run r9 was not found.'));
   });
 
   it('refuses a file in no access log format, a file outside the project and the same file twice', async () => {

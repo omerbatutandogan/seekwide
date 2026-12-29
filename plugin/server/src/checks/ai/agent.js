@@ -22,11 +22,11 @@ const readPages = (pages) => pages.flatMap((page) => (page.status === 200 && pag
 /** @type {CheckDef} */
 const buttonUnnamed = {
   ...AI,
-  last_verified: AGENT_VERIFIED,
+  last_verified: '2026-12-25',
   id: 'ai.agent.button_unnamed',
   title: 'A button has no name an agent can read',
   description:
-    'Checks each indexable html page for visible buttons (a <button>, or an input of type button or image) with no accessible name: no text, no image text, no aria-label, aria-labelledby or title, and for an input no value or alt. Chrome says agents rely on the accessibility tree as their primary data model and that its audits verify that every interactive element has a programmatic name; OpenAI says ChatGPT Atlas uses ARIA labels and roles to interpret a page. A name set by a script after the page loads is not seen.',
+    'Checks each indexable html page for visible buttons (a <button>, or an input of type button or image) with no accessible name: no text that screen readers read, no image text, no label, aria-label, aria-labelledby or title, and for an input no value or alt. Chrome says agents rely on the accessibility tree as their primary data model and that its audits verify that every interactive element has a programmatic name. A name set by a script after the page loads is not seen.',
   severity: 'low',
   weight: 1,
   impact: 2,

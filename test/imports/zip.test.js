@@ -68,6 +68,31 @@ describe('openZip', () => {
     await assert.rejects(openZip(makeZip([{ name: 'a.csv', data: 'x', packed: Buffer.from([0xff, 0xff, 0xff]) }])).read('a.csv'), importError('MALFORMED'));
   });
 
+  describe('with one field of the archive changed', () => {
+    const LAST = 0xffffffff;
+    /** Where a record starts, by the third byte of its signature: 5 the end record, 1 the directory's only entry. @param {Buffer} zip @param {number} signature */
+    const at = (zip, signature) => zip.lastIndexOf(Buffer.from([0x50, 0x4b, signature, signature + 1]));
+    /** @type {[string, (zip: Buffer) => void, string, RegExp][]} */
+    const cases = [
+      ['a first disk that is not the only one', (zip) => zip.writeUInt16LE(1, at(zip, 5) + 4), 'UNSUPPORTED', /split over several files/],
+      ['a directory on another disk', (zip) => zip.writeUInt16LE(1, at(zip, 5) + 6), 'UNSUPPORTED', /split over several files/],
+      ['fewer entries on this disk than in all', (zip) => zip.writeUInt16LE(0, at(zip, 5) + 8), 'UNSUPPORTED', /split over several files/],
+      ['a directory size only ZIP64 can state', (zip) => zip.writeUInt32LE(LAST, at(zip, 5) + 12), 'UNSUPPORTED', /ZIP64/],
+      ['a directory that starts behind the end', (zip) => zip.writeUInt32LE(zip.length, at(zip, 5) + 16), 'MALFORMED', /directory lies outside the file/],
+      ['a name longer than the directory', (zip) => zip.writeUInt16LE(500, at(zip, 1) + 28), 'MALFORMED', /directory is damaged/],
+      ['an entry whose offset only ZIP64 can state', (zip) => zip.writeUInt32LE(LAST, at(zip, 1) + 42), 'UNSUPPORTED', /ZIP64/],
+      ['an entry that points into the data', (zip) => zip.writeUInt32LE(3, at(zip, 1) + 42), 'MALFORMED', /no valid header/],
+      ['an entry longer than the archive', (zip) => zip.writeUInt32LE(5000, at(zip, 1) + 20), 'MALFORMED', /cut short/],
+    ];
+    for (const [name, change, code, message] of cases) {
+      it(`refuses ${name}`, async () => {
+        const archive = makeZip([{ name: 'a.csv', data: 'one,two' }]);
+        change(archive);
+        await assert.rejects(async () => openZip(archive).read('a.csv'), importError(code, message));
+      });
+    }
+  });
+
   describe('a compression bomb', () => {
     // 64 MiB of zeros deflate to about 64 KiB.
     const zeros = Buffer.alloc(64 * 1024 * 1024);

@@ -5,7 +5,9 @@ import { after, before, mock, test } from 'node:test';
 import zlib from 'node:zlib';
 
 import { USER_AGENT } from '../../plugin/server/src/config.js';
+import { rawTarget } from '../../plugin/server/src/net/polite.js';
 import { pinnedLookup, safeFetch } from '../../plugin/server/src/net/safe-fetch.js';
+import { parseUrl } from '../../plugin/server/src/util/url.js';
 import { startServer } from '../helpers/http-server.js';
 
 /** @type {Awaited<ReturnType<typeof startServer>>} */
@@ -23,6 +25,8 @@ before(async () => {
     '/loop-a': { redirect: '/loop-b' },
     '/loop-b': { redirect: '/loop-a' },
     '/no-location': { status: 301, body: 'moved somewhere' },
+    '/to-fragment': { redirect: '/?#part' },
+    '/to-long-host': { status: 301, redirect: `https://${encodeURIComponent('例'.repeat(254))}/`, body: 'moved somewhere' },
     '/to-private': { redirect: 'http://10.0.0.1/' },
     '/to-metadata': { redirect: 'http://169.254.169.254/latest/meta-data/' },
     '/to-mapped': { redirect: 'http://[::ffff:10.0.0.1]/' },
@@ -219,6 +223,24 @@ test('a 3xx without Location is the final response', async () => {
   const result = await safeFetch(`${server.origin}/no-location`, LOOP);
   assert.equal(result.error, null);
   assert.equal(result.status, 301);
+  assert.equal(result.body?.toString(), 'moved somewhere');
+});
+
+test('a redirect is followed without its fragment and credentials, and what parseUrl gives for its Location does not change', async () => {
+  const url = `${server.origin}/to-fragment`;
+  const given = () => parseUrl('/?#part', url)?.href;
+  const result = await safeFetch(url, LOOP);
+  assert.equal(given(), `${server.origin}/?#part`);
+  assert.deepEqual(result.redirectChain.map((hop) => hop.location), [`${server.origin}/?`]);
+  assert.equal(rawTarget('/?#part', url), `${server.origin}/?`, 'an empty query is kept as it was written');
+  assert.equal(given(), `${server.origin}/?#part`);
+});
+
+test('a 3xx whose Location has a host of more than 253 letters outside ASCII is the final response too', async () => {
+  const result = await safeFetch(`${server.origin}/to-long-host`, LOOP);
+  assert.equal(result.error, null);
+  assert.equal(result.status, 301);
+  assert.deepEqual(result.redirectChain, []);
   assert.equal(result.body?.toString(), 'moved somewhere');
 });
 

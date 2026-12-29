@@ -6,8 +6,8 @@
 
 /** @import { LogCounts, LoggedBot } from './summary.js' */
 
+import { hasCounts, hasKeys, isCount, isFilledList, isFilledText, isTime } from '../imports/record.js';
 import { AI_BOTS } from '../util/ai-bots.js';
-import { stripHidden } from '../util/strings.js';
 import { LOGGED_BOTS } from './bots.js';
 import { LOG_MAX_BYTES, LOG_MAX_FILES } from './read.js';
 import { LOG_LIMITS, STATUS_CLASSES } from './summary.js';
@@ -30,20 +30,13 @@ const TOP_KEYS = ['schema_version', 'source', 'imported_at', 'files', 'period', 
 const BOT_KEYS = ['token', 'requests', 'robots_txt', 'statuses', 'first_seen', 'last_seen', 'paths', 'paths_capped', 'top_paths'];
 const COUNT_KEYS = ['lines', 'unparsed', 'without_agent', 'ai_requests', 'truncated'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const BREAKS = /[\t\n\r\u2028\u2029]/;
 
-/** @param {unknown} value */
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-/** @param {unknown} value */
-const isCount = (value) => Number.isSafeInteger(value) && /** @type {number} */ (value) >= 0;
-/** @param {unknown} value @param {string[]} keys */
-const hasKeys = (value, keys) => isObject(value) && Object.keys(/** @type {object} */ (value)).length === keys.length && keys.every((key) => Object.hasOwn(/** @type {object} */ (value), key));
-/** @param {unknown} value */
-const isDay = (value) => typeof value === 'string' && DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-/** @param {unknown} value */
-const isTime = (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
-/** Text as the import writes it: clipped, on one line, without hidden characters. @param {unknown} value @param {number} max */
-const isText = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && stripHidden(value) === value && !BREAKS.test(value);
+/**
+ * A day that exists, of any year: the log of a server with a wrong clock can hold one before 2000, which `isDate`
+ * refuses. False for a day no calendar has, whether the month (13), the day (32) or the date (30 February) does not exist.
+ * @param {unknown} value
+ */
+const isDay = (value) => typeof value === 'string' && DATE.test(value) && isTime(`${value}T00:00:00.000Z`);
 
 /**
  * @param {unknown} row
@@ -54,7 +47,7 @@ function botProblem(row) {
   const bot = /** @type {Record<string, any>} */ (row);
   if (!LOGGED_BOTS.some((known) => known.token === bot.token)) return 'names a crawler the data file does not have';
   if (!isCount(bot.requests) || bot.requests === 0 || !isCount(bot.robots_txt) || !isCount(bot.paths) || typeof bot.paths_capped !== 'boolean') return 'has a crawler without valid counts';
-  if (!hasKeys(bot.statuses, [...STATUS_CLASSES]) || !STATUS_CLASSES.every((key) => isCount(bot.statuses[key]))) return 'has a crawler without valid status counts';
+  if (!hasCounts(bot.statuses, STATUS_CLASSES)) return 'has a crawler without valid status counts';
   if (STATUS_CLASSES.reduce((sum, key) => sum + bot.statuses[key], 0) !== bot.requests || bot.robots_txt > bot.requests || bot.paths > bot.requests || bot.paths > LOG_LIMITS.maxPaths) {
     return 'has a crawler whose counts do not agree';
   }
@@ -62,7 +55,7 @@ function botProblem(row) {
   if (!Array.isArray(bot.top_paths) || bot.top_paths.length > Math.min(LOG_LIMITS.topPaths, bot.paths)) return 'has a crawler with too many paths';
   let previous = Infinity;
   for (const top of bot.top_paths) {
-    if (!hasKeys(top, ['path', 'requests']) || !isText(top.path, LOG_LIMITS.pathChars) || !top.path.startsWith('/') || !isCount(top.requests) || top.requests === 0 || top.requests > previous) {
+    if (!hasKeys(top, ['path', 'requests']) || !isFilledText(top.path, LOG_LIMITS.pathChars) || !top.path.startsWith('/') || !isCount(top.requests) || top.requests === 0 || top.requests > previous) {
       return 'has a crawler with a path that is not valid';
     }
     previous = top.requests;
@@ -81,8 +74,8 @@ export function logImportProblem(value) {
   if (data.schema_version !== LOG_SCHEMA_VERSION) return 'schema_version is not one this version reads';
   if (data.source !== 'server_logs') return 'source does not match the file name';
   if (!isTime(data.imported_at)) return 'imported_at is not a date';
-  if (!Array.isArray(data.files) || data.files.length === 0 || data.files.length > LOG_MAX_FILES ||
-    !data.files.every((file) => hasKeys(file, ['path', 'bytes', 'gzip']) && isText(file.path, 300) && isCount(file.bytes) && file.bytes > 0 && file.bytes <= LOG_MAX_BYTES && typeof file.gzip === 'boolean')) {
+  if (!isFilledList(data.files, LOG_MAX_FILES) ||
+    !data.files.every((file) => hasKeys(file, ['path', 'bytes', 'gzip']) && isFilledText(file.path, 300) && isCount(file.bytes) && file.bytes > 0 && file.bytes <= LOG_MAX_BYTES && typeof file.gzip === 'boolean')) {
     return 'files is not a valid list of the files read';
   }
   if (data.period !== null && (!hasKeys(data.period, ['start', 'end']) || !isDay(data.period.start) || !isDay(data.period.end) || data.period.start > data.period.end)) {

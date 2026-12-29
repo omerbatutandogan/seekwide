@@ -3,6 +3,8 @@
 import { DOCS, SEO } from './common.js';
 
 const ARTICLE_VERIFIED = '2026-11-24';
+/** The day Google's page was read again for the two checks of authors, when the way authors are read changed. */
+const AUTHORS_VERIFIED = '2026-12-25';
 const BASE = { ...SEO, last_verified: ARTICLE_VERIFIED, severity: /** @type {const} */ ('info'), weight: 0, scope: /** @type {const} */ ('page'), requires: ['article_pages'] };
 const SELECTOR = 'script[type="application/ld+json"]';
 const NOT_A_FACTOR = 'Google says E-E-A-T is not on its own a specific factor in Search results, so this is information.';
@@ -34,6 +36,7 @@ function eachArticle(ctx, test) {
 /** @type {CheckDef} */
 const authorMissing = {
   ...BASE,
+  last_verified: AUTHORS_VERIFIED,
   id: 'seo.article.author_missing',
   title: 'Article markup names no author',
   description: `Checks each Article, NewsArticle and BlogPosting in the JSON-LD of html pages for an author with a name. Google's Article page recommends \`author\` and \`author.name\`, and its page on helpful content strongly encourages accurate authorship information. ${NOT_A_FACTOR} The visible byline is not read.`,
@@ -57,6 +60,7 @@ const authorMissing = {
 /** @type {CheckDef} */
 const authorUnlinked = {
   ...BASE,
+  last_verified: AUTHORS_VERIFIED,
   id: 'seo.article.author_unlinked',
   title: 'Article authors have no page that identifies them',
   description: `Checks each Article, NewsArticle and BlogPosting that names an author for an \`author.url\` or \`sameAs\` on one of them. Google's Article page describes \`author.url\` as a page that uniquely identifies the author and accepts \`sameAs\` instead; its page on helpful content asks whether bylines lead to further information about the author. ${NOT_A_FACTOR}`,

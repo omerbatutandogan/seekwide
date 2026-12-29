@@ -6,6 +6,7 @@ import { LIMITS } from '../config.js';
 import { versionFileUrl } from '../checks/security/wordpress-detect.js';
 import { cleanVersion } from '../util/php-version.js';
 import { isBotChallenge } from '../crawl/challenge.js';
+import { nextTurn } from './polite.js';
 import { createSiteFileReader } from './site-files.js';
 
 /** @import { ComponentVersion } from '../types.js' */
@@ -60,6 +61,8 @@ export async function readWordpressVersions(siteOrigin, components, options = {}
       put('not_requested', `only ${max} plugins and themes are read per audit`);
       continue;
     }
+    // One that robots.txt disallows is not requested, and without a request there is no pause: let other work run before each.
+    await nextTurn();
     const answer = await reader.read(url, { accept: 'text/plain,text/css;q=0.9,*/*;q=0.5', maxBytes: LIMITS.wordpressFileReadBytes });
     if (answer.stopped !== null) {
       put(answer.stopped.outcome, answer.stopped.reason === 'Disallowed by robots.txt' ? null : answer.stopped.reason);

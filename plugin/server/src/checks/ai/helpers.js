@@ -37,7 +37,6 @@ export const DOCS = Object.freeze({
   GOOGLE_ORG: 'https://developers.google.com/search/docs/appearance/structured-data/organization',
   CHROME_AGENT_READY: 'https://developer.chrome.com/blog/agent-ready-toolkit',
   LIGHTHOUSE_WEBMCP: 'https://developer.chrome.com/docs/lighthouse/agentic-browsing/webmcp-schema-validity',
-  OPENAI_PUBLISHERS: 'https://help.openai.com/en/articles/12627856-publishers-and-developers-faq',
   RFC_9309: 'https://www.rfc-editor.org/rfc/rfc9309.html#section-2.2.1',
   GOOGLE_ROBOTS_SPEC: 'https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec',
 });

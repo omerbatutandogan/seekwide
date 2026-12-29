@@ -1,5 +1,7 @@
 /** @import { CheckResult, PageRecord } from '../../types.js' */
 
+import { caseLanguage, collapseWhitespace } from '../../util/strings.js';
+
 // Shared pieces of the SEO check definitions: the documentation each rule is
 // based on, the fields every definition has in common, and the grouping used by
 // the duplicate checks.
@@ -56,25 +58,57 @@ export const DOCS = Object.freeze({
 });
 
 /**
- * One result per unit: `fail` when another unit has the same key, `pass`
- * otherwise. Failing results list the other URLs of the group, sorted, in
- * `related_urls` and carry the extra fields `describe` returns.
+ * What makes a page the same as another: it is `found` under some keys and has `sought` some. Two pages are the same
+ * when one is found under a key the other has sought.
+ * @typedef {{found: string[], sought: string[]}} DuplicateKeys
+ */
+
+/**
+ * The keys that make a page's title or description the same as another's, letter case and spacing aside. The first
+ * character of a key says what follows it, so that only like is compared with like:
+ * - `_` the text in small letters by the rules of the page's language (tr: I and ı, İ and i are the pairs).
+ * - `~` the text in small letters by the default rules too, so that a text is the same as itself whatever the languages
+ *   of the two pages. A Turkish page can have an English title, and capitals are often made without the rules of a
+ *   language (İLETIŞIM). Not compared with `_`: on a Turkish page ILIK is ılık (warm) and not ilik (marrow).
+ * - `=` the text as written and `^` its capitals. A text written in capitals is the same as every text whose capitals it
+ *   is (STRASSE and Straße, ΤΙΜΕΣ and Τιμές), but two texts are not the same because their capitals are (Maße and Masse).
+ *
+ * The page's language decides here, unlike in an address (`addressKey` in local.js) or in the words a title shares with
+ * a heading (`fold` in sxo/helpers.js), because titles that differ in one letter, like Diş and Dış, name different pages.
+ * @param {string} text @param {string|null} lang  The page's `lang`.
+ * @returns {DuplicateKeys}
+ */
+export function sameTextKeys(text, lang) {
+  const written = collapseWhitespace(text);
+  const language = caseLanguage(lang);
+  const capitals = written.toLocaleUpperCase(language);
+  const small = [`_${written.toLocaleLowerCase(language)}`, `~${written.toLowerCase()}`];
+  return { found: [...small, `=${written}`, `^${capitals}`], sought: [...small, `=${capitals}`, `^${written}`] };
+}
+
+/**
+ * One result per unit: `fail` when another unit that counts is the same by its
+ * keys, `pass` otherwise. Failing results list the others that count, sorted, in
+ * `related_urls` and carry the extra fields `describe` returns for them.
  * @param {PageRecord[]} units
- * @param {(page: PageRecord) => string} keyOf
+ * @param {(page: PageRecord) => DuplicateKeys} keysOf
  * @param {(page: PageRecord, others: string[]) => Omit<CheckResult, 'status'|'url'|'related_urls'>} describe
+ * @param {(url: string, others: string[]) => string[]} [counted]  Which of the others count for the page at `url`; all by default.
  * @returns {CheckResult[]}
  */
-export function duplicateResults(units, keyOf, describe) {
+export function duplicateResults(units, keysOf, describe, counted = (_url, others) => others) {
   /** @type {Map<string, string[]>} */
   const groups = new Map();
   for (const page of units) {
-    const key = keyOf(page);
-    const group = groups.get(key);
-    if (group) group.push(page.url);
-    else groups.set(key, [page.url]);
+    for (const key of keysOf(page).found) {
+      const group = groups.get(key);
+      if (group) group.push(page.url);
+      else groups.set(key, [page.url]);
+    }
   }
   return units.map((page) => {
-    const others = (groups.get(keyOf(page)) ?? []).filter((url) => url !== page.url).sort();
+    const same = new Set(keysOf(page).sought.flatMap((key) => groups.get(key) ?? []));
+    const others = counted(page.url, [...same].filter((url) => url !== page.url).sort());
     if (others.length === 0) return { status: 'pass', url: page.url };
     return { status: 'fail', url: page.url, related_urls: others, ...describe(page, others) };
   });

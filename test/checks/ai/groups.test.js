@@ -26,13 +26,13 @@ const SHOP = 'User-agent: *\nDisallow: /admin/\nDisallow: /sepet/\nDisallow: /ar
  * @param {string} text
  * @returns {Promise<AiRobots>}
  */
-async function recorded(text) {
+async function recorded(text, pages = [makePage()]) {
   const robots = await loadRobots(SITE, { fetch: async (url) => fetchResult(url, { text }) });
-  return /** @type {AiRobots} */ (aiRobots(robots, SITE, [makePage()]));
+  return /** @type {AiRobots} */ (await aiRobots(robots, SITE, pages));
 }
 
 /** @param {AiRobots} ai */
-const audit = (ai) => runChecks(checks, buildContext(makeCrawl({ pages: [makePage()], ai_robots: ai })), { modules: ['ai'], detectedAt: NOW });
+const audit = (ai, pages = [makePage()]) => runChecks(checks, buildContext(makeCrawl({ pages, ai_robots: ai })), { modules: ['ai'], detectedAt: NOW });
 
 /** @param {ReturnType<typeof audit>} result @param {string} id */
 const stat = (result, id) => {
@@ -105,6 +105,34 @@ test(`${OWN}: every detail it can give fits in the report's 300 characters, for 
     }
   }
   assert.ok(longest > 250, 'the longest token and the fetcher caveat were among them');
+});
+
+test('ai.access.search_bot_blocked: a crawler named before a Crawl-delay shares the rules below it (RFC 9309 2.2.4)', async () => {
+  const id = 'ai.access.search_bot_blocked';
+  const shared = audit(await recorded('User-agent: Claude-SearchBot\nCrawl-delay: 5\n\nUser-agent: ExampleBot\nDisallow: /\n'));
+  assert.deepEqual(findings(shared, id).map((finding) => finding.selector), ['Claude-SearchBot']);
+  // Removing the rule would let ExampleBot in as well, so the advice begins with the way that does not.
+  assert.match(findings(shared, id)[0].recommendation, /To let the crawler in, add a group with its token and "Allow: \/", or remove the rule that disallows it if it is not meant for another crawler\./);
+  const added = audit(await recorded('User-agent: Claude-SearchBot\nCrawl-delay: 5\n\nUser-agent: ExampleBot\nDisallow: /\n\nUser-agent: Claude-SearchBot\nAllow: /\n'));
+  assert.deepEqual(findings(added, id), [], 'the group the advice asks for lets it in');
+  const own = audit(await recorded('User-agent: Claude-SearchBot\nAllow: /\nCrawl-delay: 5\n\nUser-agent: ExampleBot\nDisallow: /\n'));
+  assert.deepEqual(findings(own, id), [], 'a rule of its own ends the run, so the Disallow is another group\'s');
+});
+
+test('ai.access.search_bot_partial: a crawler leaves the group of another by a group of its own, not by a second one', async () => {
+  const pages = [makePage(), makePage({ url: `${SITE}/blog/post` })];
+  /** @param {string} text */
+  const partial = async (text) => findings(audit(await recorded(text, pages), pages), 'ai.access.search_bot_partial');
+  const shared = 'User-agent: Bingbot\nCrawl-delay: 5\n\nUser-agent: BadBot\nDisallow: /blog/\n';
+  const [finding] = await partial(shared);
+  assert.deepEqual([finding.url, /** @type {any} */ (finding.evidence.observed).crawlers], [`${SITE}/blog/post`, ['Bingbot']]);
+  assert.match(finding.recommendation, /^Remove the rules that disallow these pages\. If another crawler needs them, take the named crawlers out of its group and give them their own: groups that name the same crawler count as one\. /);
+  assert.equal((await partial(`${shared}\nUser-agent: Bingbot\nAllow: /\n`)).length, 1, 'the rule of the shared group still counts for it');
+
+  const divided = 'User-agent: Bingbot\nCrawl-delay: 5\nAllow: /\n\nUser-agent: BadBot\nDisallow: /blog/\n';
+  assert.deepEqual(await partial(divided), []);
+  const badBot = await loadRobots(SITE, { fetch: async (url) => fetchResult(url, { text: divided }), productToken: 'BadBot' });
+  assert.equal(badBot.isAllowed(`${SITE}/blog/post`), false, 'BadBot stays out');
 });
 
 test('a record whose new fields break the bounds the crawl writes skips both checks through ai_groups and never throws', async () => {

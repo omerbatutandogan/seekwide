@@ -6,6 +6,7 @@
 import { LIMITS } from '../config.js';
 import { normalizeUrl } from '../util/url.js';
 import { clip, collapseWhitespace } from '../util/strings.js';
+import { variantOf } from './canonical-variant.js';
 
 /** Headers copied onto `PageRecord.headers`. */
 const KEPT_HEADERS = [
@@ -189,7 +190,7 @@ export function parseLinkHeaders(lines, baseUrl) {
       const url = normalizeUrl(href, baseUrl);
       const clipped = clip(href, LIMITS.maxStringLength);
       if (rel.includes('canonical')) {
-        canonicals.push({ href: clipped, url, source: 'header', in_head: true, line: null });
+        canonicals.push({ href: clipped, url, source: 'header', in_head: true, line: null, ...variantOf((name) => params.get(name)) });
       }
       const lang = params.get('hreflang');
       if (rel.includes('alternate') && lang) {

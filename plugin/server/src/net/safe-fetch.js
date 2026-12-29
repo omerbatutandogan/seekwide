@@ -9,6 +9,7 @@ import { LIMITS, USER_AGENT } from '../config.js';
 import { readBody } from './body.js';
 import { FetchFailure, pinnedLookup, resolveAndCheck, toFailure } from './connect.js';
 import { NOT_REQUESTED, offLimitsReason } from '../util/off-limits.js';
+import { parseUrl } from '../util/url.js';
 import { REDIRECT_STATUSES } from './polite.js';
 
 export { pinnedLookup };
@@ -253,16 +254,12 @@ export async function safeFetch(url, options = {}) {
 
       const location = res.headers.location;
       if (REDIRECT_STATUSES.has(result.status) && location !== undefined && followRedirects) {
-        let next = null;
-        try {
-          next = new URL(location, current);
+        const parsed = parseUrl(location, current.href);
+        if (parsed !== null) {
+          const next = new URL(parsed);
           next.hash = '';
           next.username = '';
           next.password = '';
-        } catch {
-          next = null;
-        }
-        if (next !== null) {
           res.destroy();
           /** @type {RedirectHop} */
           const hop = { url: current.href, status: result.status, location: next.href };

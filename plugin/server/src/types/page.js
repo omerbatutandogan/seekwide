@@ -15,12 +15,17 @@ export {};
  *   contained elements (which replaces their content), whitespace-collapsed, max 300 chars.
  * @property {string|null} aria_label `aria-label` attribute, trimmed; null when absent or empty.
  * @property {string|null} title_attr `title` attribute, trimmed and clipped; null when absent or empty. Google uses it as anchor text when the element has no text.
- * @property {string[]} rel           Lower-cased `rel` tokens.
+ * @property {string|null} [labelledby]  The words `aria-labelledby` gives the link: those of each element it names, in its order (the
+ *   `aria-label`, else the text, else the `title` or `alt`), whitespace-collapsed, max 100 chars in all. Null when they are not known,
+ *   because an id is past the ones the reading remembers. Absent when the attribute is, when it leads to no words, and in crawls
+ *   made before rule set 0.3.9.
+ * @property {string[]} rel           Lower-cased `rel` values, divided at white space and commas (before rule set 0.3.8 at white space only).
  * @property {boolean} internal       True when `url` belongs to the audited site.
  * @property {boolean} has_onclick    True when the element has an `onclick` attribute.
  * @property {boolean} [has_handler]  True when the element has another inline event handler (`onmousedown`, `ontouchstart`…), a click
- *   binding of a script framework (`ng-click`, `v-on:click`, `@click`, `x-on:click`, `(click)`, `wire:click`, `hx-get`, `hx-post`), or a
- *   URL in `data-href`, `data-url` or `data-link`: a script may do what the link does. Absent in crawls made before rule set 0.1.5.
+ *   binding of a script framework (`ng-click`, `v-on:click`, `@click`, `x-on:click`, `(click)`, `wire:click`, `hx-get`, `hx-post`), a
+ *   route of a script router (`routerLink`, `[routerLink]`; since rule set 0.3.8), or a URL in `data-href`, `data-url` or
+ *   `data-link`: a script may do what the link does. Absent in crawls made before rule set 0.1.5.
  * @property {boolean} [aria_hidden]  True when the element, or an element around it, has `aria-hidden="true"`: it is left out of
  *   what screen readers read, usually as a copy of a link that is named elsewhere. Absent in crawls made before rule set 0.1.5.
  * @property {number|null} line       1-based source line of the element.
@@ -95,6 +100,8 @@ export {};
  * @property {boolean} [streamed]     True for a link element outside `<head>` that a Next.js App Router page sent in `<body>`
  *   as streamed metadata: the page has `self.__next_f` data scripts and its `<title>` is in the body too. It stays
  *   `in_head: false`; the flag moves the finding from `seo.canonical.outside_head` to `seo.canonical.streamed_in_body`.
+ * @property {string[]} [variant]     Those of `hreflang`, `lang`, `media` and `type` that make it a canonical about one variant
+ *   of the page, which Google does not use. Absent for an ordinary canonical.
  * @property {number|null} line
  */
 
@@ -152,7 +159,8 @@ export {};
  */
 
 /**
- * What Google's local business rules read of a LocalBusiness.
+ * What Google's local business rules read of a LocalBusiness. An `address` or a `geo` given by its `@id` is read from the
+ * object of the block that describes it (since rule set 0.3.9).
  * @typedef {Object} LocalBusinessFields
  * @property {'text'|'parts'|null} address  A text address, a PostalAddress with one or more of its parts, or none.
  * @property {string[]} address_parts  The PostalAddress parts given: streetAddress, addressLocality, addressRegion, postalCode,
@@ -168,7 +176,8 @@ export {};
 
 /**
  * An Article, NewsArticle or BlogPosting described in JSON-LD, and what it says of its authors and dates (seo module's
- * article checks).
+ * article checks). An author given by its `@id` is read from the object of the block that describes it (since rule set
+ * 0.2.6), and one with a name of its own can have its link there (since rule set 0.3.9).
  * @typedef {Object} ArticleSummary
  * @property {string} type
  * @property {number} authors         `author` entries given: text, or a Person or Organization object.
@@ -274,7 +283,9 @@ export {};
  * @property {string[]} x_robots        Lower-cased directive tokens from `X-Robots-Tag` values that apply to all crawlers or to googlebot.
  * @property {string[]} [x_robots_unclear]  The `X-Robots-Tag` rules that come after Bing's `ai-training:` or `ai-grounding:` directive
  *   given with no user agent, which Google might read as scoped to a user agent of that name (`unclearXRobots`); absent when none.
- * @property {CanonicalRef[]} canonicals
+ * @property {CanonicalRef[]} canonicals  The ordinary ones, without those in `canonical_variants`.
+ * @property {CanonicalRef[]} [canonical_variants]  The canonicals about one variant of the page (`CanonicalRef.variant`). Absent
+ *   when the page has none, and in records made before rule set 0.3.8, which have them in `canonicals`.
  * @property {HreflangRef[]} hreflang
  * @property {Heading[]} headings
  * @property {string|null} viewport     `content` of `<meta name="viewport">`; null when absent.

@@ -11,7 +11,7 @@ export {};
  *   'unreachable' = 429, 5xx, any other status or a network error (nothing allowed).
  * @property {number} http_status
  * @property {string} url
- * @property {string[]} sitemaps          `Sitemap:` URLs, normalized.
+ * @property {string[]} sitemaps          URLs of the first 1,000 `Sitemap:` lines, normalized.
  * @property {number|null} crawl_delay_sec  Crawl-delay for this crawler, if any.
  * @property {boolean} disallows_all      The whole site is disallowed for `User-agent: *`.
  * @property {boolean} disallows_all_googlebot  The whole site is disallowed for Googlebot.
@@ -24,7 +24,8 @@ export {};
  * @property {'urlset'|'index'|'invalid'|'unreachable'|'external'|'disallowed'} type  'external' = on another host, so it was not read.
  *   'disallowed' = robots.txt does not allow the crawler to request it (or a redirect it led to), or could not be read,
  *   so it was not read.
- * @property {number} count            URLs (urlset) or child sitemaps (index) listed.
+ * @property {number} count            URLs (urlset) or child sitemaps (index) listed. An 'invalid' file whose only fault is
+ *   an `&` that XML does not allow has a count too, and what it lists is used (since rule set 0.3.9).
  * @property {string|null} error
  */
 

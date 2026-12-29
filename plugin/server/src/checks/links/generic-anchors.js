@@ -5,6 +5,7 @@
 const ENGLISH = [
   'click here', 'here', 'read more', 'more', 'learn more', 'this', 'link', 'this link',
   'this page', 'continue', 'continue reading', 'details', 'more info', 'more information',
+  'website', 'article',
 ];
 const TURKISH = [
   'tıklayın', 'buraya tıklayın', 'burada', 'buraya', 'devamı', 'devamını oku',

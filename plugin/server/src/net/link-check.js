@@ -3,7 +3,7 @@
 import { LIMITS } from '../config.js';
 import { NOT_REQUESTED, offLimitsReason } from '../util/off-limits.js';
 import { originOf } from '../util/url.js';
-import { SHARED_HOST_GATES, createPacer, followRedirects, guardFetch, hostOf, rawTarget, sleep as wait } from './polite.js';
+import { SHARED_HOST_GATES, createPacer, followRedirects, guardFetch, hostOf, nextTurn, rawTarget, sleep as wait } from './polite.js';
 import { SHARED_ROBOTS, readRobots } from './robots-cache.js';
 import { safeFetch } from './safe-fetch.js';
 
@@ -152,7 +152,11 @@ export async function checkExternalLinks(urls, options = {}) {
   const hostQueue = [...byHost.keys()];
   const worker = async () => {
     for (let host = hostQueue.shift(); host !== undefined; host = hostQueue.shift()) {
-      for (const url of /** @type {string[]} */ (byHost.get(host))) results.set(url, await checkLink(url));
+      for (const url of /** @type {string[]} */ (byHost.get(host))) {
+        // One that robots.txt disallows is not requested, and without a request there is no pause: let other work run before each.
+        await nextTurn();
+        results.set(url, await checkLink(url));
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, hostQueue.length) }, worker));
