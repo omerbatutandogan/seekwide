@@ -21,8 +21,11 @@
  */
 
 /**
+ * What the file says to one agent.
  * @typedef {Object} RobotsGroup
- * @property {StoredRule[]} rules
+ * @property {StoredRule[][]} rules  One list for each group of the file that names the agent and has an `Allow` or `Disallow`
+ *   line, in file order; the list is empty when those lines have no value. All agents of a group hold the same list, never a
+ *   copy: one group can name tens of thousands of agents and hold tens of thousands of rules.
  * @property {number} [crawlDelay]  The agent's last `Crawl-delay` that is a number.
  */
 
@@ -32,7 +35,6 @@
  *   `Crawl-delay` line follows its `User-agent` line; groups of one agent are merged (RFC 9309 2.2.1).
  * @property {Set<string>} named   Every token a `User-agent` line names, with or without a group.
  * @property {string[]} sitemaps   `Sitemap` values in file order, as written.
- * @property {Set<string>} ruled   Every token whose group has an `Allow` or `Disallow` line, an empty one included.
  * @property {{content_usage: string[], content_signal: string[], lines: number}} preferences  The values of the first
  *   `MAX_PREFERENCE_LINES` `Content-Usage` (draft-ietf-aipref-attach) and `Content-Signal` (Cloudflare) lines, as written and
  *   clipped to `MAX_PREFERENCE_CHARS`, and how many such lines the file has. They are kept for the ai module; they change
@@ -98,16 +100,16 @@ export function parseRobotsTxt(text) {
   const named = new Set();
   /** @type {string[]} */
   const sitemaps = [];
-  /** @type {Set<string>} */
-  const ruled = new Set();
   /** @type {ParsedRobots['preferences']} */
   const preferences = { content_usage: [], content_signal: [], lines: 0 };
-  /** @type {string[]} The agents the next rule is for. */
-  let agents = [];
-  /** @type {string[]} The agents the next `Crawl-delay` is for. */
-  let paced = [];
-  let afterRule = false;
-  let afterDelay = false;
+  /** @type {Set<string>} The agents the next rule is for. */
+  let agents = new Set();
+  /** @type {Set<string>} The agents the next `Crawl-delay` is for. */
+  let paced = new Set();
+  /** @type {StoredRule[]|null} The rules since the last `User-agent` line; null without an `Allow` or `Disallow` line. */
+  let rules = null;
+  /** @type {number|null} The last number a `Crawl-delay` line gave since then; NaN when none was one, null without such a line. */
+  let delay = null;
 
   /** @param {string} agent @returns {RobotsGroup} */
   const groupOf = (agent) => {
@@ -117,6 +119,23 @@ export function parseRobotsTxt(text) {
       groups.set(agent, group);
     }
     return group;
+  };
+
+  /** Give the agents what the lines since the last `User-agent` line say: once per agent, not once per agent and line. */
+  const handOut = () => {
+    if (rules !== null) {
+      for (const agent of agents) groupOf(agent).rules.push(rules);
+      agents = new Set();
+    }
+    if (delay !== null) {
+      for (const agent of paced) {
+        const group = groupOf(agent);
+        if (!Number.isNaN(delay)) group.crawlDelay = delay;
+      }
+    }
+    if (rules !== null || delay !== null) paced = new Set();
+    rules = null;
+    delay = null;
   };
 
   for (const raw of text.split(/\r\n|\r|\n/)) {
@@ -129,34 +148,18 @@ export function parseRobotsTxt(text) {
     const value = line.slice(colon + 1).trim();
 
     if (name === 'user-agent') {
-      if (afterRule) agents = [];
-      if (afterRule || afterDelay) paced = [];
-      if (value !== '') {
-        const token = agentToken(value);
-        agents.push(token);
-        paced.push(token);
-        named.add(token);
-      }
-      afterRule = false;
-      afterDelay = false;
-      continue;
-    }
-    if (name === 'allow' || name === 'disallow') {
-      afterRule = true;
-      // Built once, not for each agent: a group can name thousands.
-      const rule = { pattern: storedPattern(value), allow: name === 'allow' };
-      for (const agent of agents) {
-        const group = groupOf(agent);
-        ruled.add(agent);
-        if (value !== '') group.rules.push(rule);
-      }
+      handOut();
+      if (value === '') continue;
+      const token = agentToken(value);
+      agents.add(token);
+      paced.add(token);
+      named.add(token);
+    } else if (name === 'allow' || name === 'disallow') {
+      rules ??= [];
+      if (value !== '') rules.push({ pattern: storedPattern(value), allow: name === 'allow' });
     } else if (name === 'crawl-delay') {
-      afterDelay = true;
-      const delay = Number(value);
-      for (const agent of paced) {
-        const group = groupOf(agent);
-        if (!Number.isNaN(delay)) group.crawlDelay = delay;
-      }
+      const seconds = Number(value);
+      if (delay === null || !Number.isNaN(seconds)) delay = seconds;
     } else if (name === 'sitemap' && value !== '') {
       sitemaps.push(value);
     } else if (name === 'content-usage' || name === 'content-signal') {
@@ -165,7 +168,8 @@ export function parseRobotsTxt(text) {
       if (list.length < MAX_PREFERENCE_LINES) list.push(value.slice(0, MAX_PREFERENCE_CHARS));
     }
   }
-  return { groups, named, sitemaps, ruled, preferences };
+  handOut();
+  return { groups, named, sitemaps, preferences };
 }
 
 /**

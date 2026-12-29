@@ -98,6 +98,8 @@ export function sameCanonicalTarget(a, b) {
  * The longest URL the plugin works with, in characters. Longer ones are treated
  * like URLs that are not http(s): never requested, never matched against
  * robots.txt rules, never stored. The sitemaps protocol sets the same limit.
+ * Only a redirect followed by the link, image or file checks can lead to a longer
+ * one (`rawTarget` in net/polite.js).
  */
 export const MAX_URL_LENGTH = 2048;
 /** A raw value this long cannot shrink to a usable URL; it is refused before parsing. */

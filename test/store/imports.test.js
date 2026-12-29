@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import { importExport } from '../../plugin/server/src/imports/parse.js';
 import { IMPORT_STORE_BYTES, loadPageImports, loadSearchImport, savePageImports, saveSearchImport } from '../../plugin/server/src/store/imports.js';
 import { SHOP, googlePageZipTurkish, googleZipEnglish } from '../helpers/exports.js';
@@ -22,7 +22,7 @@ beforeEach(async () => {
   await mkdir(project);
   record = await importExport({ bytes: googleZipEnglish(), path: 'gsc.zip', source: 'google_search_console', importedAt: '2026-11-13T10:00:00.000Z' });
 });
-after(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true }));
 
 const FILE = () => path.join(project, '.seekwide', 'imports', 'google_search_console.json');
 

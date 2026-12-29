@@ -1,6 +1,7 @@
 // One crawl, start to finish (ARCHITECTURE.md 4.5).
 
 import { LIMITS, PREVIEW_CRAWLERS, SCHEMA_VERSION, USER_AGENT } from '../config.js';
+import { nextTurn } from '../net/polite.js';
 import { loadSitemaps } from '../net/sitemap.js';
 import { isInternalUrl, looksLikeHtmlUrl, originOf } from '../util/url.js';
 import { log } from '../log.js';
@@ -24,6 +25,11 @@ const STRIKES = 3;
 const START_REFUSALS = new Set([401, 403]);
 /** URLs ending in .js, .json, .xml or .txt asked about with HEAD in one crawl (crawl/chain.js `asksFirst`). */
 const MAX_ASKED = 50;
+/**
+ * Milliseconds a crawl that stops looks for an address it could still fetch, by `now`. A robots.txt built to be slow takes about
+ * 30 ms for one address, and thousands can be left; an ordinary one answers for all of them in a moment.
+ */
+const MAX_LOOK_MS = 30_000;
 /** Fetch errors after which no HTTP answer came back: the connection was refused or cut, or nothing answered in time. */
 const NO_ANSWER = new Set(['connection_error', 'timeout']);
 /** What to check when a server on this machine does not answer. */
@@ -78,7 +84,7 @@ export const MAX_STORED_CHARS = 150_000_000;
  * challenges or three 429s in a row; no new page is taken from the frontier once
  * `maxDurationMs` has passed (the page under way finishes, with its waits, its
  * 429 retry and its redirect hops), and the crawl ends as truncated, with
- * `time_limit_reached`, when a URL that could be fetched was left. A crawl of a local site (`loopbackOrigin`)
+ * `time_limit_reached`, when a URL that could be fetched was left, or when that was not clear after `MAX_LOOK_MS`. A crawl of a local site (`loopbackOrigin`)
  * sends no request to any other origin, whatever a redirect says. With `deployedOrigin`, URLs on that origin
  * in canonical links, links, robots.txt Sitemap lines and sitemaps count as local ones.
  *
@@ -126,8 +132,8 @@ export async function runCrawl(params, deps, onProgress) {
   let host = new URL(startUrl).host;
   let robots = await robotsFor(origin);
 
-  /** @returns {CrawlOutcome} */
-  const finish = () => {
+  /** @returns {Promise<CrawlOutcome>} */
+  const finish = async () => {
     // What robots.txt tells the link-preview crawlers whose vendors say to block them with a disallow (smo module): only about the start page.
     const startPage = records.pages[0]?.final_url;
     const previewAgents = startPage !== undefined && robots.summary.status !== 'unreachable' && originOf(startPage) === origin
@@ -139,7 +145,7 @@ export async function runCrawl(params, deps, onProgress) {
     let aiError = false;
     if (robots.summary.status !== 'unreachable') {
       try {
-        ai = (deps.aiRobots ?? aiRobots)(robots, origin, records.pages);
+        ai = await (deps.aiRobots ?? aiRobots)(robots, origin, records.pages);
       } catch (error) {
         aiError = true;
         log.error('reading robots.txt for AI crawlers failed', { id: params.id, message: error instanceof Error ? error.message : String(error) });
@@ -151,7 +157,7 @@ export async function runCrawl(params, deps, onProgress) {
       started_at: startedAt, finished_at: now().toISOString(),
       options: { max_pages: maxPages, rate_per_sec: ratePerSec, include_subdomains: includeSubdomains, local: loopbackOrigin !== null, ...(deployed === null ? {} : { deployed_origin: deployed, deployed_localized: localized }) },
       robots: robots.summary, sitemap, http_probe: httpProbe, pages: records.pages,
-      robots_blocked: robotsBlocked, disallowed_links: records.disallowedLinks(), truncated: records.truncated(), blocked, user_agent: USER_AGENT,
+      robots_blocked: robotsBlocked, disallowed_links: await records.disallowedLinks(), truncated: records.truncated(), blocked, user_agent: USER_AGENT,
       ...(timeUp ? { time_limit_reached: true } : {}),
       ...(previewAgents === null ? {} : { preview_agents: previewAgents }),
       ...(ai === null ? {} : { ai_robots: ai }),
@@ -273,14 +279,16 @@ export async function runCrawl(params, deps, onProgress) {
     if (records.has(url)) continue;
     if (records.full()) break;
     if (records.atLimit()) {
-      if (!records.truncated()) records.cutShort(remainsFetchable(url));
+      if (!records.truncated()) records.cutShort(await remainsFetchable(url));
       break;
     }
     if (now().getTime() - startedMs >= maxDurationMs) {
-      timeUp = remainsFetchable(url);
+      timeUp = await remainsFetchable(url);
       records.cutShort(timeUp);
       break;
     }
+    // An address is not always requested, and without a request there is no pause: let other work run before each question.
+    await nextTurn();
     if (!(await robotsFor(/** @type {string} */ (originOf(url)))).isAllowed(url)) {
       noteRobotsBlocked(url);
       continue;
@@ -299,10 +307,16 @@ export async function runCrawl(params, deps, onProgress) {
   }
   return finish();
 
-  /** @param {string} first A URL taken from the frontier. @returns {boolean} */
-  function remainsFetchable(first) {
+  /**
+   * Whether a URL that could be fetched is left. When `MAX_LOOK_MS` were not enough to ask about all of them, the crawl counts as cut short.
+   * @param {string} first A URL taken from the frontier. @returns {Promise<boolean>}
+   */
+  async function remainsFetchable(first) {
+    const since = now().getTime();
     if (records.fetchable(first)) return true;
     for (let entry = frontier.next(); entry !== null; entry = frontier.next()) {
+      if (now().getTime() - since >= MAX_LOOK_MS) return true;
+      await nextTurn();
       if (records.fetchable(entry.url)) return true;
     }
     return false;

@@ -28,7 +28,7 @@ const SHOP = 'User-agent: *\nDisallow: /admin/\nDisallow: /sepet/\nDisallow: /ar
  */
 async function recorded(text, pages = [makePage()]) {
   const robots = await loadRobots(SITE, { fetch: async (url) => fetchResult(url, { text }) });
-  return /** @type {AiRobots} */ (aiRobots(robots, SITE, pages));
+  return /** @type {AiRobots} */ (await aiRobots(robots, SITE, pages));
 }
 
 /** @param {AiRobots} ai */
