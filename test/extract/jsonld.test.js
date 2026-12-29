@@ -119,3 +119,19 @@ test('nothing else is taken from another object with the same @id', () => {
   const [article] = parseJsonLd(JSON.stringify([{ '@type': 'Article', '@id': '#p' }, { '@id': '#p', author: ADA, datePublished: '2026-12-01', dateModified: '2026-12-02' }]), 1).articles ?? [];
   assert.deepEqual([article.authors, article.date_published, article.date_modified], [0, false, false]);
 });
+
+test('tens of thousands of entries in one block cost one pass', () => {
+  const cost = (/** @type {unknown} */ data, pageUrl = 'https://example.test/p') => {
+    const text = JSON.stringify(data);
+    const started = cpuNow();
+    parseJsonLd(text, 1, { pageUrl, baseUrl: 'https://example.test/' });
+    return cpuNow() - started;
+  };
+  // The list of all entries was searched again for each main entity: some 20 times the cost of another property.
+  const other = cost(Array(100_000).fill({ author: {} }));
+  assertWithin(cost(Array(100_000).fill({ mainEntity: {} })), other * 5 + 200, 'main entities');
+  // The page's own address was read again for each variant that only links to another page.
+  const variants = { '@type': 'ProductGroup', name: 'g', hasVariant: Array.from({ length: 20_000 }, (_, i) => ({ '@type': 'Product', url: `/${i}` })) };
+  const short = cost(variants);
+  assertWithin(cost(variants, `https://example.test/${'%c3'.repeat(660)}`), short * 5 + 200, 'variants');
+});

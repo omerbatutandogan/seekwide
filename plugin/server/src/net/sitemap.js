@@ -6,7 +6,7 @@ import { LIMITS } from '../config.js';
 import { isInternalUrl, normalizeUrl } from '../util/url.js';
 import { followRedirects, nextTurn } from './polite.js';
 import { safeFetch } from './safe-fetch.js';
-import { scanSitemap, scanTextSitemap } from './sitemap-scan.js';
+import { ADDRESSES_PER_TURN, scanSitemap, scanTextSitemap } from './sitemap-scan.js';
 
 /** @import { FetchResult, SitemapFile, SitemapSummary } from '../types.js' */
 
@@ -55,14 +55,14 @@ function bodyText(body) {
  * @param {Buffer} body
  * @param {boolean} mayBeText  Read it as a text sitemap when it is no XML one.
  * @param {boolean} partial  The download was cut.
- * @returns {import('./sitemap-scan.js').ScanResult}
+ * @returns {Promise<import('./sitemap-scan.js').ScanResult>}
  */
-function scanBody(body, mayBeText, partial) {
+async function scanBody(body, mayBeText, partial) {
   const decoded = bodyText(body);
   if ('error' in decoded) return { type: null, locs: [], error: decoded.error };
   const xml = scanSitemap(decoded.text, { partial });
   const asText = mayBeText && xml.type === null;
-  const scan = asText ? scanTextSitemap(decoded.text, { partial }) : xml;
+  const scan = asText ? await scanTextSitemap(decoded.text, { partial }) : xml;
   return { ...scan, error: scan.error && `not a valid ${asText ? 'text' : 'XML'} sitemap: ${scan.error}` };
 }
 
@@ -229,7 +229,7 @@ export async function loadSitemaps(sitemapUrls, options = {}) {
       continue;
     }
     const mayBeText = !isGuess && new URL(url).pathname.toLowerCase().endsWith('.txt');
-    const scan = scanBody(result.body ?? Buffer.alloc(0), mayBeText, result.truncated);
+    const scan = await scanBody(result.body ?? Buffer.alloc(0), mayBeText, result.truncated);
     if (scan.type === null && isGuess) return none();
     summary.files.push(file);
     file.type = scan.error === null ? /** @type {'urlset'|'index'} */ (scan.type) : 'invalid';
@@ -240,7 +240,8 @@ export async function loadSitemaps(sitemapUrls, options = {}) {
       file.error ??= 'file larger than the download limit; only the first part was read';
     }
 
-    for (const loc of scan.locs) {
+    for (const [i, loc] of scan.locs.entries()) {
+      if (i > 0 && i % ADDRESSES_PER_TURN === 0) await nextTurn();
       const target = normalizeUrl(loc);
       if (target === null) continue;
       if (scan.type === 'index') {

@@ -1,6 +1,7 @@
 /** @import { CheckDef, ImageRecord } from '../../types.js' */
 
 import { clip } from '../../util/strings.js';
+import { parseUrl } from '../../util/url.js';
 import { DOCS, MAX_EXAMPLES, MEDIA, counted, imageName, isExposed, mediaPages, pageResults } from './helpers.js';
 
 /** File extensions of images, at the end of an `alt` that is a file name. */
@@ -47,7 +48,7 @@ function nameIn(address) {
  * @param {string} address
  */
 function fileNames(address) {
-  const parameters = URL.canParse(address) ? [...new URL(address).searchParams.values()] : [];
+  const parameters = [...(parseUrl(address)?.searchParams.values() ?? [])];
   const images = parameters.filter((value) => IMAGE_EXTENSION.test(value.split(/[?#]/, 1)[0].toLowerCase()));
   return [address, ...images].map(nameIn).flatMap((path) => {
     // The last part can be a whole path or address, encoded (Firebase Storage, Cloudinary).

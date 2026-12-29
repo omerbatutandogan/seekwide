@@ -4,6 +4,7 @@
 
 /** @import { DomNode } from './dom.js' */
 
+import { parseUrl } from '../util/url.js';
 import { attr } from './dom.js';
 
 /**
@@ -68,13 +69,8 @@ export function visitPlatform(node, baseUrl, found) {
   const name = URL_ATTRIBUTE.get(tag);
   const raw = name === undefined ? null : attr(node, name);
   if (raw === null || raw.trim() === '') return;
-  let url;
-  try {
-    url = new URL(raw.trim(), baseUrl);
-  } catch {
-    return;
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
+  const url = parseUrl(raw.trim(), baseUrl);
+  if (url === null || (url.protocol !== 'https:' && url.protocol !== 'http:')) return;
   const sign = hostSign(url.hostname.toLowerCase());
   if (sign !== null) found.add(sign);
   for (const [pattern, pathSign] of PATHS) if (pattern.test(url.pathname)) found.add(pathSign);

@@ -9,7 +9,7 @@
 // it as data.
 
 import { MODULES, SCORE_GROUPS, SEVERITIES } from '../config.js';
-import { MAX_URL_LENGTH, originOf } from '../util/url.js';
+import { MAX_URL_LENGTH, originOf, parseUrl } from '../util/url.js';
 import { isValidRunId } from './project.js';
 import { observationsProblem } from './observation-validate.js';
 
@@ -71,7 +71,7 @@ export function clipStoredUrl(url) {
  * @returns {boolean}
  */
 export function isStoredUrl(value) {
-  return typeof value === 'string' && value.length <= MAX_STORED_URL && /^https?:\/\/[^\s]+$/i.test(value) && !CONTROL.test(value) && URL.canParse(value);
+  return typeof value === 'string' && value.length <= MAX_STORED_URL && /^https?:\/\/[^\s]+$/i.test(value) && !CONTROL.test(value) && parseUrl(value) !== null;
 }
 
 /**

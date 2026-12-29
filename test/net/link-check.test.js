@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { checkExternalLinks } from '../../plugin/server/src/net/link-check.js';
 import { createHostGates } from '../../plugin/server/src/net/polite.js';
 import { startServer } from '../helpers/http-server.js';
+import { assertWithin, cpuNow } from '../helpers/timing.js';
 import { fetchResult } from './fake-fetch.js';
 
 /** @import { FetchResult } from '../../plugin/server/src/types.js' */
@@ -309,6 +310,17 @@ test('a redirect loop or a bad Location is unverifiable', async () => {
   const bad = chainFetch({ 'https://a.test/1': moved('ftp://a.test/file') });
   const invalid = await checkExternalLinks(['https://a.test/1'], { fetch: bad.fetch, sleep: noSleep });
   assert.equal(invalid.get('https://a.test/1')?.reason, 'invalid_url');
+});
+
+test('a redirect to a host with thousands of letters outside ASCII is a bad Location too, and costs next to nothing', async () => {
+  // Reading this one address took a second of CPU.
+  const host = Array.from({ length: 16_300 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join('');
+  const { fetch, calls } = chainFetch({ 'https://a.test/1': moved(`https://${host}/`) });
+  const started = cpuNow();
+  const results = await checkExternalLinks(['https://a.test/1'], { fetch, sleep: noSleep });
+  assertWithin(cpuNow() - started, 200, 'a Location with a host of 16,300 letters');
+  assert.deepEqual([results.get('https://a.test/1')?.outcome, results.get('https://a.test/1')?.reason], ['unverifiable', 'invalid_url']);
+  assert.deepEqual(calls.map((call) => call.url), ['https://a.test/robots.txt', 'https://a.test/1']);
 });
 
 test('a redirect to a missing page is broken, with the final URL', async () => {

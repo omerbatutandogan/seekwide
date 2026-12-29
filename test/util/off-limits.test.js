@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { NOT_REQUESTED, offLimitsHost, offLimitsMatch, offLimitsReason } from '../../plugin/server/src/util/off-limits.js';
+import { assertWithin, cpuMs } from '../helpers/timing.js';
 
 test('Google Play and the Android Market address are off limits, with their subdomains', () => {
   for (const url of ['https://play.google.com/store/apps/details?id=com.example', 'http://market.android.com/details?id=x', 'https://PLAY.google.com./x']) {
@@ -61,4 +62,9 @@ test('every trailing dot goes, and the domain named is the platform\'s, never th
   assert.equal(offLimitsHost(long), 'facebook.com');
   assert.equal(offLimitsHost('https://www.pinterest.co.uk/x'), 'pinterest.co.uk');
   assert.equal(offLimitsHost('https://example.com/'), '');
+});
+
+test('a host with tens of thousands of dots costs one pass: a redirect can lead to one of any length', () => {
+  const url = `https://a${'.'.repeat(60_000)}b.test/`;
+  assertWithin(cpuMs(() => assert.equal(offLimitsMatch(url), null)), 300, '60,000 dots before a letter');
 });

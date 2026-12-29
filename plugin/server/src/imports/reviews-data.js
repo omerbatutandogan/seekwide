@@ -15,6 +15,7 @@
 
 /** @import { Cell } from './xlsx.js' */
 
+import { parseUrl } from '../util/url.js';
 import { fold } from './columns.js';
 import { ImportError, malformed } from './errors.js';
 import { parseDate } from './values.js';
@@ -113,12 +114,8 @@ const repliedTo = (row, columns) =>
 function reviewLink(cell) {
   const text = textOf(cell);
   if (text.length === 0 || text.length > 500) return null;
-  try {
-    const url = new URL(text);
-    return url.protocol === 'https:' && url.hostname === 'play.google.com' && url.username === '' && url.password === '' && url.port === '' ? url.href : null;
-  } catch {
-    return null;
-  }
+  const url = parseUrl(text);
+  return url !== null && url.protocol === 'https:' && url.hostname === 'play.google.com' && url.username === '' && url.password === '' && url.port === '' ? url.href : null;
 }
 
 /**

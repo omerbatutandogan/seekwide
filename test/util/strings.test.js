@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { caseLanguage, hasVisibleText, plainForms } from '../../plugin/server/src/util/strings.js';
+import { caseLanguage, hasVisibleText, plainForms, trimEnd } from '../../plugin/server/src/util/strings.js';
+import { assertWithin, cpuMs } from '../helpers/timing.js';
 
 test('caseLanguage reads the language of a lang attribute', () => {
   assert.deepEqual(['tr', 'tr-TR', 'tr_TR', ' AZ', 'fil-PH'].map(caseLanguage), ['tr', 'tr', 'tr', 'AZ', 'fil']);
@@ -21,6 +22,16 @@ test('plainForms reads the digits of every script and full-width characters', ()
   assert.equal(plainForms('\u{116D9}\u{116DA}\u{116E3}'), '909', 'two sets of digits that follow each other without a gap');
   assert.equal(plainForms('｜：Ａ／－'), '|:A/-');
   for (const text of ['2024²', '½', 'é', 'Ⅳ', '「夏」', '٪', '😀']) assert.equal(plainForms(text), text, 'nothing else changes');
+});
+
+test('trimEnd takes the given characters off the end only, and a long run of them costs one pass', () => {
+  assert.equal(trimEnd('//a/b//', '/'), '//a/b');
+  assert.equal(trimEnd('a.?b.)!', '.?!)'), 'a.?b');
+  assert.equal(trimEnd('///', '/'), '');
+  assert.equal(trimEnd('', '/'), '');
+  // The pattern /\/+$/ needs 80 s of CPU for this one.
+  const long = `${'/'.repeat(200_000)}x`;
+  assertWithin(cpuMs(() => assert.equal(trimEnd(long, '/'), long)), 500, '200,000 slashes before a letter');
 });
 
 test('a text of white space and characters that Unicode has ignored in display shows nothing', () => {

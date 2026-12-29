@@ -5,6 +5,7 @@
 
 /** @import { ReviewSource, ReviewTables } from './reviews-data.js' */
 
+import { parseUrl } from '../util/url.js';
 import { hasCounts, hasKeys, headProblem, isCount, isDate, isFilledList, isText } from './record.js';
 import { MAX_APPS, REVIEW_SOURCES, UNANSWERED_KEPT } from './reviews-data.js';
 import { parseDate } from './values.js';
@@ -37,12 +38,8 @@ const isMonth = (value) => typeof value === 'string' && MONTH.test(value) && par
 function isLink(value) {
   if (value === null) return true;
   if (typeof value !== 'string' || value.length > 500) return false;
-  try {
-    const url = new URL(value);
-    return url.href === value && url.protocol === 'https:' && url.hostname === 'play.google.com' && url.username === '' && url.password === '' && url.port === '';
-  } catch {
-    return false;
-  }
+  const url = parseUrl(value);
+  return url !== null && url.href === value && url.protocol === 'https:' && url.hostname === 'play.google.com' && url.username === '' && url.password === '' && url.port === '';
 }
 
 /** The reviews of 1 and 2 stars of a month. @param {Record<string, any>} month @returns {number} */

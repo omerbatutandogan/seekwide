@@ -16,6 +16,8 @@ export const MAX_VIDEOS = 200;
 export const MAX_VIDEO_EMBEDS = 100;
 const MAX_TRACKS = 20;
 const MAX_PRELOADS = 50;
+/** Addresses of preloads read, at most: a page can repeat the same few in 40,000 tags of 20 each, and never have 50 different ones. */
+const MAX_PRELOADS_READ = 1000;
 const TRACK_KINDS = new Set(['subtitles', 'captions', 'descriptions', 'chapters', 'metadata']);
 /** Elements that make a header or footer inside them that part's own. */
 const SECTIONING = new Set(['article', 'main', 'section', 'aside', 'nav']);
@@ -150,8 +152,11 @@ export function visitMedia(node, frame, state, maxImages) {
     if (fits(state, record)) out.video_embeds.push(record);
   } else if (tag === 'link' && tokens(attr(node, 'rel')).includes('preload') && attr(node, 'as')?.trim().toLowerCase() === 'image') {
     for (const raw of [attr(node, 'href'), ...srcsetUrls(attr(node, 'imagesrcset'))]) {
-      const url = raw === null ? null : normalizeUrl(raw, state.baseUrl);
-      if (url !== null && state.preloadImages.size < MAX_PRELOADS) state.preloadImages.add(url);
+      if (raw === null) continue;
+      if (state.preloadImages.size >= MAX_PRELOADS || state.preloadsRead >= MAX_PRELOADS_READ) break;
+      state.preloadsRead += 1;
+      const url = normalizeUrl(raw, state.baseUrl);
+      if (url !== null) state.preloadImages.add(url);
     }
   }
 }

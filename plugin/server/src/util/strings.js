@@ -42,6 +42,19 @@ export function collapseWhitespace(value) {
 }
 
 /**
+ * `text` without the characters of `chars` at its end. A loop, not a pattern: a
+ * pattern such as /\/+$/ takes quadratic time on a long run of slashes.
+ * @param {string} text
+ * @param {string} chars
+ * @returns {string}
+ */
+export function trimEnd(text, chars) {
+  let end = text.length;
+  while (end > 0 && chars.includes(text[end - 1])) end -= 1;
+  return text.slice(0, end);
+}
+
+/**
  * True when a text has a character that shows something: neither white space (a no-break space is white space) nor one
  * that Unicode has ignored in display (the zero-width space, the soft hyphen, the word joiner).
  * @param {string} text

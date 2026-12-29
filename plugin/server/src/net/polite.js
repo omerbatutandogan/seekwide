@@ -14,7 +14,7 @@
 /** @import { FetchResult, RedirectHop } from '../types.js' */
 
 import { NOT_REQUESTED, offLimitsReason } from '../util/off-limits.js';
-import { normalizeUrl } from '../util/url.js';
+import { normalizeUrl, parseUrl } from '../util/url.js';
 
 export const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -84,17 +84,13 @@ export function normalizedTarget(location, base) {
  * @returns {string|null}
  */
 export function rawTarget(location, base) {
-  if (location === undefined) return null;
-  try {
-    const target = new URL(location, base);
-    if (target.protocol !== 'http:' && target.protocol !== 'https:') return null;
-    target.hash = '';
-    target.username = '';
-    target.password = '';
-    return target.href;
-  } catch {
-    return null;
-  }
+  const parsed = location === undefined ? null : parseUrl(location, base);
+  if (parsed === null || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) return null;
+  const target = new URL(parsed);
+  target.hash = '';
+  target.username = '';
+  target.password = '';
+  return target.href;
 }
 
 /**
