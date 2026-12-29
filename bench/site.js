@@ -429,7 +429,10 @@ const some = (from, count) => times(count, (i) => PRODUCTS[(from + i * 7) % PROD
 /** @param {Link[]} trail */
 const trailNav = (trail) => `<nav class="woocommerce-breadcrumb" aria-label="Breadcrumb">${trail.map((step) => `<a href="{origin}${step.href}">${step.label}</a>`).join(' / ')}</nav>`;
 /** A field with its label. @param {string} id @param {string} label @param {string} control  Its tag, without id and name. */
-const field = (id, label, control) => `<p class="form-row"><label for="${id}">${label} <abbr class="required" title="required">*</abbr></label>${control.replace('>', ` id="${id}" name="${id}">`)}</p>`;
+const field = (id, label, control) => {
+  const end = control.indexOf('>');
+  return `<p class="form-row"><label for="${id}">${label} <abbr class="required" title="required">*</abbr></label>${control.slice(0, end)} id="${id}" name="${id}"${control.slice(end)}</p>`;
+};
 
 /** @param {typeof PRODUCTS[number]} product @param {number} p @returns {Page} */
 function productPage(product, p) {

@@ -29,10 +29,12 @@ export async function startServer(routes) {
   let origin = '';
   /** @param {string} value */
   const fill = (value) => value.replaceAll('{origin}', origin);
+  // A map, so that a request never finds what every object inherits, such as `constructor`.
+  const answers = new Map(Object.entries(routes));
 
   const server = http.createServer((req, res) => {
     const target = req.url ?? '/';
-    const route = routes[target] ?? routes[target.split('?')[0]] ?? NOT_FOUND;
+    const route = answers.get(target) ?? answers.get(target.split('?')[0]) ?? NOT_FOUND;
     if (typeof route === 'function') {
       route(req, res, { origin });
       return;
