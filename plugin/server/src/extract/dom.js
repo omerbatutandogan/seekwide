@@ -170,6 +170,16 @@ export const textOf = (root, withAlt, clipLength, withLabels = false) => divided
 export const linesOf = (root, clipLength, hidden) => dividedText(root, true, clipLength, true, hidden).split(DIVIDER);
 
 /**
+ * What an element says in place of its content: its `aria-label`, when labels are wanted and it does not say
+ * `aria-hidden="true"`, else the `alt` of an image. Nothing (a falsy value) when its content counts.
+ * @param {DomNode} node @param {boolean} withAlt @param {boolean} withLabels
+ */
+function saidInstead(node, withAlt, withLabels) {
+  const label = withLabels && attr(node, 'aria-hidden') !== 'true' && attr(node, 'aria-label')?.trim();
+  return label || (withAlt && isHtmlElement(node, 'img') && attr(node, 'alt'));
+}
+
+/**
  * The text of `textOf` or, with `hidden`, of `linesOf`, with a `DIVIDER` in each place that divides words or lines.
  * @param {DomNode} root @param {boolean} withAlt @param {number} clipLength @param {boolean} withLabels
  * @param {(node: DomNode) => boolean} [hidden]
@@ -215,16 +225,9 @@ function dividedText(root, withAlt, clipLength, withLabels, hidden) {
       divide();
       continue;
     }
-    if (withLabels && attr(node, 'aria-hidden') !== 'true') {
-      const label = attr(node, 'aria-label')?.trim();
-      if (label) {
-        add(` ${label.slice(0, wanted)} `, node);
-        continue;
-      }
-    }
-    if (withAlt && isHtmlElement(node, 'img')) {
-      const alt = attr(node, 'alt');
-      if (alt) add(` ${alt.slice(0, wanted)} `, node);
+    const said = saidInstead(node, withAlt, withLabels);
+    if (said) {
+      add(` ${said.slice(0, wanted)} `, node);
       continue;
     }
     if (divides(node)) {

@@ -6,7 +6,7 @@
 // something else is asked for, and when the element can take the answer. A word that is not among them (field-words.js)
 // changes nothing: `email_footer` is an email address.
 
-import { ABOUT, A_CODE, CODE, CODE_PLACE, FOR_A_CHECK, IN_PORTUGUESE, KINDS, LAYOUT_WORDS, NAMES_NUMBER, NAMES_PHONE, NOT_PERSONAL, OR, OR_COMMA, PART_FIRST, REQUEST, SEND_TO, SIDES, WAS_SENT, WHICH_DEVICE, WHOLE_NUMBER } from './field-words.js';
+import { ABOUT, A_CODE, CODE, CODE_PLACE, FOR_A_CHECK, IN_PORTUGUESE, KINDS, LAYOUT_WORDS, NAMES_NUMBER, NAMES_PHONE, NOT_PERSONAL, OF_A_PLACE, OR, OR_COMMA, PART_FIRST, REQUEST, SEND_TO, SIDES, TO_TYPE, UP_TO_FOR, WAS_SENT, WHICH_DEVICE, WHOLE_NUMBER } from './field-words.js';
 
 /** @import { ControlRecord } from '../../types.js' */
 /** @import { Entry } from './field-words.js' */
@@ -16,7 +16,8 @@ const OR_AT_END = 'or|oder|veya|ou?|oppure|of';
 /** What stands between two things that a label says and does not part them. */
 const GOES_ON = new RegExp([
   // A bracket or a colon before two things to choose from and nothing else: "Contact (email or phone)", "Login: email or phone".
-  `[([:] ?(?=[^ ()]+(?: [^ ()]+){0,2} (?:${OR_AT_END}) [^ ()]+(?: [^ ()]+){0,2} ?(?:[)\\]\\n]|$))`,
+  // After "type" and the like they are the answers: "Phone type (home or work)".
+  `(?<!\\b(?:type|os|size) ?)[([:] ?(?=[^ ()]+(?: [^ ()]+){0,2} (?:${OR_AT_END}) [^ ()]+(?: [^ ()]+){0,2} ?(?:[)\\]\\n]|$))`,
   // A bracket or a colon before "or", or before what a phone is: "Email (or phone)", "Handy (Marke und Modell)".
   `[([:] ?(?=(?:${OR_AT_END}|make and|brand|model[a-z]*|mark[ae]|marca|marque|merk|hersteller)\\b)`,
   // A new line before "or" with one thing after it: "Email", "or phone number". More words can say anything: "or call our phone line".
@@ -69,20 +70,21 @@ function wordsOfLabel(control) {
 
 /**
  * Whether an "or" stands close between two different kinds of one group, with single words that name none passed over
- * ("Phone, fax or email"). In a long sentence, or after another word for one of them, it joins something else:
- * "Enter your email for updates by mail or phone".
+ * ("Phone, fax or email"). In a long sentence, after another word for one of them and in what one of them is for, it
+ * joins something else: "Enter your email for updates by mail or phone", "Email for news or a promo code".
  * @param {string} text
  */
 function joinsTwo(text) {
   const said = IN_PORTUGUESE.test(text) ? text.replaceAll(' o ', ' ') : text;
   if (!OR.test(said)) return false;
-  const parts = said.split(OR_COMMA).map((part) => part.split(' ').filter(Boolean));
+  const parts = said.split(OR_COMMA).map((part) => part.trim());
   return SIDES.some((group) => {
-    const kindOf = (/** @type {string[]} */ words) => group.find(([, pattern]) => pattern.test(` ${words.join(' ')} `))?.[0];
-    const items = parts.filter((words) => words.length > 1 || kindOf(words) !== undefined);
+    const kindOf = (/** @type {string} */ words) => group.find(([, pattern]) => pattern.test(` ${words} `))?.[0];
+    const items = parts.filter((part) => part.includes(' ') || kindOf(part) !== undefined);
     return items.slice(1).some((after, index) => {
-      const [left, right] = [kindOf(items[index]), kindOf(after.slice(0, 4))];
-      return left !== undefined && right !== undefined && left !== right && kindOf(items[index].slice(0, -3)) === undefined;
+      const before = items[index];
+      const [left, right] = [kindOf(before.replace(UP_TO_FOR, '')), kindOf(after.split(' ', 4).join(' '))];
+      return left !== undefined && right !== undefined && left !== right && kindOf(before.split(' ').slice(0, -3).join(' ')) === undefined;
     });
   });
 }
@@ -108,17 +110,21 @@ function asksAbout(text, kind) {
 
 /**
  * Whether a label asks for a code that the site sent, and not where to send one. The code is named before the number or
- * the address that it went to ("Enter the code sent to your phone"), in Turkish after it ("Telefonunuza gelen kod"); the
- * other way round the number is asked for ("Your number for the code", "Doğrulama kodu gönderilecek numara"), and so it
- * is when the code is still to come ("We'll text you a code").
- * @param {string} label
+ * the address that it went to ("Code sent to your phone"), in Turkish after it ("Telefonunuza gelen kod"); the other way
+ * round the number is asked for ("Your number for the code", "Doğrulama kodu gönderilecek numara"). So it is when the
+ * code is still to come ("We'll text you a code", in Turkish only after the code: "SMS ile alacağınız kod" is that code),
+ * unless the label asks to type it ("Enter the code you receive"). The code of a country or an area, by the label or by
+ * the name (`phone_country_code`, "Enter code"), is another one.
+ * @param {string} label @param {string} name  The words of the control's name and id.
  */
-function asksForSentCode(label) {
+function asksForSentCode(label, name) {
   const code = CODE.exec(label);
-  if (code === null || SEND_TO.test(label)) return false;
+  if (code === null || OF_A_PLACE.test(label + name)) return false;
   const [before, after] = [label.slice(0, code.index + 1), label.slice(code.index + code[0].length - 1)];
-  const isThere = WAS_SENT.test(label) || (FOR_A_CHECK.test(label) && !A_CODE.test(before));
-  return isThere && !CODE_PLACE.test(code[0].startsWith(' kod') ? after : before);
+  const turkish = code[0].startsWith(' kod');
+  if (CODE_PLACE.test(turkish ? after : before)) return false;
+  if (TO_TYPE.test(label)) return true;
+  return !SEND_TO.test(turkish ? after : label) && (WAS_SENT.test(label) || (FOR_A_CHECK.test(label) && !A_CODE.test(before)));
 }
 
 /** How a control of each type takes an answer. The other types are a password, a choice between buttons, a date, a file and the like. @type {ReadonlyMap<string, Entry>} */
@@ -126,15 +132,20 @@ const ENTRIES = new Map([['text', 'text'], ['email', 'text'], ['tel', 'text'], [
 /** What the type of an input says that it asks for. @type {ReadonlyMap<string, string>} */
 const TYPE_KINDS = new Map([['email', 'email'], ['tel', 'phone'], ['password', 'password']]);
 
-/**
- * The words of the last part of a name that is written as a path (`mensaje[email]`, `Modelo.Telefono`,
- * `ctl00$contenido$email`). The parts before it say which form or group the field belongs to.
- * @param {string|null} name
- */
-const wordsOfLastPart = (name) => wordsOfText((name ?? '').split(/[[\].:$]/).findLast(Boolean));
-
 /** The first kind that a name or an id says and that a control can take. @param {string} words @param {Entry} entry */
 const kindSaid = (words, entry) => KINDS.find(([, pattern, entries]) => entries.includes(entry) && pattern.test(words))?.[0];
+
+/**
+ * The words of a name that is written as a path, from the last part on that names the phone, the email or the address: the
+ * parts before it say which form or group the field belongs to (`mensaje[email]`, `Modelo.Telefono`,
+ * `contrato[telefono][value]`). Undefined when no part names it.
+ * @param {string|null} name @param {string} kind
+ */
+function wordsInPath(name, kind) {
+  const parts = (name ?? '').split(/[[.:$]/);
+  const from = parts.findLastIndex((part) => ABOUT[kind]?.mention.test(wordsOfText(part)));
+  return from === -1 ? undefined : wordsOfText(parts.slice(from).join(' '));
+}
 
 /**
  * The words of a name or an id without those for the narrow layout (`zip-mobile`, `q-mobile`). All of them when it says
@@ -147,18 +158,27 @@ function withoutLayout(words, control) {
 }
 
 /**
+ * The whole phone number or a part of it, whichever the label of a field named after one of them asks for: a part when it
+ * begins with that and names no number, and the whole number, in a field that can take it, when it names both.
+ * @param {string} kind @param {string} label  The words of the first thing that the label says.
+ * @param {ControlRecord} control
+ */
+function wholeOrPart(kind, label, control) {
+  const all = wordsOfText((control.label ?? '').replace(/[&+]/g, ' and '));
+  if (kind === 'phone_part') return WHOLE_NUMBER.test(all) && control.type !== 'select' ? 'phone' : kind;
+  return PART_FIRST.test(label) && !SEND_TO.test(label) && !NAMES_NUMBER.test(all) ? 'phone_part' : kind;
+}
+
+/**
  * What the label of a control leaves of the kind that its name or id says: none when it asks for something about it or
- * for a code that was sent there; a part of the phone number when it begins with that and names no number; and the whole
- * number instead of a part, in a field that can take it, when it names both.
+ * for a code that was sent there (the code of an address is its postal code), and of a phone the whole number or a part.
  * @param {string} kind @param {ControlRecord} control
  */
 function borneOut(kind, control) {
   if (ABOUT[kind] === undefined) return kind;
   const label = wordsOfLabel(control);
-  if (asksForSentCode(label) || asksAbout(label, kind)) return null;
-  const all = wordsOfText((control.label ?? '').replace(/[&+]/g, ' and '));
-  if (kind === 'phone_part') return WHOLE_NUMBER.test(all) && control.type !== 'select' ? 'phone' : kind;
-  return kind === 'phone' && PART_FIRST.test(label) && !NAMES_NUMBER.test(all) ? 'phone_part' : kind;
+  if (asksAbout(label, kind) || (kind !== 'address' && asksForSentCode(label, nameWords(control)))) return null;
+  return kind === 'phone' || kind === 'phone_part' ? wholeOrPart(kind, label, control) : kind;
 }
 
 /**
@@ -175,10 +195,7 @@ export function fieldKind(control) {
   // In a name, a word for the narrow layout still says a phone when nothing else says a kind: `customer_mobile`.
   for (const words of new Set([withoutLayout(name, control), name, withoutLayout(id, control)])) {
     const kind = kindSaid(words, entry);
-    if (kind === undefined) continue;
-    // The last part of a path counts alone when it names the kind: `contrato[telefono]` is the phone in a contract.
-    const own = wordsOfLastPart(control.name);
-    return asksAbout(kindSaid(own, entry) === kind ? own : words, kind) ? null : borneOut(kind, control);
+    if (kind !== undefined) return asksAbout(wordsInPath(control.name, kind) ?? words, kind) ? null : borneOut(kind, control);
   }
   return null;
 }

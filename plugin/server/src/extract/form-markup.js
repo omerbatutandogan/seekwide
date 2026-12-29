@@ -263,11 +263,21 @@ export function markLabelable(node, state) {
 }
 
 /**
+ * True when an element around a control is a label that names it: the label has text and either has a non-empty `for` that
+ * is exactly the control's id, or has no `for` attribute at all and the control is its first labelable element; a `for`
+ * attribute, even empty, means the label does not label what it wraps unless it names it.
+ * @param {DomNode} around @param {DomNode} node  The control. @param {FormsState} state @param {string|null} rawId
+ */
+function wrapsAndNames(around, node, state, rawId) {
+  if (around.tagName !== 'label' || state.labelText.get(around) !== true) return false;
+  const target = attr(around, 'for');
+  return target === null ? state.labelFirst.get(around) === node : target !== '' && target === rawId;
+}
+
+/**
  * What the elements around a control say about it: whether one hides it, the form it is in, the label around it that
- * names it, and whether every element above it was looked at (`complete`; when not, the control is not judged).
- * A label around it (any of them, when labels are nested) names it when the label has text and either has a non-empty
- * `for` that is exactly the control's id, or has no `for` attribute at all and the control is its first labelable
- * element; a `for` attribute, even empty, means the label does not label what it wraps unless it names it.
+ * names it (the innermost one that does, when labels are nested), and whether every element above it was looked at
+ * (`complete`; when not, the control is not judged).
  * @param {DomNode} node @param {FormsState} state @param {string|null} rawId  The control's `id` as written.
  */
 export function surroundings(node, state, rawId) {
@@ -281,10 +291,7 @@ export function surroundings(node, state, rawId) {
   for (; parent && parent.tagName && depth < MAX_ANCESTORS; depth += 1) {
     if (!hidden && hidesItself(parent, state)) hidden = true;
     if (form === null && state.formIndex.has(parent)) form = /** @type {number} */ (state.formIndex.get(parent));
-    if (label === null && parent.tagName === 'label' && state.labelText.get(parent) === true) {
-      const target = attr(parent, 'for');
-      if (target !== null ? target !== '' && target === rawId : state.labelFirst.get(parent) === node) label = parent;
-    }
+    if (label === null && wrapsAndNames(parent, node, state, rawId)) label = parent;
     parent = parent.parentNode ?? null;
   }
   return { hidden, form, label, complete: !(parent && parent.tagName) };

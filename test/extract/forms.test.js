@@ -227,6 +227,8 @@ test('a control keeps the words that name it, from the source its record gives (
     [`<label for="n" aria-label="Phone">Model</label>${FOR}`, 'Phone'],
     [`<label for="n" aria-label=" ">Phone</label>${FOR}`, 'Phone'],
     [`<label for="n"><img src="x.png" alt="Phone"> <i aria-label="number"></i><script>x()</script></label>${FOR}`, 'Phone number'],
+    [`<label for="n">E-mail<img src="x.png" alt="required"></label>${FOR}`, 'E-mail required'],
+    [`<label for="n">Phone <i alt="model">number</i></label>${FOR}`, 'Phone number'],
     // The title of an image names the control, but the words are read without it.
     [`<label for="n"><img src="x.png" title="Phone"></label>${FOR}`, undefined],
     // Hidden parts of a label are not read, unless the label is hidden as a whole, by itself or by an element around it.

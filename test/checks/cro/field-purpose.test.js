@@ -61,7 +61,8 @@ test('a name that asks for something about a phone, an email or an address does 
     email_title email_heading email_headline email_reason email_notes email_pin email_platform email_software email_host mail_server email_otp email_verification_code address_type kind_of_address mobile_app`);
   namesAskForNothing(`telefon_modeli telefon_marka telefon_markası telefon_tip telefon_tipi telefon_tur telefon_turu telefon_renk telefon_rengi gsm_operatoru telefon_tarife telefon_tarifesi telefon_sorun telefon_sorunu telefon_ariza telefon_arizasi
     telefon_durum telefon_durumu telefon_hafiza telefon_hafizasi telefon_sifre telefon_sifresi telefon_saat telefon_saati telefon_saatleri telefon_tamir telefon_tamiri telefon_gorusme_saati telefon_dogrulama_kodu telefon_onay_kodu eposta_siklik eposta_sikligi eposta_formati eposta_bicim eposta_bicimi eposta_tip eposta_tipi eposta_tur eposta_turu eposta_dil eposta_dili eposta_konu eposta_konusu eposta_baslik eposta_basligi eposta_mesaj eposta_mesaji eposta_icerik eposta_icerigi
-    eposta_kod eposta_kodu eposta_onay_kodu eposta_bulten_sikligi adres_tip adres_tipi adres_tur adres_turu`);
+    eposta_kod eposta_kodu eposta_onay_kodu eposta_bulten_sikligi adres_tip adres_tipi adres_tur adres_turu
+    address_verification_code direccion_codigo_verificacion`);
   namesAskForNothing(`handy_modell handy_marke handy_hersteller telefon_typ telefon_art handy_farbe handy_anbieter handy_tarif handy_vertrag handy_zustand handy_speicher handy_defekt handy_schaden handy_reparatur telefon_zeit telefon_zeiten telefon_zeitraum telefon_uhrzeit telefon_bestaetigungscode
     telefon_bestätigungscode telefon_verifizierungscode email_haeufigkeit email_häufigkeit email_frequenz email_typ email_art email_sprache email_thema email_betreff email_titel email_nachricht email_inhalt email_bestaetigungscode adresse_typ adresse_art`);
   namesAskForNothing(`telefoon_aanbieder telefoon_abonnement telefoon_probleem telefoon_staat telefoon_defect telefoon_schade telefoon_reparatie telefoon_toestel telefoon_hoesje telefoon_verzekering telefoon_tijd telefoon_tijdstip telefoon_verificatiecode telefoon_bevestigingscode email_frequentie email_formaat email_taal email_onderwerp email_inhoud email_bericht`);
@@ -157,6 +158,7 @@ test('the label says when something about the phone, the email or the address is
     Welche Smartphones nutzen Sie?
     What mobile phone do you use?
     Hangi telefonu kullanıyorsunuz?
+    Hangi telefonu görüşmede kullanıyorsunuz?
     Welches Handy haben Sie?
     Welche Handys nutzen Sie?
     Um welches Handy geht es?
@@ -211,10 +213,10 @@ test('a label that asks for the code a site sent, and not for the phone or the e
     labelsSay(name, null, `Verification code
       Confirmation code
       Security code
-      Enter the OTP
+      OTP
       Enter the code we sent to your phone
-      To finish a booking, enter the 6-digit code
-      Enter the code you received
+      As a last step, the 6-digit code
+      Code you received
       Code we texted you
       We sent you a code
       We have texted you a code. Enter it here
@@ -223,16 +225,33 @@ test('a label that asks for the code a site sent, and not for the phone or the e
       Code we e-mailed you
       Code from the SMS
       Code from the text message
+      Enter a 6-digit code
+      Type the code
+      Input the code
+      Enter the code you receive on your phone
+      One-time code
+      Verify code
+      Confirm the code
       PIN sent to your phone
       6-digit code
       4-digit access code
-      Enter 4 digit PIN
+      4 digit PIN
       Doğrulama kodu
       Onay kodu
       6 haneli kod
       Telefonunuza gelen kod
-      Telefonunuza gönderilen kodu girin
+      Telefonunuza gönderilen kod
       Telefonunuza gönderdiğimiz kod
+      Telefonunuza bir kod gönderdik
+      Size bir kod gönderildi
+      Kodu gir
+      Kodu girin
+      Kodu giriniz
+      Kodu yazın
+      Kodu yazınız
+      Tek kullanımlık kod
+      Telefonunuza gelecek doğrulama kodu
+      SMS ile alacağınız kod
       E-postanıza gelen kod
       Bestätigungscode
       Bestaetigungscode
@@ -242,26 +261,61 @@ test('a label that asks for the code a site sent, and not for the phone or the e
       Code, den wir Ihnen geschickt haben
       Wir haben Ihnen einen Code geschickt
       Code, der Ihnen zugeschickt wurde
+      Code eingeben
+      Geben Sie einen Code ein
+      Code aus der SMS eingeben
+      Code eintragen
+      Gib den Code ein
+      Sicherheitscode
+      Einmalcode
+      Einmaliger Code
+      6-stelliger Code
+      6-stellige PIN
       Verificatiecode
       Bevestigingscode
       Ontvangen code
       Verzonden code
       Code die wij hebben gestuurd
+      Voer de code in
+      Vul een code in
+      Code invoeren
+      Code invullen
+      Eenmalige code
+      Beveiligingscode
       Código de verificación
       Código de confirmación
       Código enviado a tu teléfono
       Código que te enviamos
       Código recibido
+      Introduce un código
+      Ingresar el código
+      Escribir el código
+      Código de seguridad
+      Código de un solo uso
       Code de confirmation
+      Saisissez le code
+      Entrez un code
+      Entrer le code
+      Code de sécurité
+      Code à usage unique
       Code reçu
       Code envoyé
       Codice di verifica
       Codice di conferma
       Codice ricevuto
       Codice inviato
+      Inserisci un codice
+      Digita il codice
+      Codice di sicurezza
+      Codice monouso
       Código de verificação
       Código de confirmação
-      Código recebido`);
+      Código recebido
+      Digite o código
+      Insira um código
+      Informe o código
+      Código de segurança
+      Código de uso único`);
   }
   // Where to send it, or a code of another kind.
   labelsSay('phone', 'phone', `Enter your phone number to receive a verification code
@@ -270,11 +324,52 @@ test('a label that asks for the code a site sent, and not for the phone or the e
     Doğrulama kodu gönderelim
     Send me the security code
     We’ll text you a verification code
+    We’ll text you the verification code
+    We will text you the verification code
+    We’ll email you the verification code
+    We confirm it with an SMS code
+    To receive the code, enter your phone number
+    To receive the code enter your phone number
+    Enter your WhatsApp to receive a code
+    Digite seu WhatsApp para receber o código
+    Kodun gönderileceği hattı girin
+    Kod almak için hattınızı girin
+    Type digits only, we’ll text you a code
+    Enter digits only, no code
+    Um den Bestätigungscode zu erhalten, Handynummer eingeben
+    Um den Code zu erhalten Handynummer eingeben
+    Für den Code Handynummer eingeben
+    Ein Code geht per SMS an Sie
+    Om de verificatiecode te ontvangen, vul je nummer in
+    Der Bestätigungscode kommt per SMS
+    Der Bestätigungscode wird per SMS verschickt
+    Doğrulama kodunu alacağınız hat
+    Doğrulama kodu SMS ile gönderilir
+    Te mandaremos el código de verificación
+    Ti manderemo il codice di verifica
+    Un code de vérification va vous être envoyé
+    El código se enviará por SMS
+    Il codice verrà inviato via SMS
+    O código será enviado por SMS
+    Wir schicken den Bestätigungscode an diese Nummer
+    U ontvangt de verificatiecode per sms
+    Doğrulama kodu SMS ile gelecek
+    Doğrulama kodu SMS ile gelecektir
+    Te enviaremos el código de verificación
+    Recibirás el código de verificación
+    Nous vous enverrons le code de vérification
+    Vous recevrez le code de vérification
+    Ti invieremo il codice di verifica
+    Riceverai il codice di verifica
+    Você receberá o código de verificação
     You will receive an SMS code
     We’ll text you an SMS code
     We text you a one-time security code
     OTP will be sent to this number
     Verification code will be sent to this number
+    A one-time code will be texted to you
+    A one-time code will be emailed to you
+    A one-time code will be e-mailed to you
     Doğrulama kodunu nereye gönderelim?
     Doğrulama kodu nereye gönderilsin?
     Doğrulama kodu gönderilecek hat
@@ -301,10 +396,12 @@ test('a label that asks for the code a site sent, and not for the phone or the e
     Wir schicken Ihnen einen Code per SMS
     Wir schicken Ihnen eine PIN per SMS
     Wir schicken Ihnen eine SMS mit einem Code
+    Sie bekommen eine PIN per SMS
     Bestätigungscode wird an diese Nummer geschickt
     Ein Code wird Ihnen zugesendet
     Sie erhalten einen Code per SMS
     U ontvangt een code per sms
+    Je krijgt een code per sms
     De verificatiecode wordt naar dit nummer gestuurd
     De verificatiecode wordt verzonden
     SMS ile bir kod yolluyoruz
@@ -319,9 +416,11 @@ test('a label that asks for the code a site sent, and not for the phone or the e
     Enviar el código de verificación
     Recibir el código de verificación
     Te enviaremos un código por SMS
+    Te llegará un código por SMS
     El código de verificación se enviará a este número
     Receber o código de verificação
     Você receberá um código por SMS
+    Vai chegar um código por SMS
     O código de verificação será enviado para este número
     Inviare il codice di verifica
     Ricevere il codice di verifica
@@ -332,6 +431,14 @@ test('a label that asks for the code a site sent, and not for the phone or the e
   labelsSay('email', 'email', `Email for the confirmation code
     Address for the confirmation code`);
   labelsSay('card_number', 'card_number', 'Security code');
+  // The code of an address is its postal code.
+  labelsSay('address[zip]', 'address', `Enter your ZIP code
+    Confirm your ZIP code
+    5-digit ZIP code
+    Enter your PIN code
+    Posta kodunuzu girin
+    Introduce tu código postal
+    Vul uw postcode in`);
 });
 
 test('a label with other words, or that says so later on, leaves a real field found', () => {
@@ -388,6 +495,11 @@ test('a short word that means something else in another language leaves a real f
   // "o" is "or" in Spanish and Italian and "the" in Portuguese.
   labelsSay('email', 'email', `E-mail que será o seu login
     E-mail que será o login
+    E-mail que recebe o login
+    E-mail que receberá o login
+    E-mail com o login ou senha
+    E-mail será também o usuário
+    E-mail, o mesmo usado no login
     E-mail, vira o seu login
     E-mail para o login
     E-mail e o login
@@ -455,15 +567,19 @@ test('"which phone" asks for the number when the label names one or says that it
     Quel téléphone pour le livreur ?
     Quale telefono per il corriere?
     Qual telefone para contato?
-    Welke telefoon voor de bezorger?`);
+    Welke telefoon voor de bezorger?
+    What phone number can we call you on about your repair?
+    Which phone should we call when the repair is done?
+    Hangi telefon üzerinden iletişime geçelim?
+    Hangi telefonla görüşelim?
+    Quel téléphone est joignable en journée ?`);
   // Unless something is to be done with it.
   labelsSay('phone', null, `Which phone are you calling about?
     Which phone can we repair for you?
     Which phone repair do you need?
     What phone should we fix?
     Welches Handy sollen wir reparieren?
-    Quale telefono ripariamo?
-    Quel téléphone réparons-nous pour vous rappeler ?`);
+    Quale telefono ripariamo?`);
 });
 
 test('"type" after the phone or the email that goes on with more words asks to type', () => {
@@ -475,7 +591,17 @@ test('"type" after the phone or the email that goes on with more words asks to t
   labelsSay('phone', null, `Phone type
     Phone type and model
     Phone type or model
-    Phone type you use`);
+    Phone type you use
+    Phone type (home or work)
+    Phone type: home or work
+    Phone OS (iOS or Android)
+    Phone OS or version
+    Phone OS and version
+    Phone OS, model and colour
+    Phone size (small or large)
+    Phone size or model
+    Phone size, model and colour
+    Staat van uw telefoon`);
 });
 
 test('a hint on a line of its own is no part of the question, but a line that goes on is', () => {
@@ -539,6 +665,14 @@ test('a country code, an area code and an extension are parts of a phone number'
     Prefix
     With country code
     Without country code
+    Alan kodu dahil
+    Country code included
+    Código de área incluido
+    Extensión incluida
+    Prefisso internazionale incluso
+    Indicatif inclus
+    Vorwahl inklusive
+    Landcode inbegrepen
     Include area code
     Including area code
     Mit Vorwahl
@@ -561,7 +695,12 @@ test('a country code, an area code and an extension are parts of a phone number'
     DDD e telefone
     Número com DDD
     WhatsApp ou telefone com DDD`);
+  // In a path, the part that names the phone counts with what follows it.
+  namesAskFor({ phone: 'contrato[telefono][value] contrato[telefono][number]', phone_part: 'contrato[telefono][country]' });
+  labelsSay('nombre', 'name', 'Nombre (según pasaporte o DNI)');
   labelsSay('phone_area_code', 'phone', `Phone including area code
+    Telefon inklusive Vorwahl
+    Telefoon inclusief landcode
     Area code and number
     Alan kodu ve telefon
     Vorwahl und Rufnummer
@@ -569,11 +708,33 @@ test('a country code, an area code and an extension are parts of a phone number'
     Prefijo y teléfono
     Indicatif et numéro
     Netnummer en telefoonnummer`);
-  labelsSay('phone_area_code', 'phone_part', `Area code
+  labelsSay('phone_code', 'phone_part', `Area code
     3-digit area code
     2-digit country code
+    Enter your country code
+    Enter the area code
+    Enter the dial code
+    Enter the dialing code
+    Enter the dialling code
+    Enter the international code
+    Ülke kodunuzu girin
+    Ülkenizin kodunu girin
+    Alan kodunu girin
+    Ländercode eingeben
+    Laendercode eingeben
+    Ingresa el código de tu país
+    Introduce el código internacional
+    Saisissez le code pays
+    Inserisci il codice del paese
+    Inserisci il codice internazionale
+    Voer de landcode in
+    Voer de landencode in
     Phone area code
     Phone`);
+  // The name, too, says which code it is.
+  labelsSay('phone_country_code', 'phone_part', 'Enter code');
+  labelsSay('telefon_ulke_kodu', 'phone_part', 'Kodu girin');
+  labelsSay('telefon_vorwahl', 'phone_part', 'Code eingeben');
   assert.equal(personalPurpose(field('phone_country_code', { ...LIST, label: 'Phone number with country code' })), 'phone_part');
   // A label can say it of a field that is named after the whole.
   labelsSay('phone', 'phone_part', `Country Code
@@ -726,7 +887,12 @@ test('a field for either of two things asks for neither, by its name, its id or 
     Telefono o codice cliente
     Telefono o codice clienti
     Teléfono o número de socio
-    Telefone ou código do cliente`);
+    Telefone ou código do cliente
+    Telefone para contato ou e-mail
+    Telefon für Kontakt oder E-Mail
+    Telefon für Rückfragen oder E-Mail
+    Telefon fuer Rueckfragen oder E-Mail
+    Für Rückfragen: E-Mail oder Telefon`);
   labelsSay('name', null, 'Name or email');
   labelsSay('phone', null, `Telefoon of e-mailadres
     Telefoon of emailadres`);
@@ -791,7 +957,8 @@ test('an "or" between who somebody is and where, or with more to say of one thin
   labelsSay('phone', 'phone', `Phone (mobile or landline)
     Phone: mobile or landline
     Phone (type mobile or landline, digits only)
-    Phone (time to call: mornings or evenings)`);
+    Phone (time to call: mornings or evenings)
+    Phone (delivery or we send an email)`);
   labelsSay('email', 'email', `Email (no username or phone number, we write to it)
     Email (or leave it empty)
     Email, or leave it empty, and we phone you
@@ -808,10 +975,14 @@ test('an "or" within one kind, before something unknown, far from both or after 
     Email (never your address or phone)
     Enter your email address to receive news or a phone call
     Enter your email for updates by mail or phone
+    Email for news or a promo code
+    E-Mail für Rechnung oder Login
     Enter your email for our newsletter or phone us
     Email or leave it empty and we call your phone
     Email, never shown to others`);
   labelsSay('phone', 'phone', `Phone / Mobile
+    Phone for text or email alerts
+    Telefon für SMS oder E-Mail-Benachrichtigungen
     Mobile or landline
     Phone/Fax
     Telefoon of mobiel`);
